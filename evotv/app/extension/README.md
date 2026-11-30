@@ -17,6 +17,8 @@ uma rota interna segura da extensão e incorpora o EVOTV Player no modal do film
 Assim, o PWA HTTPS não recebe nem tenta abrir diretamente o endereço HTTP.
 O ID e o formato do filme são obtidos de cada item do catálogo; quando o provedor
 não aceita o formato informado, a ponte tenta novamente com `.mp4`.
+O endereço devolvido pelo próprio provedor no cabeçalho `Location` é executado
+diretamente pela rota interna do player, sem aplicar regras ao host ou ao caminho.
 
 As credenciais e o URL temporário ficam em `chrome.storage.session`, somente na
 sessão do Chrome. A página recebe apenas o endereço interno do player e nunca o

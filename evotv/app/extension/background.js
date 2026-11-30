@@ -3,7 +3,6 @@
 const REQUEST_TIMEOUT_MS = 25_000;
 const PLAYER_TARGET_TTL_MS = 8 * 60 * 60 * 1000;
 const pendingByUrl = new Map();
-const allowedMediaHostnames = new Set(['89.222.120.168']);
 const allowedMovieExtensions = new Set(['mp4', 'm4v', 'mkv', 'avi', 'mov', 'webm', 'ts', 'm3u8']);
 const forwardedRequestHeaders = ['accept', 'range', 'if-range'];
 const forwardedResponseHeaders = [
@@ -35,17 +34,16 @@ function initialMovieUrl(login, password, mediaId, mediaExtension) {
   return url;
 }
 
-function validVauthUrl(value, mediaId, mediaExtension) {
+function providerLocationTarget(value, requestedExtension) {
   try {
     const url = new URL(String(value || ''));
-    const port = url.port ? Number(url.port) : 80;
-    if (url.protocol !== 'http:' || !allowedMediaHostnames.has(url.hostname.toLowerCase())
-      || !Number.isInteger(port) || port < 1 || port > 65535
-      || url.username || url.password || url.search || url.hash
-      || !/^\/vauth\/[A-Za-z0-9._~-]{16,2048}\//.test(url.pathname)
-      || !url.pathname.endsWith(`/${mediaId}.${mediaExtension}`)) return '';
-    return url.href;
-  } catch { return ''; }
+    if (!['http:', 'https:'].includes(url.protocol)) return null;
+    const suffix = /\.([a-z0-9]{2,8})$/i.exec(url.pathname);
+    const returnedExtension = String(suffix?.[1] || '').toLowerCase();
+    const mediaExtension = allowedMovieExtensions.has(returnedExtension)
+      ? returnedExtension : validMovieExtension(requestedExtension);
+    return { url: url.href, mediaExtension };
+  } catch { return null; }
 }
 
 function locationHeader(details) {
@@ -115,8 +113,15 @@ async function resolveMovieUrl(mediaId, requestedExtension) {
       });
     });
     lastStatusCode = Number(response.statusCode || 0);
-    const url = validVauthUrl(response.location, id, mediaExtension);
-    if (url) return { mediaId: id, mediaExtension, url, statusCode: lastStatusCode };
+    const target = providerLocationTarget(response.location, mediaExtension);
+    if (target) {
+      return {
+        mediaId: id,
+        mediaExtension: target.mediaExtension,
+        url: target.url,
+        statusCode: lastStatusCode,
+      };
+    }
   }
   throw new Error(`LOCATION_UNAVAILABLE_HTTP_${lastStatusCode}`);
 }
@@ -151,9 +156,9 @@ async function playerTarget(token) {
   }
   const mediaId = validMediaId(stored.mediaId);
   const mediaExtension = validMovieExtension(stored.mediaExtension);
-  const url = validVauthUrl(stored.url, mediaId, mediaExtension);
-  if (!url) throw new Error('PLAYER_TARGET_INVALID');
-  return { mediaId, mediaExtension, url };
+  const target = providerLocationTarget(stored.url, mediaExtension);
+  if (!target || target.mediaExtension !== mediaExtension) throw new Error('PLAYER_TARGET_INVALID');
+  return { mediaId, mediaExtension, url: target.url };
 }
 
 function mediaRoute(url) {
