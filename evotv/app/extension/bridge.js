@@ -22,6 +22,7 @@ window.addEventListener('message', event => {
   if (event.data?.type !== requestType) return;
   const requestId = String(event.data.requestId || '');
   const mediaId = String(event.data.mediaId || '');
+  const mediaExtension = String(event.data.mediaExtension || 'mp4').trim().toLowerCase();
   if (!/^[a-zA-Z0-9-]{8,80}$/.test(requestId) || !/^\d{1,20}$/.test(mediaId)) return;
   const runtime = extensionRuntime();
   if (!runtime) {
@@ -31,6 +32,7 @@ window.addEventListener('message', event => {
   runtime.sendMessage({
     type: requestType,
     mediaId,
+    mediaExtension: /^[a-z0-9]{2,8}$/.test(mediaExtension) ? mediaExtension : 'mp4',
     openPlayer: event.data.openPlayer === true,
   }).then(response => {
     window.postMessage({ type: responseType, requestId, ...(response || { ok: false, error: 'NO_RESPONSE' }) }, location.origin);

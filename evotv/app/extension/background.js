@@ -3,7 +3,8 @@
 const REQUEST_TIMEOUT_MS = 25_000;
 const PLAYER_TARGET_TTL_MS = 8 * 60 * 60 * 1000;
 const pendingByUrl = new Map();
-const allowedMediaHosts = new Set(['89.222.120.168:34871', '89.222.120.168:30266']);
+const allowedMediaHostnames = new Set(['89.222.120.168']);
+const allowedMovieExtensions = new Set(['mp4', 'm4v', 'mkv', 'avi', 'mov', 'webm', 'ts', 'm3u8']);
 const forwardedRequestHeaders = ['accept', 'range', 'if-range'];
 const forwardedResponseHeaders = [
   'accept-ranges', 'cache-control', 'content-disposition', 'content-length',
@@ -15,19 +16,34 @@ function validMediaId(value) {
   return /^\d{1,20}$/.test(id) ? id : '';
 }
 
-function initialMovieUrl(login, password, mediaId) {
+function validMovieExtension(value) {
+  const extension = String(value || '').trim().toLowerCase().replace(/^\.+/, '');
+  return allowedMovieExtensions.has(extension) ? extension : 'mp4';
+}
+
+function mediaContentType(mediaExtension) {
+  return ({
+    mp4: 'video/mp4', m4v: 'video/mp4', mkv: 'video/x-matroska',
+    avi: 'video/x-msvideo', mov: 'video/quicktime', webm: 'video/webm',
+    ts: 'video/mp2t', m3u8: 'application/vnd.apple.mpegurl',
+  })[mediaExtension] || 'application/octet-stream';
+}
+
+function initialMovieUrl(login, password, mediaId, mediaExtension) {
   const url = new URL('http://p.xvply.net/');
-  url.pathname = `/movie/${encodeURIComponent(login)}/${encodeURIComponent(password)}/${mediaId}.mp4`;
+  url.pathname = `/movie/${encodeURIComponent(login)}/${encodeURIComponent(password)}/${mediaId}.${mediaExtension}`;
   return url;
 }
 
-function validVauthUrl(value, mediaId) {
+function validVauthUrl(value, mediaId, mediaExtension) {
   try {
     const url = new URL(String(value || ''));
-    if (url.protocol !== 'http:' || !allowedMediaHosts.has(url.host.toLowerCase())
+    const port = url.port ? Number(url.port) : 80;
+    if (url.protocol !== 'http:' || !allowedMediaHostnames.has(url.hostname.toLowerCase())
+      || !Number.isInteger(port) || port < 1 || port > 65535
       || url.username || url.password || url.search || url.hash
       || !/^\/vauth\/[A-Za-z0-9._~-]{16,2048}\//.test(url.pathname)
-      || !url.pathname.endsWith(`/${mediaId}.mp4`)) return '';
+      || !url.pathname.endsWith(`/${mediaId}.${mediaExtension}`)) return '';
     return url.href;
   } catch { return ''; }
 }
@@ -70,33 +86,39 @@ chrome.webRequest.onBeforeRedirect.addListener(
   { urls: ['http://p.xvply.net/*'], types: ['xmlhttprequest'] }
 );
 
-async function resolveMovieUrl(mediaId) {
+async function resolveMovieUrl(mediaId, requestedExtension) {
   const id = validMediaId(mediaId);
   if (!id) throw new Error('MEDIA_ID_INVALID');
+  const preferredExtension = validMovieExtension(requestedExtension);
   const session = await chrome.storage.session.get(['providerLogin', 'providerPassword']);
   const login = String(session.providerLogin || '').trim();
   const password = String(session.providerPassword || '');
   if (!login || !password) throw new Error('PROVIDER_CREDENTIALS_REQUIRED');
-  const initial = initialMovieUrl(login, password, id);
-  const response = await new Promise((resolve, reject) => {
-    const timeoutId = setTimeout(() => {
-      pendingByUrl.delete(initial.href);
-      reject(new Error('PROVIDER_TIMEOUT'));
-    }, REQUEST_TIMEOUT_MS);
-    pendingByUrl.set(initial.href, { resolve, reject, timeoutId });
-    fetch(initial.href, {
-      method: 'GET', redirect: 'manual', cache: 'no-store', credentials: 'omit'
-    }).catch(error => {
-      const pending = pendingByUrl.get(initial.href);
-      if (!pending) return;
-      pendingByUrl.delete(initial.href);
-      clearTimeout(timeoutId);
-      reject(error);
+  const extensions = [...new Set([preferredExtension, 'mp4'])];
+  let lastStatusCode = 0;
+  for (const mediaExtension of extensions) {
+    const initial = initialMovieUrl(login, password, id, mediaExtension);
+    const response = await new Promise((resolve, reject) => {
+      const timeoutId = setTimeout(() => {
+        pendingByUrl.delete(initial.href);
+        reject(new Error('PROVIDER_TIMEOUT'));
+      }, REQUEST_TIMEOUT_MS);
+      pendingByUrl.set(initial.href, { resolve, reject, timeoutId });
+      fetch(initial.href, {
+        method: 'GET', redirect: 'manual', cache: 'no-store', credentials: 'omit'
+      }).catch(error => {
+        const pending = pendingByUrl.get(initial.href);
+        if (!pending) return;
+        pendingByUrl.delete(initial.href);
+        clearTimeout(timeoutId);
+        reject(error);
+      });
     });
-  });
-  const url = validVauthUrl(response.location, id);
-  if (!url) throw new Error(`LOCATION_UNAVAILABLE_HTTP_${Number(response.statusCode || 0)}`);
-  return { mediaId: id, url, statusCode: Number(response.statusCode || 0) };
+    lastStatusCode = Number(response.statusCode || 0);
+    const url = validVauthUrl(response.location, id, mediaExtension);
+    if (url) return { mediaId: id, mediaExtension, url, statusCode: lastStatusCode };
+  }
+  throw new Error(`LOCATION_UNAVAILABLE_HTTP_${lastStatusCode}`);
 }
 
 function playerToken() {
@@ -108,6 +130,7 @@ async function prepareMoviePlayer(result) {
   await chrome.storage.session.set({
     [`player:${token}`]: {
       mediaId: result.mediaId,
+      mediaExtension: result.mediaExtension,
       url: result.url,
       expiresAt: Date.now() + PLAYER_TARGET_TTL_MS,
     },
@@ -127,15 +150,17 @@ async function playerTarget(token) {
     throw new Error('PLAYER_TOKEN_EXPIRED');
   }
   const mediaId = validMediaId(stored.mediaId);
-  const url = validVauthUrl(stored.url, mediaId);
+  const mediaExtension = validMovieExtension(stored.mediaExtension);
+  const url = validVauthUrl(stored.url, mediaId, mediaExtension);
   if (!url) throw new Error('PLAYER_TARGET_INVALID');
-  return { mediaId, url };
+  return { mediaId, mediaExtension, url };
 }
 
 function mediaRoute(url) {
   if (url.protocol !== 'chrome-extension:' || url.hostname !== chrome.runtime.id) return null;
-  const match = /^\/media\/([a-f0-9]{32})\/(\d{1,20})\.mp4$/.exec(url.pathname);
-  return match ? { token: match[1], mediaId: match[2] } : null;
+  const match = /^\/media\/([a-f0-9]{32})\/(\d{1,20})\.([a-z0-9]{2,8})$/.exec(url.pathname);
+  if (!match || !allowedMovieExtensions.has(match[3])) return null;
+  return { token: match[1], mediaId: match[2], mediaExtension: match[3] };
 }
 
 async function streamMedia(request, route) {
@@ -143,7 +168,9 @@ async function streamMedia(request, route) {
     return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } });
   }
   const target = await playerTarget(route.token);
-  if (target.mediaId !== route.mediaId) return new Response(null, { status: 403 });
+  if (target.mediaId !== route.mediaId || target.mediaExtension !== route.mediaExtension) {
+    return new Response(null, { status: 403 });
+  }
 
   const requestHeaders = new Headers();
   for (const name of forwardedRequestHeaders) {
@@ -165,7 +192,9 @@ async function streamMedia(request, route) {
     const value = upstream.headers.get(name);
     if (value) responseHeaders.set(name, value);
   }
-  if (!responseHeaders.has('content-type')) responseHeaders.set('content-type', 'video/mp4');
+  if (!responseHeaders.has('content-type')) {
+    responseHeaders.set('content-type', mediaContentType(route.mediaExtension));
+  }
   return new Response(request.method === 'HEAD' ? null : upstream.body, {
     status: upstream.status,
     statusText: upstream.statusText,
@@ -185,13 +214,14 @@ self.addEventListener('fetch', event => {
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === 'evotv-resolve-movie-url') {
-    resolveMovieUrl(message.mediaId)
+    resolveMovieUrl(message.mediaId, message.mediaExtension)
       .then(async result => {
         if (message.openPlayer !== true) return { ok: true, ...result };
         const player = await prepareMoviePlayer(result);
         return {
           ok: true,
           mediaId: result.mediaId,
+          mediaExtension: result.mediaExtension,
           statusCode: result.statusCode,
           playerReady: true,
           playerToken: player.token,
@@ -204,7 +234,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
   if (message?.type === 'evotv-player-target') {
     playerTarget(message.token)
-      .then(result => sendResponse({ ok: true, mediaId: result.mediaId }))
+      .then(result => sendResponse({
+        ok: true,
+        mediaId: result.mediaId,
+        mediaExtension: result.mediaExtension,
+      }))
       .catch(error => sendResponse({ ok: false, error: String(error?.message || 'PLAYER_FAILED') }));
     return true;
   }

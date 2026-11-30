@@ -24,8 +24,13 @@ async function start() {
     fail('O endereço temporário expirou. Volte ao PWA e abra o filme novamente.');
     return;
   }
+  const mediaExtension = String(response.mediaExtension || 'mp4').toLowerCase();
+  if (!/^[a-z0-9]{2,8}$/.test(mediaExtension)) {
+    fail('O formato retornado para este filme é inválido.');
+    return;
+  }
   mediaLabel.textContent = `Filme ${response.mediaId}`;
-  video.src = chrome.runtime.getURL(`media/${token}/${response.mediaId}.mp4`);
+  video.src = chrome.runtime.getURL(`media/${token}/${response.mediaId}.${mediaExtension}`);
   video.load();
   try {
     await video.play();

@@ -26,7 +26,7 @@ const MEDIA_PROXY_ORIGIN = 'https://evotv-media-relay.evotechubdev.workers.dev';
 const TICKET_TIMEOUT_MS = 45_000;
 const MOVIE_TICKET_TIMEOUT_MS = 60_000;
 const LINK_BRIDGE_PROBE_TIMEOUT_MS = 800;
-const LINK_BRIDGE_REQUEST_TIMEOUT_MS = 30_000;
+const LINK_BRIDGE_REQUEST_TIMEOUT_MS = 55_000;
 const APP_VERSION_MISMATCH_MESSAGE = 'Versão de cache diferente da versão publicada, faça limpeza de cache e cookies do seu navegador e teste novamente, se persistir o erro contate o suporte.';
 const SAVED_LOGIN_KEY = 'evo_app_login_v1';
 const MOVIE_RELEASES_CATEGORY = 'evo_movie_releases_2026';
@@ -2042,20 +2042,24 @@ async function linkBridgeAvailable(signal) {
   }
 }
 
-async function openMovieWithLinkBridge(source, signal) {
+async function openMovieWithLinkBridge(source, signal, contentItem = state.selected) {
   const match = /^movie:(\d{1,20})$/.exec(String(source));
   if (!match || !await linkBridgeAvailable(signal)) return '';
   const mediaId = match[1];
+  const requestedExtension = String(contentItem?.container_extension || 'mp4')
+    .trim().toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8) || 'mp4';
   const requestId = linkBridgeRequestId('movie');
   const response = await linkBridgeMessage('evotv-resolved-movie-url', requestId, {
-    type: 'evotv-resolve-movie-url', requestId, mediaId, openPlayer: true,
+    type: 'evotv-resolve-movie-url', requestId, mediaId,
+    mediaExtension: requestedExtension, openPlayer: true,
   }, signal, LINK_BRIDGE_REQUEST_TIMEOUT_MS);
   if (!response?.ok) {
     const failure = new Error(String(response?.error || 'LINK_BRIDGE_FAILED'));
     failure.code = String(response?.error || 'LINK_BRIDGE_FAILED');
     throw failure;
   }
-  if (String(response.mediaId || '') !== mediaId || response.playerReady !== true
+  if (String(response.mediaId || '') !== mediaId || !/^[a-z0-9]{2,8}$/.test(String(response.mediaExtension || ''))
+    || response.playerReady !== true
     || !/^[a-f0-9]{32}$/.test(String(response.playerToken || ''))) {
     throw new Error('LINK_BRIDGE_PLAYER_INVALID');
   }
@@ -2139,7 +2143,7 @@ async function tryCandidate() {
   const timer = window.setTimeout(() => controller.abort(), ticketTimeout);
   try {
     const extensionPlayerUrl = state.selected.kind === 'movie'
-      ? await openMovieWithLinkBridge(source, controller.signal) : '';
+      ? await openMovieWithLinkBridge(source, controller.signal, state.selected) : '';
     if (extensionPlayerUrl) {
       if (attempt !== state.playbackAttempt || !state.session) return;
       state.ticketController = null;
