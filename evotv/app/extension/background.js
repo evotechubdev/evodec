@@ -98,7 +98,18 @@ function playerToken() {
   return crypto.randomUUID().replace(/-/g, '');
 }
 
+async function allowEmbeddedMixedContent() {
+  const setting = chrome.contentSettings?.mixedScript;
+  if (!setting?.set) return false;
+  await Promise.all([
+    setting.set({ primaryPattern: 'https://evotechub.com.br/*', setting: 'allow', scope: 'regular' }),
+    setting.set({ primaryPattern: 'https://www.evotechub.com.br/*', setting: 'allow', scope: 'regular' }),
+  ]);
+  return true;
+}
+
 async function prepareMoviePlayer(result) {
+  const mixedContentAllowed = await allowEmbeddedMixedContent().catch(() => false);
   const token = playerToken();
   await chrome.storage.session.set({
     [`player:${token}`]: {
@@ -110,6 +121,7 @@ async function prepareMoviePlayer(result) {
   return {
     token,
     url: chrome.runtime.getURL(`player.html#${token}`),
+    mixedContentAllowed,
   };
 }
 
@@ -140,6 +152,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           playerReady: true,
           playerToken: player.token,
           playerUrl: player.url,
+          mixedContentAllowed: player.mixedContentAllowed,
         };
       })
       .then(sendResponse)

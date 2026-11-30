@@ -95,7 +95,6 @@ const extensionPlayerFrame = document.createElement('iframe');
 extensionPlayerFrame.id = 'extension-player';
 extensionPlayerFrame.title = 'EVOTV Player';
 extensionPlayerFrame.allow = 'autoplay; fullscreen; picture-in-picture';
-extensionPlayerFrame.setAttribute('allowfullscreen', '');
 extensionPlayerFrame.hidden = true;
 $('#trailer-player').insertAdjacentElement('afterend', extensionPlayerFrame);
 const elements = {
