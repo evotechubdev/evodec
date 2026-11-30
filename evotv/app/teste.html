@@ -531,7 +531,10 @@
   });
   
   video.addEventListener("error", () => {
-    console.log("Erro na reprodução:", video.error);
+    console.log("Erro na reprodução:", {
+      code: video.error?.code,
+      message: video.error?.message
+    });
   });
   </script>
 
