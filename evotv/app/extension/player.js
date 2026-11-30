@@ -24,6 +24,12 @@ function fail(message) {
   video.removeAttribute('src');
 }
 
+function mediaLabelFor(mediaKind) {
+  if (mediaKind === 'live') return 'Canal';
+  if (mediaKind === 'series') return 'Episódio';
+  return 'Filme';
+}
+
 async function startNative(sourceUrl, mediaKind) {
   video.src = sourceUrl;
   video.load();
@@ -31,20 +37,21 @@ async function startNative(sourceUrl, mediaKind) {
     await video.play();
     status.textContent = '';
   } catch {
-    status.textContent = `${mediaKind === 'live' ? 'Canal' : 'Filme'} carregado. Clique em reproduzir para iniciar.`;
+    status.textContent = `${mediaLabelFor(mediaKind)} carregado. Clique em reproduzir para iniciar.`;
   }
 }
 
-function startTransportStream(sourceUrl) {
+function startTransportStream(sourceUrl, mediaKind) {
   const mpegts = window.mpegts;
   if (!mpegts?.createPlayer || !mpegts?.getFeatureList?.().mseLivePlayback) {
-    fail('Este Chrome não oferece o recurso necessário para reproduzir o canal ao vivo.');
+    fail('Este Chrome não oferece o recurso necessário para reproduzir esta mídia.');
     return;
   }
   if (mpegts.LoggingControl) mpegts.LoggingControl.enableAll = false;
+  const isLive = mediaKind === 'live';
   const player = mpegts.createPlayer({
     type: 'mpegts',
-    isLive: true,
+    isLive,
     cors: true,
     withCredentials: false,
     url: sourceUrl,
@@ -52,6 +59,7 @@ function startTransportStream(sourceUrl) {
     enableWorker: false,
     enableStashBuffer: true,
     stashInitialSize: 384 * 1024,
+    isLive,
     lazyLoad: false,
     liveBufferLatencyChasing: false,
     liveSync: false,
@@ -62,11 +70,11 @@ function startTransportStream(sourceUrl) {
   transportPlayer = player;
   player.on(mpegts.Events.MEDIA_INFO, () => {
     void video.play().then(() => { status.textContent = ''; }).catch(() => {
-      status.textContent = 'Canal carregado. Clique em reproduzir para iniciar.';
+      status.textContent = `${mediaLabelFor(mediaKind)} carregado. Clique em reproduzir para iniciar.`;
     });
   });
   player.on(mpegts.Events.ERROR, () => {
-    fail('Não foi possível reproduzir este canal pela conexão do Chrome.');
+    fail(`Não foi possível reproduzir ${mediaKind === 'live' ? 'este canal' : 'este episódio'} pela conexão do Chrome.`);
   });
   player.attachMediaElement(video);
   player.load();
@@ -76,12 +84,12 @@ function startTransportStream(sourceUrl) {
 async function start() {
   const token = location.hash.slice(1);
   if (!/^[a-f0-9]{32}$/.test(token)) {
-    fail('Sessão de reprodução inválida. Volte ao PWA e abra o filme novamente.');
+    fail('Sessão de reprodução inválida. Volte ao PWA e abra a mídia novamente.');
     return;
   }
   const response = await chrome.runtime.sendMessage({ type: 'evotv-player-target', token });
   if (!response?.ok) {
-    fail('O endereço temporário expirou. Volte ao PWA e abra o filme novamente.');
+    fail('O endereço temporário expirou. Volte ao PWA e abra a mídia novamente.');
     return;
   }
   const mediaExtension = String(response.mediaExtension || 'mp4').toLowerCase();
@@ -90,13 +98,13 @@ async function start() {
     fail('O formato retornado para esta mídia é inválido.');
     return;
   }
-  if (!['movie', 'live'].includes(mediaKind)) {
+  if (!['movie', 'live', 'series'].includes(mediaKind)) {
     fail('O tipo retornado para esta mídia é inválido.');
     return;
   }
-  mediaLabel.textContent = `${mediaKind === 'live' ? 'Canal' : 'Filme'} ${response.mediaId}`;
+  mediaLabel.textContent = `${mediaLabelFor(mediaKind)} ${response.mediaId}`;
   const sourceUrl = chrome.runtime.getURL(`media/${token}/${mediaKind}/${response.mediaId}.${mediaExtension}`);
-  if (mediaKind === 'live' && mediaExtension === 'ts') startTransportStream(sourceUrl);
+  if (mediaExtension === 'ts') startTransportStream(sourceUrl, mediaKind);
   else await startNative(sourceUrl, mediaKind);
 }
 

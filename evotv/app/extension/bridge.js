@@ -3,6 +3,7 @@
 const responseTypes = new Map([
   ['evotv-resolve-movie-url', 'evotv-resolved-movie-url'],
   ['evotv-resolve-live-url', 'evotv-resolved-live-url'],
+  ['evotv-resolve-series-url', 'evotv-resolved-series-url'],
 ]);
 const probeType = 'evotv-link-bridge-probe';
 const readyType = 'evotv-link-bridge-ready';

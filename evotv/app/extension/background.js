@@ -3,7 +3,7 @@
 const REQUEST_TIMEOUT_MS = 25_000;
 const PLAYER_TARGET_TTL_MS = 8 * 60 * 60 * 1000;
 const pendingByUrl = new Map();
-const allowedMediaKinds = new Set(['movie', 'live']);
+const allowedMediaKinds = new Set(['movie', 'live', 'series']);
 const allowedMovieExtensions = new Set(['mp4', 'm4v', 'mkv', 'avi', 'mov', 'webm', 'ts', 'm3u8']);
 const forwardedRequestHeaders = ['accept', 'range', 'if-range'];
 const forwardedResponseHeaders = [
@@ -179,7 +179,7 @@ async function playerTarget(token) {
 
 function mediaRoute(url) {
   if (url.protocol !== 'chrome-extension:' || url.hostname !== chrome.runtime.id) return null;
-  const match = /^\/media\/([a-f0-9]{32})\/(movie|live)\/(\d{1,20})\.([a-z0-9]{2,8})$/.exec(url.pathname);
+  const match = /^\/media\/([a-f0-9]{32})\/(movie|live|series)\/(\d{1,20})\.([a-z0-9]{2,8})$/.exec(url.pathname);
   if (!match || !allowedMovieExtensions.has(match[4])) return null;
   return { token: match[1], mediaKind: match[2], mediaId: match[3], mediaExtension: match[4] };
 }
@@ -235,7 +235,7 @@ self.addEventListener('fetch', event => {
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  const resolveMatch = /^evotv-resolve-(movie|live)-url$/.exec(String(message?.type || ''));
+  const resolveMatch = /^evotv-resolve-(movie|live|series)-url$/.exec(String(message?.type || ''));
   if (resolveMatch) {
     resolveMediaUrl(resolveMatch[1], message.mediaId, message.mediaExtension)
       .then(async result => {

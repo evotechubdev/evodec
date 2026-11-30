@@ -2043,10 +2043,11 @@ async function linkBridgeAvailable(signal) {
 }
 
 async function openMediaWithLinkBridge(source, signal, contentItem = state.selected) {
-  const match = /^(movie|live):(\d{1,20})$/.exec(String(source));
-  if (!match || !await linkBridgeAvailable(signal)) return '';
-  const mediaKind = match[1];
-  const mediaId = match[2];
+  const directMatch = /^(movie|live):(\d{1,20})$/.exec(String(source));
+  const seriesMatch = /^series:\d{1,20}:(\d{1,20})$/.exec(String(source));
+  if ((!directMatch && !seriesMatch) || !await linkBridgeAvailable(signal)) return '';
+  const mediaKind = seriesMatch ? 'series' : directMatch[1];
+  const mediaId = seriesMatch ? seriesMatch[1] : directMatch[2];
   const defaultExtension = mediaKind === 'live' ? 'ts' : 'mp4';
   const requestedExtension = String(contentItem?.container_extension || defaultExtension)
     .trim().toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8) || defaultExtension;
@@ -2143,10 +2144,10 @@ async function tryCandidate() {
   }
   elements.playerMessage.textContent = ''; elements.play.hidden = true;
   const controller = new AbortController(); state.ticketController = controller;
-  const ticketTimeout = ['movie', 'live'].includes(state.selected.kind) ? MOVIE_TICKET_TIMEOUT_MS : TICKET_TIMEOUT_MS;
+  const ticketTimeout = ['movie', 'live', 'series'].includes(state.selected.kind) ? MOVIE_TICKET_TIMEOUT_MS : TICKET_TIMEOUT_MS;
   const timer = window.setTimeout(() => controller.abort(), ticketTimeout);
   try {
-    const extensionPlayerUrl = ['movie', 'live'].includes(state.selected.kind)
+    const extensionPlayerUrl = ['movie', 'live', 'series'].includes(state.selected.kind)
       ? await openMediaWithLinkBridge(source, controller.signal, state.selected) : '';
     if (extensionPlayerUrl) {
       if (attempt !== state.playbackAttempt || !state.session) return;
@@ -2159,7 +2160,8 @@ async function tryCandidate() {
       elements.extensionPlayer.hidden = false;
       elements.play.hidden = false;
       elements.playerMessage.textContent = state.selected.kind === 'live'
-        ? 'Canal aberto no player EVOTV.' : 'Filme aberto no player EVOTV.';
+        ? 'Canal aberto no player EVOTV.'
+        : state.selected.kind === 'series' ? 'Episódio aberto no player EVOTV.' : 'Filme aberto no player EVOTV.';
       elements.playerMessage.classList.remove('visually-hidden');
       return;
     }

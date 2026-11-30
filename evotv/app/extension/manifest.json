@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "EVOTV Link Bridge",
-  "version": "1.8.0",
-  "description": "Reproduz filmes e canais do EVOTV pela conexão do navegador.",
+  "version": "1.9.0",
+  "description": "Reproduz filmes, canais e episódios do EVOTV pela conexão do navegador.",
   "permissions": ["storage", "webRequest"],
   "host_permissions": [
     "http://*/*",

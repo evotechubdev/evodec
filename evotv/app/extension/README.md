@@ -23,6 +23,8 @@ Para canais, a ponte solicita `/live/login/senha/id.ts`. Se o provedor responder
 com o fluxo diretamente, usa esse endereço; se devolver outro endereço, usa o
 endereço capturado. O player incorporado processa MPEG-TS com a cópia local do
 `mpegts.js` já utilizada pelo PWA.
+Episódios IPTV usam `/series/login/senha/id.ext`, com o ID e o formato de cada
+episódio fornecidos pelo catálogo.
 
 As credenciais e o URL temporário ficam em `chrome.storage.session`, somente na
 sessão do Chrome. A página recebe apenas o endereço interno do player e nunca o
