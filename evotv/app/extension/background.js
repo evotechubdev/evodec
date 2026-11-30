@@ -1,6 +1,7 @@
 'use strict';
 
 const REQUEST_TIMEOUT_MS = 25_000;
+const PLAYER_TARGET_TTL_MS = 15 * 60 * 1000;
 const pendingByUrl = new Map();
 const allowedMediaHosts = new Set(['89.222.120.168:34871', '89.222.120.168:30266']);
 
@@ -93,10 +94,66 @@ async function resolveMovieUrl(mediaId) {
   return { mediaId: id, url, statusCode: Number(response.statusCode || 0) };
 }
 
+function playerToken() {
+  return crypto.randomUUID().replace(/-/g, '');
+}
+
+async function openMoviePlayer(result) {
+  const token = playerToken();
+  await chrome.storage.session.set({
+    [`player:${token}`]: {
+      mediaId: result.mediaId,
+      url: result.url,
+      expiresAt: Date.now() + PLAYER_TARGET_TTL_MS,
+    },
+  });
+  await chrome.windows.create({
+    url: chrome.runtime.getURL(`player.html#${token}`),
+    type: 'popup',
+    focused: true,
+    width: 1280,
+    height: 760,
+  });
+  return token;
+}
+
+async function playerTarget(token) {
+  if (!/^[a-f0-9]{32}$/.test(String(token || ''))) throw new Error('PLAYER_TOKEN_INVALID');
+  const key = `player:${token}`;
+  const stored = (await chrome.storage.session.get(key))[key];
+  if (!stored || Number(stored.expiresAt || 0) <= Date.now()) {
+    await chrome.storage.session.remove(key);
+    throw new Error('PLAYER_TOKEN_EXPIRED');
+  }
+  const mediaId = validMediaId(stored.mediaId);
+  const url = validVauthUrl(stored.url, mediaId);
+  if (!url) throw new Error('PLAYER_TARGET_INVALID');
+  return { mediaId, url };
+}
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message?.type !== 'evotv-resolve-movie-url') return false;
-  resolveMovieUrl(message.mediaId)
-    .then(result => sendResponse({ ok: true, ...result }))
-    .catch(error => sendResponse({ ok: false, error: String(error?.message || 'RESOLVE_FAILED') }));
-  return true;
+  if (message?.type === 'evotv-resolve-movie-url') {
+    resolveMovieUrl(message.mediaId)
+      .then(async result => {
+        if (message.openPlayer !== true) return { ok: true, ...result };
+        const token = await openMoviePlayer(result);
+        return {
+          ok: true,
+          mediaId: result.mediaId,
+          statusCode: result.statusCode,
+          playerOpened: true,
+          playerToken: token,
+        };
+      })
+      .then(sendResponse)
+      .catch(error => sendResponse({ ok: false, error: String(error?.message || 'RESOLVE_FAILED') }));
+    return true;
+  }
+  if (message?.type === 'evotv-player-target') {
+    playerTarget(message.token)
+      .then(result => sendResponse({ ok: true, ...result }))
+      .catch(error => sendResponse({ ok: false, error: String(error?.message || 'PLAYER_FAILED') }));
+    return true;
+  }
+  return false;
 });

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>EVOTV Player</title>
+  <link rel="stylesheet" href="player.css">
+</head>
+<body>
+  <header>
+    <div>
+      <strong>EVOTV</strong>
+      <span id="media-label">Preparando filme...</span>
+    </div>
+    <button id="close" type="button" aria-label="Fechar player">Fechar</button>
+  </header>
+  <main>
+    <video id="player" controls autoplay playsinline></video>
+    <p id="status" role="status">Obtendo o endereço autenticado...</p>
+  </main>
+  <script src="player.js"></script>
+</body>
+</html>
