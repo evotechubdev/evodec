@@ -511,5 +511,30 @@
       });
     })();
   </script>
+
+  <h3>Teste de reprodução direta</h3>
+  
+  <video
+    id="testeVideo"
+    controls
+    playsinline
+    style="width:100%; max-width:800px; background:#000;"
+  ></video>
+  
+  <script>
+  const video = document.getElementById("testeVideo");
+  
+  video.src = "http://p.xvply.net/movie/th1agobarbosa/lvt87ku8l87/81610.mp4";
+  
+  video.addEventListener("loadedmetadata", () => {
+    console.log("Vídeo carregado:", video.duration);
+  });
+  
+  video.addEventListener("error", () => {
+    console.log("Erro na reprodução:", video.error);
+  });
+  </script>
+
+  
 </body>
 </html>
