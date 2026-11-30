@@ -5,12 +5,17 @@ const responseType = 'evotv-resolved-movie-url';
 const probeType = 'evotv-link-bridge-probe';
 const readyType = 'evotv-link-bridge-ready';
 
+function extensionRuntime() {
+  const runtime = globalThis.chrome?.runtime;
+  return runtime?.id && typeof runtime.sendMessage === 'function' ? runtime : null;
+}
+
 window.addEventListener('message', event => {
   if (event.source !== window || event.origin !== location.origin) return;
   if (event.data?.type === probeType) {
     const requestId = String(event.data.requestId || '');
     if (/^[a-zA-Z0-9-]{8,80}$/.test(requestId)) {
-      window.postMessage({ type: readyType, requestId }, location.origin);
+      window.postMessage({ type: readyType, requestId, runtimeAvailable: Boolean(extensionRuntime()) }, location.origin);
     }
     return;
   }
@@ -18,7 +23,12 @@ window.addEventListener('message', event => {
   const requestId = String(event.data.requestId || '');
   const mediaId = String(event.data.mediaId || '');
   if (!/^[a-zA-Z0-9-]{8,80}$/.test(requestId) || !/^\d{1,20}$/.test(mediaId)) return;
-  chrome.runtime.sendMessage({
+  const runtime = extensionRuntime();
+  if (!runtime) {
+    window.postMessage({ type: responseType, requestId, ok: false, error: 'EXTENSION_CONTEXT_INVALID' }, location.origin);
+    return;
+  }
+  runtime.sendMessage({
     type: requestType,
     mediaId,
     openPlayer: event.data.openPlayer === true,
@@ -29,4 +39,4 @@ window.addEventListener('message', event => {
   });
 });
 
-window.postMessage({ type: readyType }, location.origin);
+window.postMessage({ type: readyType, runtimeAvailable: Boolean(extensionRuntime()) }, location.origin);

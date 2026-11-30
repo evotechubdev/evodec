@@ -178,6 +178,7 @@ function positionAccountMenuPanel() {
 
 function readableError(error) {
   const code = String(error?.message || error);
+  if (code === 'EXTENSION_CONTEXT_INVALID') return 'A extensao foi recarregada, mas esta aba ainda usa a ponte antiga. Feche todas as janelas do PWA e abra o EVOTV novamente.';
   if (code === 'PROVIDER_CREDENTIALS_REQUIRED') return 'Abra o icone EVOTV Link Bridge, informe o login e a senha IPTV e ative a ponte nesta sessao.';
   if (code === 'LINK_BRIDGE_TIMEOUT') return 'A extensao EVOTV Link Bridge nao respondeu. Recarregue a extensao e atualize esta pagina.';
   if (code.startsWith('LOCATION_UNAVAILABLE_HTTP_')) return 'A extensao acessou o provedor, mas nao recebeu o endereco vauth deste filme.';
@@ -2029,12 +2030,14 @@ function linkBridgeMessage(type, requestId, payload, signal, timeoutMs) {
 async function linkBridgeAvailable(signal) {
   const requestId = linkBridgeRequestId('probe');
   try {
-    await linkBridgeMessage('evotv-link-bridge-ready', requestId, {
+    const response = await linkBridgeMessage('evotv-link-bridge-ready', requestId, {
       type: 'evotv-link-bridge-probe', requestId,
     }, signal, LINK_BRIDGE_PROBE_TIMEOUT_MS);
+    if (response.runtimeAvailable !== true) throw new Error('EXTENSION_CONTEXT_INVALID');
     return true;
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
+    if (String(error?.message || '') === 'EXTENSION_CONTEXT_INVALID') throw error;
     return false;
   }
 }
