@@ -3,6 +3,7 @@
 const REQUEST_TIMEOUT_MS = 25_000;
 const PLAYER_TARGET_TTL_MS = 8 * 60 * 60 * 1000;
 const pendingByUrl = new Map();
+const allowedMediaKinds = new Set(['movie', 'live']);
 const allowedMovieExtensions = new Set(['mp4', 'm4v', 'mkv', 'avi', 'mov', 'webm', 'ts', 'm3u8']);
 const forwardedRequestHeaders = ['accept', 'range', 'if-range'];
 const forwardedResponseHeaders = [
@@ -13,6 +14,11 @@ const forwardedResponseHeaders = [
 function validMediaId(value) {
   const id = String(value || '').trim();
   return /^\d{1,20}$/.test(id) ? id : '';
+}
+
+function validMediaKind(value) {
+  const kind = String(value || '').trim().toLowerCase();
+  return allowedMediaKinds.has(kind) ? kind : '';
 }
 
 function validMovieExtension(value) {
@@ -28,9 +34,9 @@ function mediaContentType(mediaExtension) {
   })[mediaExtension] || 'application/octet-stream';
 }
 
-function initialMovieUrl(login, password, mediaId, mediaExtension) {
+function initialMediaUrl(login, password, mediaKind, mediaId, mediaExtension) {
   const url = new URL('http://p.xvply.net/');
-  url.pathname = `/movie/${encodeURIComponent(login)}/${encodeURIComponent(password)}/${mediaId}.${mediaExtension}`;
+  url.pathname = `/${mediaKind}/${encodeURIComponent(login)}/${encodeURIComponent(password)}/${mediaId}.${mediaExtension}`;
   return url;
 }
 
@@ -60,6 +66,7 @@ function complete(url, response) {
   if (!pending) return false;
   pendingByUrl.delete(url);
   clearTimeout(pending.timeoutId);
+  pending.abortController.abort();
   pending.resolve(response);
   return true;
 }
@@ -68,7 +75,8 @@ chrome.webRequest.onHeadersReceived.addListener(
   details => {
     if (!pendingByUrl.has(details.url)) return;
     const location = locationHeader(details);
-    if (location || details.statusCode >= 300) {
+    const finalStatus = (details.statusCode >= 200 && details.statusCode < 300) || details.statusCode >= 400;
+    if (location || finalStatus) {
       complete(details.url, { statusCode: details.statusCode, location });
     }
   },
@@ -84,26 +92,30 @@ chrome.webRequest.onBeforeRedirect.addListener(
   { urls: ['http://p.xvply.net/*'], types: ['xmlhttprequest'] }
 );
 
-async function resolveMovieUrl(mediaId, requestedExtension) {
+async function resolveMediaUrl(mediaKind, mediaId, requestedExtension) {
+  const kind = validMediaKind(mediaKind);
   const id = validMediaId(mediaId);
-  if (!id) throw new Error('MEDIA_ID_INVALID');
-  const preferredExtension = validMovieExtension(requestedExtension);
+  if (!kind || !id) throw new Error('MEDIA_ID_INVALID');
+  const preferredExtension = kind === 'live' ? 'ts' : validMovieExtension(requestedExtension);
   const session = await chrome.storage.session.get(['providerLogin', 'providerPassword']);
   const login = String(session.providerLogin || '').trim();
   const password = String(session.providerPassword || '');
   if (!login || !password) throw new Error('PROVIDER_CREDENTIALS_REQUIRED');
-  const extensions = [...new Set([preferredExtension, 'mp4'])];
+  const extensions = kind === 'live' ? ['ts'] : [...new Set([preferredExtension, 'mp4'])];
   let lastStatusCode = 0;
   for (const mediaExtension of extensions) {
-    const initial = initialMovieUrl(login, password, id, mediaExtension);
+    const initial = initialMediaUrl(login, password, kind, id, mediaExtension);
     const response = await new Promise((resolve, reject) => {
+      const abortController = new AbortController();
       const timeoutId = setTimeout(() => {
         pendingByUrl.delete(initial.href);
+        abortController.abort();
         reject(new Error('PROVIDER_TIMEOUT'));
       }, REQUEST_TIMEOUT_MS);
-      pendingByUrl.set(initial.href, { resolve, reject, timeoutId });
+      pendingByUrl.set(initial.href, { resolve, reject, timeoutId, abortController });
       fetch(initial.href, {
-        method: 'GET', redirect: 'manual', cache: 'no-store', credentials: 'omit'
+        method: 'GET', redirect: 'manual', cache: 'no-store', credentials: 'omit',
+        signal: abortController.signal,
       }).catch(error => {
         const pending = pendingByUrl.get(initial.href);
         if (!pending) return;
@@ -113,9 +125,11 @@ async function resolveMovieUrl(mediaId, requestedExtension) {
       });
     });
     lastStatusCode = Number(response.statusCode || 0);
-    const target = providerLocationTarget(response.location, mediaExtension);
+    const directResponse = lastStatusCode >= 200 && lastStatusCode < 300;
+    const target = providerLocationTarget(response.location || (directResponse ? initial.href : ''), mediaExtension);
     if (target) {
       return {
+        mediaKind: kind,
         mediaId: id,
         mediaExtension: target.mediaExtension,
         url: target.url,
@@ -130,10 +144,11 @@ function playerToken() {
   return crypto.randomUUID().replace(/-/g, '');
 }
 
-async function prepareMoviePlayer(result) {
+async function prepareMediaPlayer(result) {
   const token = playerToken();
   await chrome.storage.session.set({
     [`player:${token}`]: {
+      mediaKind: result.mediaKind,
       mediaId: result.mediaId,
       mediaExtension: result.mediaExtension,
       url: result.url,
@@ -154,18 +169,19 @@ async function playerTarget(token) {
     await chrome.storage.session.remove(key);
     throw new Error('PLAYER_TOKEN_EXPIRED');
   }
+  const mediaKind = validMediaKind(stored.mediaKind);
   const mediaId = validMediaId(stored.mediaId);
   const mediaExtension = validMovieExtension(stored.mediaExtension);
   const target = providerLocationTarget(stored.url, mediaExtension);
-  if (!target || target.mediaExtension !== mediaExtension) throw new Error('PLAYER_TARGET_INVALID');
-  return { mediaId, mediaExtension, url: target.url };
+  if (!mediaKind || !target || target.mediaExtension !== mediaExtension) throw new Error('PLAYER_TARGET_INVALID');
+  return { mediaKind, mediaId, mediaExtension, url: target.url };
 }
 
 function mediaRoute(url) {
   if (url.protocol !== 'chrome-extension:' || url.hostname !== chrome.runtime.id) return null;
-  const match = /^\/media\/([a-f0-9]{32})\/(\d{1,20})\.([a-z0-9]{2,8})$/.exec(url.pathname);
-  if (!match || !allowedMovieExtensions.has(match[3])) return null;
-  return { token: match[1], mediaId: match[2], mediaExtension: match[3] };
+  const match = /^\/media\/([a-f0-9]{32})\/(movie|live)\/(\d{1,20})\.([a-z0-9]{2,8})$/.exec(url.pathname);
+  if (!match || !allowedMovieExtensions.has(match[4])) return null;
+  return { token: match[1], mediaKind: match[2], mediaId: match[3], mediaExtension: match[4] };
 }
 
 async function streamMedia(request, route) {
@@ -173,7 +189,8 @@ async function streamMedia(request, route) {
     return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } });
   }
   const target = await playerTarget(route.token);
-  if (target.mediaId !== route.mediaId || target.mediaExtension !== route.mediaExtension) {
+  if (target.mediaKind !== route.mediaKind || target.mediaId !== route.mediaId
+    || target.mediaExtension !== route.mediaExtension) {
     return new Response(null, { status: 403 });
   }
 
@@ -218,13 +235,15 @@ self.addEventListener('fetch', event => {
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message?.type === 'evotv-resolve-movie-url') {
-    resolveMovieUrl(message.mediaId, message.mediaExtension)
+  const resolveMatch = /^evotv-resolve-(movie|live)-url$/.exec(String(message?.type || ''));
+  if (resolveMatch) {
+    resolveMediaUrl(resolveMatch[1], message.mediaId, message.mediaExtension)
       .then(async result => {
         if (message.openPlayer !== true) return { ok: true, ...result };
-        const player = await prepareMoviePlayer(result);
+        const player = await prepareMediaPlayer(result);
         return {
           ok: true,
+          mediaKind: result.mediaKind,
           mediaId: result.mediaId,
           mediaExtension: result.mediaExtension,
           statusCode: result.statusCode,
@@ -241,6 +260,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     playerTarget(message.token)
       .then(result => sendResponse({
         ok: true,
+        mediaKind: result.mediaKind,
         mediaId: result.mediaId,
         mediaExtension: result.mediaExtension,
       }))

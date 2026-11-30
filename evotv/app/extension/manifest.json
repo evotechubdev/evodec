@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "EVOTV Link Bridge",
-  "version": "1.7.0",
-  "description": "Obtém o URL vauth da mídia pela conexão do navegador e o entrega ao PWA.",
+  "version": "1.8.0",
+  "description": "Reproduz filmes e canais do EVOTV pela conexão do navegador.",
   "permissions": ["storage", "webRequest"],
   "host_permissions": [
     "http://*/*",

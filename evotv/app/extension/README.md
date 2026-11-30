@@ -19,6 +19,10 @@ O ID e o formato do filme são obtidos de cada item do catálogo; quando o prove
 não aceita o formato informado, a ponte tenta novamente com `.mp4`.
 O endereço devolvido pelo próprio provedor no cabeçalho `Location` é executado
 diretamente pela rota interna do player, sem aplicar regras ao host ou ao caminho.
+Para canais, a ponte solicita `/live/login/senha/id.ts`. Se o provedor responder
+com o fluxo diretamente, usa esse endereço; se devolver outro endereço, usa o
+endereço capturado. O player incorporado processa MPEG-TS com a cópia local do
+`mpegts.js` já utilizada pelo PWA.
 
 As credenciais e o URL temporário ficam em `chrome.storage.session`, somente na
 sessão do Chrome. A página recebe apenas o endereço interno do player e nunca o

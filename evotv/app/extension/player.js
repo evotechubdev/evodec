@@ -4,13 +4,73 @@ const video = document.querySelector('#player');
 const status = document.querySelector('#status');
 const mediaLabel = document.querySelector('#media-label');
 const closeButton = document.querySelector('#close');
+let transportPlayer = null;
 
 if (window.top !== window) document.body.classList.add('embedded');
 
+function destroyTransportPlayer() {
+  const player = transportPlayer;
+  transportPlayer = null;
+  if (!player) return;
+  try { player.unload(); } catch { /* player já interrompido */ }
+  try { player.detachMediaElement(); } catch { /* player já desconectado */ }
+  try { player.destroy(); } catch { /* player já destruído */ }
+}
+
 function fail(message) {
   status.textContent = message;
+  destroyTransportPlayer();
   video.pause();
   video.removeAttribute('src');
+}
+
+async function startNative(sourceUrl, mediaKind) {
+  video.src = sourceUrl;
+  video.load();
+  try {
+    await video.play();
+    status.textContent = '';
+  } catch {
+    status.textContent = `${mediaKind === 'live' ? 'Canal' : 'Filme'} carregado. Clique em reproduzir para iniciar.`;
+  }
+}
+
+function startTransportStream(sourceUrl) {
+  const mpegts = window.mpegts;
+  if (!mpegts?.createPlayer || !mpegts?.getFeatureList?.().mseLivePlayback) {
+    fail('Este Chrome não oferece o recurso necessário para reproduzir o canal ao vivo.');
+    return;
+  }
+  if (mpegts.LoggingControl) mpegts.LoggingControl.enableAll = false;
+  const player = mpegts.createPlayer({
+    type: 'mpegts',
+    isLive: true,
+    cors: true,
+    withCredentials: false,
+    url: sourceUrl,
+  }, {
+    enableWorker: false,
+    enableStashBuffer: true,
+    stashInitialSize: 384 * 1024,
+    lazyLoad: false,
+    liveBufferLatencyChasing: false,
+    liveSync: false,
+    autoCleanupSourceBuffer: true,
+    autoCleanupMaxBackwardDuration: 120,
+    autoCleanupMinBackwardDuration: 60,
+  });
+  transportPlayer = player;
+  player.on(mpegts.Events.MEDIA_INFO, () => {
+    void video.play().then(() => { status.textContent = ''; }).catch(() => {
+      status.textContent = 'Canal carregado. Clique em reproduzir para iniciar.';
+    });
+  });
+  player.on(mpegts.Events.ERROR, () => {
+    fail('Não foi possível reproduzir este canal pela conexão do Chrome.');
+  });
+  player.attachMediaElement(video);
+  player.load();
+  void video.play().catch(() => {});
 }
 
 async function start() {
@@ -25,19 +85,19 @@ async function start() {
     return;
   }
   const mediaExtension = String(response.mediaExtension || 'mp4').toLowerCase();
+  const mediaKind = String(response.mediaKind || '');
   if (!/^[a-z0-9]{2,8}$/.test(mediaExtension)) {
-    fail('O formato retornado para este filme é inválido.');
+    fail('O formato retornado para esta mídia é inválido.');
     return;
   }
-  mediaLabel.textContent = `Filme ${response.mediaId}`;
-  video.src = chrome.runtime.getURL(`media/${token}/${response.mediaId}.${mediaExtension}`);
-  video.load();
-  try {
-    await video.play();
-    status.textContent = '';
-  } catch {
-    status.textContent = 'Filme carregado. Clique em reproduzir para iniciar.';
+  if (!['movie', 'live'].includes(mediaKind)) {
+    fail('O tipo retornado para esta mídia é inválido.');
+    return;
   }
+  mediaLabel.textContent = `${mediaKind === 'live' ? 'Canal' : 'Filme'} ${response.mediaId}`;
+  const sourceUrl = chrome.runtime.getURL(`media/${token}/${mediaKind}/${response.mediaId}.${mediaExtension}`);
+  if (mediaKind === 'live' && mediaExtension === 'ts') startTransportStream(sourceUrl);
+  else await startNative(sourceUrl, mediaKind);
 }
 
 video.addEventListener('playing', () => { status.textContent = ''; });
@@ -47,5 +107,6 @@ video.addEventListener('error', () => {
   fail(`Não foi possível reproduzir a mídia pela conexão do Chrome${code ? ` (erro ${code})` : ''}.`);
 });
 closeButton.addEventListener('click', () => window.close());
+window.addEventListener('beforeunload', destroyTransportPlayer);
 
 void start().catch(() => fail('Não foi possível iniciar o player da extensão.'));

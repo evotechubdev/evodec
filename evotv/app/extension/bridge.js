@@ -1,7 +1,9 @@
 'use strict';
 
-const requestType = 'evotv-resolve-movie-url';
-const responseType = 'evotv-resolved-movie-url';
+const responseTypes = new Map([
+  ['evotv-resolve-movie-url', 'evotv-resolved-movie-url'],
+  ['evotv-resolve-live-url', 'evotv-resolved-live-url'],
+]);
 const probeType = 'evotv-link-bridge-probe';
 const readyType = 'evotv-link-bridge-ready';
 
@@ -19,7 +21,9 @@ window.addEventListener('message', event => {
     }
     return;
   }
-  if (event.data?.type !== requestType) return;
+  const requestType = String(event.data?.type || '');
+  const responseType = responseTypes.get(requestType);
+  if (!responseType) return;
   const requestId = String(event.data.requestId || '');
   const mediaId = String(event.data.mediaId || '');
   const mediaExtension = String(event.data.mediaExtension || 'mp4').trim().toLowerCase();
