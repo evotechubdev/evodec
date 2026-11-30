@@ -5,6 +5,8 @@ const status = document.querySelector('#status');
 const mediaLabel = document.querySelector('#media-label');
 const closeButton = document.querySelector('#close');
 
+if (window.top !== window) document.body.classList.add('embedded');
+
 function fail(message) {
   status.textContent = message;
   video.pause();

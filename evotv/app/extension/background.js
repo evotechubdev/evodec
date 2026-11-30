@@ -98,7 +98,7 @@ function playerToken() {
   return crypto.randomUUID().replace(/-/g, '');
 }
 
-async function openMoviePlayer(result) {
+async function prepareMoviePlayer(result) {
   const token = playerToken();
   await chrome.storage.session.set({
     [`player:${token}`]: {
@@ -107,14 +107,10 @@ async function openMoviePlayer(result) {
       expiresAt: Date.now() + PLAYER_TARGET_TTL_MS,
     },
   });
-  await chrome.windows.create({
+  return {
+    token,
     url: chrome.runtime.getURL(`player.html#${token}`),
-    type: 'popup',
-    focused: true,
-    width: 1280,
-    height: 760,
-  });
-  return token;
+  };
 }
 
 async function playerTarget(token) {
@@ -136,13 +132,14 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     resolveMovieUrl(message.mediaId)
       .then(async result => {
         if (message.openPlayer !== true) return { ok: true, ...result };
-        const token = await openMoviePlayer(result);
+        const player = await prepareMoviePlayer(result);
         return {
           ok: true,
           mediaId: result.mediaId,
           statusCode: result.statusCode,
-          playerOpened: true,
-          playerToken: token,
+          playerReady: true,
+          playerToken: player.token,
+          playerUrl: player.url,
         };
       })
       .then(sendResponse)

@@ -91,6 +91,13 @@ const state = {
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
+const extensionPlayerFrame = document.createElement('iframe');
+extensionPlayerFrame.id = 'extension-player';
+extensionPlayerFrame.title = 'EVOTV Player';
+extensionPlayerFrame.allow = 'autoplay; fullscreen; picture-in-picture';
+extensionPlayerFrame.setAttribute('allowfullscreen', '');
+extensionPlayerFrame.hidden = true;
+$('#trailer-player').insertAdjacentElement('afterend', extensionPlayerFrame);
 const elements = {
   loginScreen: $('#login-screen'), profileScreen: $('#profile-screen'), appScreen: $('#app-screen'),
   loginLogoButton: $('#login-logo-button'), contactsDialog: $('#contacts-dialog'), contactsStatus: $('#contacts-status'), contactLinks: $('#contact-links'),
@@ -123,7 +130,7 @@ const elements = {
   showParts: null,
   closeSeries: $('#close-series'), favoriteSeries: $('#favorite-series'), favoriteEpisodesFilter: $('#favorite-episodes-filter'),
   modal: $('#media-modal'), modalTitle: $('#media-title'), modalMeta: $('#media-meta'),
-  modalImage: $('#media-image'), modalSynopsis: $('#media-synopsis'), video: $('#media-player'), trailerPlayer: $('#trailer-player'), playerMessage: $('#player-message'),
+  modalImage: $('#media-image'), modalSynopsis: $('#media-synopsis'), video: $('#media-player'), trailerPlayer: $('#trailer-player'), extensionPlayer: extensionPlayerFrame, playerMessage: $('#player-message'),
   mediaKind: $('#media-kind'), playerSurface: $('.media-player-surface'), playerToolbar: $('#media-player-toolbar'),
   volumeButton: $('#media-volume-button'), volumeSlider: $('#media-volume'), maximizeScreen: $('#maximize-media-screen'),
   play: $('#play-media'), trailer: $('#trailer-media'), openLiveScreen: $('#open-live-screen'), close: $('#close-modal'),
@@ -1611,6 +1618,7 @@ function stopPlayback() {
   }
   elements.video.pause(); elements.video.removeAttribute('src'); elements.video.load();
   elements.trailerPlayer.removeAttribute('src'); elements.trailerPlayer.hidden = true;
+  elements.extensionPlayer.removeAttribute('src'); elements.extensionPlayer.hidden = true;
 }
 
 function bindMainVideoEvents(video) {
@@ -2034,7 +2042,7 @@ async function linkBridgeAvailable(signal) {
 
 async function openMovieWithLinkBridge(source, signal) {
   const match = /^movie:(\d{1,20})$/.exec(String(source));
-  if (!match || !await linkBridgeAvailable(signal)) return false;
+  if (!match || !await linkBridgeAvailable(signal)) return '';
   const mediaId = match[1];
   const requestId = linkBridgeRequestId('movie');
   const response = await linkBridgeMessage('evotv-resolved-movie-url', requestId, {
@@ -2045,11 +2053,17 @@ async function openMovieWithLinkBridge(source, signal) {
     failure.code = String(response?.error || 'LINK_BRIDGE_FAILED');
     throw failure;
   }
-  if (String(response.mediaId || '') !== mediaId || response.playerOpened !== true
+  if (String(response.mediaId || '') !== mediaId || response.playerReady !== true
     || !/^[a-f0-9]{32}$/.test(String(response.playerToken || ''))) {
     throw new Error('LINK_BRIDGE_PLAYER_INVALID');
   }
-  return true;
+  let playerUrl;
+  try { playerUrl = new URL(String(response.playerUrl || '')); }
+  catch { throw new Error('LINK_BRIDGE_PLAYER_INVALID'); }
+  if (playerUrl.protocol !== 'chrome-extension:' || !/^[a-p]{32}$/.test(playerUrl.hostname)
+    || playerUrl.pathname !== '/player.html' || playerUrl.search
+    || playerUrl.hash !== `#${response.playerToken}`) throw new Error('LINK_BRIDGE_PLAYER_INVALID');
+  return playerUrl.href;
 }
 
 function createLivePlayer(playbackUrl, attempt, isLive = true) {
@@ -2122,14 +2136,19 @@ async function tryCandidate() {
   const ticketTimeout = state.selected.kind === 'movie' ? MOVIE_TICKET_TIMEOUT_MS : TICKET_TIMEOUT_MS;
   const timer = window.setTimeout(() => controller.abort(), ticketTimeout);
   try {
-    if (state.selected.kind === 'movie' && await openMovieWithLinkBridge(source, controller.signal)) {
+    const extensionPlayerUrl = state.selected.kind === 'movie'
+      ? await openMovieWithLinkBridge(source, controller.signal) : '';
+    if (extensionPlayerUrl) {
       if (attempt !== state.playbackAttempt || !state.session) return;
       state.ticketController = null;
       state.screenPlaybackUrl = '';
       elements.playerToolbar.hidden = true;
       elements.video.hidden = true;
+      elements.trailerPlayer.hidden = true;
+      elements.extensionPlayer.src = extensionPlayerUrl;
+      elements.extensionPlayer.hidden = false;
       elements.play.hidden = false;
-      elements.playerMessage.textContent = 'Filme aberto no player EVOTV do Chrome.';
+      elements.playerMessage.textContent = 'Filme aberto no player EVOTV.';
       elements.playerMessage.classList.remove('visually-hidden');
       return;
     }
