@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "EVOTV Link Bridge",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "description": "Obtém o URL vauth da mídia pela conexão do navegador e o entrega ao PWA.",
-  "permissions": ["storage", "webRequest", "contentSettings"],
+  "permissions": ["storage", "webRequest"],
   "host_permissions": [
     "http://p.xvply.net/*",
     "http://89.222.120.168:34871/*",

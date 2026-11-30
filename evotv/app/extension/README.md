@@ -1,6 +1,7 @@
 # EVOTV Link Bridge
 
-Extensão Manifest V3 usada somente para obter o URL temporário `/vauth/...` pela conexão do navegador.
+Extensão Manifest V3 que obtém o URL temporário `/vauth/...` e entrega a mídia ao
+player incorporado usando a mesma conexão do navegador.
 
 ## Teste local
 
@@ -11,7 +12,10 @@ Extensão Manifest V3 usada somente para obter o URL temporário `/vauth/...` pe
 5. Abra `https://evotechub.com.br/evotv/app/`, entre no PWA e reproduza um filme.
 
 O `teste.html` continua disponível para diagnóstico manual. No PWA publicado,
-a ponte é detectada automaticamente: ela obtém o `/vauth/` e incorpora o EVOTV
-Player no modal do filme, preservando a mesma conexão que gerou o token.
+a ponte é detectada automaticamente: ela obtém o `/vauth/`, transmite a mídia por
+uma rota interna segura da extensão e incorpora o EVOTV Player no modal do filme.
+Assim, o PWA HTTPS não recebe nem tenta abrir diretamente o endereço HTTP.
 
-As credenciais são mantidas em `chrome.storage.session`, somente na memória da sessão do Chrome. A página recebe apenas o URL temporário validado, nunca o URL inicial com login e senha.
+As credenciais e o URL temporário ficam em `chrome.storage.session`, somente na
+sessão do Chrome. A página recebe apenas o endereço interno do player e nunca o
+URL inicial com login e senha nem o `/vauth/`.

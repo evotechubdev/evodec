@@ -1,9 +1,14 @@
 'use strict';
 
 const REQUEST_TIMEOUT_MS = 25_000;
-const PLAYER_TARGET_TTL_MS = 15 * 60 * 1000;
+const PLAYER_TARGET_TTL_MS = 8 * 60 * 60 * 1000;
 const pendingByUrl = new Map();
 const allowedMediaHosts = new Set(['89.222.120.168:34871', '89.222.120.168:30266']);
+const forwardedRequestHeaders = ['accept', 'range', 'if-range'];
+const forwardedResponseHeaders = [
+  'accept-ranges', 'cache-control', 'content-disposition', 'content-length',
+  'content-range', 'content-type', 'etag', 'last-modified',
+];
 
 function validMediaId(value) {
   const id = String(value || '').trim();
@@ -98,18 +103,7 @@ function playerToken() {
   return crypto.randomUUID().replace(/-/g, '');
 }
 
-async function allowEmbeddedMixedContent() {
-  const setting = chrome.contentSettings?.mixedScript;
-  if (!setting?.set) return false;
-  await Promise.all([
-    setting.set({ primaryPattern: 'https://evotechub.com.br/*', setting: 'allow', scope: 'regular' }),
-    setting.set({ primaryPattern: 'https://www.evotechub.com.br/*', setting: 'allow', scope: 'regular' }),
-  ]);
-  return true;
-}
-
 async function prepareMoviePlayer(result) {
-  const mixedContentAllowed = await allowEmbeddedMixedContent().catch(() => false);
   const token = playerToken();
   await chrome.storage.session.set({
     [`player:${token}`]: {
@@ -121,7 +115,6 @@ async function prepareMoviePlayer(result) {
   return {
     token,
     url: chrome.runtime.getURL(`player.html#${token}`),
-    mixedContentAllowed,
   };
 }
 
@@ -139,6 +132,57 @@ async function playerTarget(token) {
   return { mediaId, url };
 }
 
+function mediaRoute(url) {
+  if (url.protocol !== 'chrome-extension:' || url.hostname !== chrome.runtime.id) return null;
+  const match = /^\/media\/([a-f0-9]{32})\/(\d{1,20})\.mp4$/.exec(url.pathname);
+  return match ? { token: match[1], mediaId: match[2] } : null;
+}
+
+async function streamMedia(request, route) {
+  if (!['GET', 'HEAD'].includes(request.method)) {
+    return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } });
+  }
+  const target = await playerTarget(route.token);
+  if (target.mediaId !== route.mediaId) return new Response(null, { status: 403 });
+
+  const requestHeaders = new Headers();
+  for (const name of forwardedRequestHeaders) {
+    const value = request.headers.get(name);
+    if (value) requestHeaders.set(name, value);
+  }
+  const upstream = await fetch(target.url, {
+    method: request.method,
+    headers: requestHeaders,
+    redirect: 'follow',
+    cache: 'no-store',
+    credentials: 'omit',
+  });
+  const responseHeaders = new Headers({
+    'cache-control': 'private, no-store',
+    'x-content-type-options': 'nosniff',
+  });
+  for (const name of forwardedResponseHeaders) {
+    const value = upstream.headers.get(name);
+    if (value) responseHeaders.set(name, value);
+  }
+  if (!responseHeaders.has('content-type')) responseHeaders.set('content-type', 'video/mp4');
+  return new Response(request.method === 'HEAD' ? null : upstream.body, {
+    status: upstream.status,
+    statusText: upstream.statusText,
+    headers: responseHeaders,
+  });
+}
+
+self.addEventListener('fetch', event => {
+  let route;
+  try { route = mediaRoute(new URL(event.request.url)); }
+  catch { return; }
+  if (!route) return;
+  event.respondWith(streamMedia(event.request, route).catch(() => (
+    new Response(null, { status: 502, headers: { 'cache-control': 'no-store' } })
+  )));
+});
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === 'evotv-resolve-movie-url') {
     resolveMovieUrl(message.mediaId)
@@ -152,7 +196,6 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           playerReady: true,
           playerToken: player.token,
           playerUrl: player.url,
-          mixedContentAllowed: player.mixedContentAllowed,
         };
       })
       .then(sendResponse)
@@ -161,7 +204,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
   if (message?.type === 'evotv-player-target') {
     playerTarget(message.token)
-      .then(result => sendResponse({ ok: true, ...result }))
+      .then(result => sendResponse({ ok: true, mediaId: result.mediaId }))
       .catch(error => sendResponse({ ok: false, error: String(error?.message || 'PLAYER_FAILED') }));
     return true;
   }

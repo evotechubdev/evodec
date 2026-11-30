@@ -25,7 +25,7 @@ async function start() {
     return;
   }
   mediaLabel.textContent = `Filme ${response.mediaId}`;
-  video.src = response.url;
+  video.src = chrome.runtime.getURL(`media/${token}/${response.mediaId}.mp4`);
   video.load();
   try {
     await video.play();
