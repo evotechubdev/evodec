@@ -4,6 +4,7 @@ const responseTypes = new Map([
   ['evotv-resolve-movie-url', 'evotv-resolved-movie-url'],
   ['evotv-resolve-live-url', 'evotv-resolved-live-url'],
   ['evotv-resolve-series-url', 'evotv-resolved-series-url'],
+  ['evotv-resolve-show-url', 'evotv-resolved-show-url'],
 ]);
 const probeType = 'evotv-link-bridge-probe';
 const readyType = 'evotv-link-bridge-ready';
@@ -28,6 +29,7 @@ window.addEventListener('message', event => {
   const requestId = String(event.data.requestId || '');
   const mediaId = String(event.data.mediaId || '');
   const mediaExtension = String(event.data.mediaExtension || 'mp4').trim().toLowerCase();
+  const providerKind = String(event.data.providerKind || '').trim().toLowerCase();
   if (!/^[a-zA-Z0-9-]{8,80}$/.test(requestId) || !/^\d{1,20}$/.test(mediaId)) return;
   const runtime = extensionRuntime();
   if (!runtime) {
@@ -38,6 +40,7 @@ window.addEventListener('message', event => {
     type: requestType,
     mediaId,
     mediaExtension: /^[a-z0-9]{2,8}$/.test(mediaExtension) ? mediaExtension : 'mp4',
+    providerKind: ['live', 'movie'].includes(providerKind) ? providerKind : '',
     openPlayer: event.data.openPlayer === true,
   }).then(response => {
     window.postMessage({ type: responseType, requestId, ...(response || { ok: false, error: 'NO_RESPONSE' }) }, location.origin);

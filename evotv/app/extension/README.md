@@ -25,6 +25,8 @@ endereço capturado. O player incorporado processa MPEG-TS com a cópia local do
 `mpegts.js` já utilizada pelo PWA.
 Episódios IPTV usam `/series/login/senha/id.ext`, com o ID e o formato de cada
 episódio fornecidos pelo catálogo.
+Os shows originados de canais usam `/live/login/senha/id.ts`, mas são tratados
+como gravações pelo player MPEG-TS incorporado.
 
 As credenciais e o URL temporário ficam em `chrome.storage.session`, somente na
 sessão do Chrome. A página recebe apenas o endereço interno do player e nunca o

@@ -27,6 +27,7 @@ function fail(message) {
 function mediaLabelFor(mediaKind) {
   if (mediaKind === 'live') return 'Canal';
   if (mediaKind === 'series') return 'Episódio';
+  if (mediaKind === 'show') return 'Show';
   return 'Filme';
 }
 
@@ -74,7 +75,9 @@ function startTransportStream(sourceUrl, mediaKind) {
     });
   });
   player.on(mpegts.Events.ERROR, () => {
-    fail(`Não foi possível reproduzir ${mediaKind === 'live' ? 'este canal' : 'este episódio'} pela conexão do Chrome.`);
+    const mediaDescription = mediaKind === 'live' ? 'este canal'
+      : mediaKind === 'show' ? 'este show' : 'este episódio';
+    fail(`Não foi possível reproduzir ${mediaDescription} pela conexão do Chrome.`);
   });
   player.attachMediaElement(video);
   player.load();
@@ -98,7 +101,7 @@ async function start() {
     fail('O formato retornado para esta mídia é inválido.');
     return;
   }
-  if (!['movie', 'live', 'series'].includes(mediaKind)) {
+  if (!['movie', 'live', 'series', 'show'].includes(mediaKind)) {
     fail('O tipo retornado para esta mídia é inválido.');
     return;
   }
