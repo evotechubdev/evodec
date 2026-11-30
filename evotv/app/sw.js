@@ -1,5 +1,5 @@
-// Atualizacao Jupiter-02: relay Cloudflare renomeado e origem atualizada.
-const CACHE = 'Jupiter-02ec9ba8b50a1a0744d0d6ee17c759fd153cd542a5d989d28869383436a30fd8c0';
+// Atualizacao Jupiter-03: ponte do Chrome integrada ao player de filmes.
+const CACHE = 'Jupiter-03-link-bridge-v1';
 const ISOLATION_CACHE = 'evotv-cross-origin-isolation-v1';
 const ISOLATION_POLICY_URL = new URL('./.cross-origin-isolation-policy', self.location.href).href;
 const APP_SHELL = [

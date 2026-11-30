@@ -2,9 +2,19 @@
 
 const requestType = 'evotv-resolve-movie-url';
 const responseType = 'evotv-resolved-movie-url';
+const probeType = 'evotv-link-bridge-probe';
+const readyType = 'evotv-link-bridge-ready';
 
 window.addEventListener('message', event => {
-  if (event.source !== window || event.origin !== location.origin || event.data?.type !== requestType) return;
+  if (event.source !== window || event.origin !== location.origin) return;
+  if (event.data?.type === probeType) {
+    const requestId = String(event.data.requestId || '');
+    if (/^[a-zA-Z0-9-]{8,80}$/.test(requestId)) {
+      window.postMessage({ type: readyType, requestId }, location.origin);
+    }
+    return;
+  }
+  if (event.data?.type !== requestType) return;
   const requestId = String(event.data.requestId || '');
   const mediaId = String(event.data.mediaId || '');
   if (!/^[a-zA-Z0-9-]{8,80}$/.test(requestId) || !/^\d{1,20}$/.test(mediaId)) return;
@@ -15,4 +25,4 @@ window.addEventListener('message', event => {
   });
 });
 
-window.postMessage({ type: 'evotv-link-bridge-ready' }, location.origin);
+window.postMessage({ type: readyType }, location.origin);

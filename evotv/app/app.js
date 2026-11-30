@@ -25,6 +25,9 @@ const MEDIA_BACKEND_URL = APP_BACKEND_URL;
 const MEDIA_PROXY_ORIGIN = 'https://evotv-media-relay.evotechubdev.workers.dev';
 const TICKET_TIMEOUT_MS = 45_000;
 const MOVIE_TICKET_TIMEOUT_MS = 60_000;
+const LINK_BRIDGE_PROBE_TIMEOUT_MS = 800;
+const LINK_BRIDGE_REQUEST_TIMEOUT_MS = 30_000;
+const LINK_BRIDGE_MEDIA_HOSTS = new Set(['89.222.120.168:34871', '89.222.120.168:30266']);
 const APP_VERSION_MISMATCH_MESSAGE = 'Versão de cache diferente da versão publicada, faça limpeza de cache e cookies do seu navegador e teste novamente, se persistir o erro contate o suporte.';
 const SAVED_LOGIN_KEY = 'evo_app_login_v1';
 const MOVIE_RELEASES_CATEGORY = 'evo_movie_releases_2026';
@@ -170,6 +173,10 @@ function positionAccountMenuPanel() {
 
 function readableError(error) {
   const code = String(error?.message || error);
+  if (code === 'PROVIDER_CREDENTIALS_REQUIRED') return 'Abra o icone EVOTV Link Bridge, informe o login e a senha IPTV e ative a ponte nesta sessao.';
+  if (code === 'LINK_BRIDGE_TIMEOUT') return 'A extensao EVOTV Link Bridge nao respondeu. Recarregue a extensao e atualize esta pagina.';
+  if (code.startsWith('LOCATION_UNAVAILABLE_HTTP_')) return 'A extensao acessou o provedor, mas nao recebeu o endereco vauth deste filme.';
+  if (code.startsWith('LINK_BRIDGE_') || code === 'MEDIA_RELAY_FAILED') return 'A ponte obteve o link, mas o relay HTTPS nao conseguiu preparar a reproducao.';
   if (['LIVE_STREAM_NOT_CONFIGURED', 'LIVE_PROVIDER_NOT_CONFIGURED', 'LIVE_LINK_MAP_UNAVAILABLE', 'LIVE_CHANNEL_LINK_MISSING'].includes(code)) return 'Canal em Manuten\u00e7\u00e3o - Tente acessar outro canal correspondente fora de Manuten\u00e7\u00e3o.';
   if (code === 'LIVE_TOKEN_UNAVAILABLE') {
     const status = Number(error?.providerStatus || 0);
@@ -1976,6 +1983,110 @@ async function mediaTicket(source, signal, download = false, contentItem = state
   return playbackUrl.href;
 }
 
+function linkBridgeRequestId(prefix) {
+  const random = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  return `${prefix}-${random}`.slice(0, 80);
+}
+
+function linkBridgeMessage(type, requestId, payload, signal, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    let timeoutId = 0;
+    const cleanup = () => {
+      window.clearTimeout(timeoutId);
+      window.removeEventListener('message', onMessage);
+      signal?.removeEventListener('abort', onAbort);
+    };
+    const onAbort = () => {
+      cleanup();
+      reject(new DOMException('A operacao foi cancelada.', 'AbortError'));
+    };
+    const onMessage = (event) => {
+      if (event.source !== window || event.origin !== location.origin
+        || event.data?.type !== type || event.data.requestId !== requestId) return;
+      cleanup();
+      resolve(event.data);
+    };
+    if (signal?.aborted) {
+      onAbort();
+      return;
+    }
+    window.addEventListener('message', onMessage);
+    signal?.addEventListener('abort', onAbort, { once: true });
+    timeoutId = window.setTimeout(() => {
+      cleanup();
+      reject(new Error('LINK_BRIDGE_TIMEOUT'));
+    }, timeoutMs);
+    window.postMessage(payload, location.origin);
+  });
+}
+
+async function linkBridgeAvailable(signal) {
+  const requestId = linkBridgeRequestId('probe');
+  try {
+    await linkBridgeMessage('evotv-link-bridge-ready', requestId, {
+      type: 'evotv-link-bridge-probe', requestId,
+    }, signal, LINK_BRIDGE_PROBE_TIMEOUT_MS);
+    return true;
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error;
+    return false;
+  }
+}
+
+function validLinkBridgeMovieUrl(value, mediaId) {
+  try {
+    const url = new URL(String(value || ''));
+    if (url.protocol !== 'http:' || !LINK_BRIDGE_MEDIA_HOSTS.has(url.host.toLowerCase())
+      || url.username || url.password || url.search || url.hash
+      || !/^\/vauth\/[A-Za-z0-9._~-]{16,2048}\//.test(url.pathname)
+      || !url.pathname.endsWith(`/${mediaId}.mp4`)) return '';
+    return url.href;
+  } catch { return ''; }
+}
+
+async function resolveMovieWithLinkBridge(mediaId, signal) {
+  const requestId = linkBridgeRequestId('movie');
+  const response = await linkBridgeMessage('evotv-resolved-movie-url', requestId, {
+    type: 'evotv-resolve-movie-url', requestId, mediaId,
+  }, signal, LINK_BRIDGE_REQUEST_TIMEOUT_MS);
+  if (!response?.ok) {
+    const failure = new Error(String(response?.error || 'LINK_BRIDGE_FAILED'));
+    failure.code = String(response?.error || 'LINK_BRIDGE_FAILED');
+    throw failure;
+  }
+  const target = validLinkBridgeMovieUrl(response.url, mediaId);
+  if (!target) throw new Error('LINK_BRIDGE_TARGET_INVALID');
+  return target;
+}
+
+async function sealLinkBridgeTarget(playbackUrl, target, signal) {
+  const ticket = new URL(String(playbackUrl || ''));
+  if (ticket.origin !== MEDIA_PROXY_ORIGIN || !ticket.pathname.startsWith('/open-stream/')
+    || ticket.search || ticket.hash) throw new Error('LINK_BRIDGE_TICKET_INVALID');
+  const bridgeUrl = new URL(ticket.pathname.replace('/open-stream/', '/bridge-stream/'), MEDIA_PROXY_ORIGIN);
+  const response = await fetch(bridgeUrl, {
+    method: 'POST',
+    headers: { accept: 'application/json', 'content-type': 'application/json' },
+    body: JSON.stringify({ target }),
+    credentials: 'omit', cache: 'no-store', signal,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(String(data?.code || `LINK_BRIDGE_RELAY_HTTP_${response.status}`));
+  const sealed = new URL(String(data?.url || ''));
+  if (sealed.protocol !== 'https:' || sealed.origin !== MEDIA_PROXY_ORIGIN
+    || !sealed.pathname.startsWith('/edge-media/') || sealed.search || sealed.hash) {
+    throw new Error('LINK_BRIDGE_RELAY_INVALID');
+  }
+  return sealed.href;
+}
+
+async function moviePlaybackUrl(source, playbackUrl, signal) {
+  const match = /^movie:(\d{1,20})$/.exec(String(source));
+  if (!match || !await linkBridgeAvailable(signal)) return playbackUrl;
+  const target = await resolveMovieWithLinkBridge(match[1], signal);
+  return sealLinkBridgeTarget(playbackUrl, target, signal);
+}
+
 function createLivePlayer(playbackUrl, attempt, isLive = true) {
   const mpegts = window.mpegts;
   if (!mpegts?.getFeatureList?.().mseLivePlayback) throw new Error('LIVE_MPEGTS_UNSUPPORTED');
@@ -2046,7 +2157,10 @@ async function tryCandidate() {
   const ticketTimeout = state.selected.kind === 'movie' ? MOVIE_TICKET_TIMEOUT_MS : TICKET_TIMEOUT_MS;
   const timer = window.setTimeout(() => controller.abort(), ticketTimeout);
   try {
-    const playbackUrl = await mediaTicket(source, controller.signal);
+    let playbackUrl = await mediaTicket(source, controller.signal);
+    if (state.selected.kind === 'movie') {
+      playbackUrl = await moviePlaybackUrl(source, playbackUrl, controller.signal);
+    }
     if (attempt !== state.playbackAttempt || !state.session) return;
     state.screenPlaybackUrl = playbackUrl;
     const verticalExtra = Boolean(state.selected.evo_extra_episode);
