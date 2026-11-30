@@ -513,8 +513,13 @@
     })();
   </script>
 
-  <h3>Teste de reprodução direta</h3>
-  
+  <h3>Teste de obtenção do URL pelo elemento de vídeo</h3>
+  <p>Use os dados preenchidos no formulário acima. Este teste ignora o status HTTP e procura somente um endereço final válido em <code>/vauth/...</code>.</p>
+  <button id="testeVideoButton" type="button">Tentar obter URL autenticado</button>
+  <button id="testeExtensionButton" type="button">Obter URL pela ponte da extensão</button>
+  <p id="testeVideoStatus" aria-live="polite">Aguardando teste.</p>
+  <textarea id="testeVideoUrl" readonly placeholder="O URL /vauth/ aparecerá aqui se alguma API da página conseguir acessá-lo" style="width:100%;max-width:800px;height:110px"></textarea>
+
   <video
     id="testeVideo"
     controls
@@ -523,20 +528,154 @@
   ></video>
   
   <script>
-  const video = document.getElementById("testeVideo");
-  
-  video.src = "http://p.xvply.net/movie/login/senha/81610.mp4";
-  
-  video.addEventListener("loadedmetadata", () => {
-    console.log("Vídeo carregado:", video.duration);
-  });
-  
-  video.addEventListener("error", () => {
-    console.log("Erro na reprodução:", {
-      code: video.error?.code,
-      message: video.error?.message
+  (() => {
+    'use strict';
+
+    const video = document.getElementById('testeVideo');
+    const runButton = document.getElementById('testeVideoButton');
+    const extensionButton = document.getElementById('testeExtensionButton');
+    const status = document.getElementById('testeVideoStatus');
+    const result = document.getElementById('testeVideoUrl');
+    const observed = new Set();
+    let activeMediaId = '';
+    let initialUrl = '';
+    let extensionRequestId = '';
+    let extensionTimeoutId = 0;
+
+    function validAuthenticatedMedia(value) {
+      try {
+        const url = new URL(String(value || ''));
+        if (url.protocol !== 'http:' || !['89.222.120.168:34871', '89.222.120.168:30266'].includes(url.host)
+          || url.username || url.password || url.search || url.hash
+          || !/^\/vauth\/[A-Za-z0-9._~-]{16,2048}\//.test(url.pathname)
+          || !url.pathname.endsWith(`/${activeMediaId}.mp4`)) return '';
+        return url.href;
+      } catch { return ''; }
+    }
+
+    function inspectCandidate(value, source) {
+      const authenticatedUrl = validAuthenticatedMedia(value);
+      if (!authenticatedUrl || observed.has(authenticatedUrl)) return false;
+      observed.add(authenticatedUrl);
+      result.value = authenticatedUrl;
+      status.textContent = `URL autenticado obtido por ${source}. O status HTTP foi ignorado.`;
+      console.info('URL autenticado obtido:', authenticatedUrl);
+      return true;
+    }
+
+    function inspectBrowserVisibleValues(source) {
+      if (!activeMediaId || result.value) return;
+      inspectCandidate(video.currentSrc, `${source}: video.currentSrc`);
+      const entries = performance.getEntriesByType('resource');
+      for (const entry of entries) {
+        if (inspectCandidate(entry.name, `${source}: Resource Timing`)) break;
+      }
+      if (!result.value) {
+        const currentIsOnlyInitial = video.currentSrc === initialUrl || video.src === initialUrl;
+        status.textContent = currentIsOnlyInitial
+          ? 'O navegador seguiu o redirecionamento, mas as APIs da página ainda mostram apenas o URL inicial. Verificando outras fontes...'
+          : 'A mídia respondeu, mas nenhuma API comum expôs ainda o URL /vauth/...';
+      }
+    }
+
+    const observer = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) inspectCandidate(entry.name, 'PerformanceObserver');
     });
-  });
+    observer.observe({ type: 'resource', buffered: true });
+
+    document.addEventListener('securitypolicyviolation', event => {
+      inspectCandidate(event.blockedURI, 'SecurityPolicyViolationEvent');
+    });
+
+    for (const eventName of ['loadstart', 'loadedmetadata', 'canplay', 'error', 'abort', 'stalled']) {
+      video.addEventListener(eventName, () => {
+        window.setTimeout(() => inspectBrowserVisibleValues(`evento ${eventName}`), 0);
+        window.setTimeout(() => inspectBrowserVisibleValues(`evento ${eventName} + 1s`), 1000);
+      });
+    }
+
+    runButton.addEventListener('click', () => {
+      const serverValue = document.getElementById('server').value.trim();
+      const login = document.getElementById('login').value;
+      const password = document.getElementById('password').value;
+      activeMediaId = document.getElementById('media-id').value.trim();
+      if (!serverValue || !login || !password || !/^\d+$/.test(activeMediaId)) {
+        status.textContent = 'Preencha Server, Login, Senha e ID do filme no formulário acima.';
+        return;
+      }
+      let server = serverValue;
+      if (!/^https?:\/\//i.test(server)) server = `http://${server}`;
+      const target = new URL(server);
+      if (!['http:', 'https:'].includes(target.protocol)) {
+        status.textContent = 'O server deve usar http:// ou https://.';
+        return;
+      }
+      target.username = '';
+      target.password = '';
+      target.search = '';
+      target.hash = '';
+      target.pathname = `${target.pathname.replace(/\/+$/, '')}/movie/${encodeURIComponent(login)}/${encodeURIComponent(password)}/${activeMediaId}.mp4`;
+      initialUrl = target.href;
+      observed.clear();
+      result.value = '';
+      performance.clearResourceTimings();
+      status.textContent = 'Solicitando a mídia e aguardando o URL /vauth/...';
+      video.src = initialUrl;
+      video.load();
+      void video.play().catch(() => {});
+      for (const delay of [250, 1000, 3000, 7000]) {
+        window.setTimeout(() => inspectBrowserVisibleValues(`verificação após ${delay} ms`), delay);
+      }
+    });
+
+    window.addEventListener('message', event => {
+      if (event.source !== window || event.origin !== location.origin) return;
+      if (event.data?.type === 'evotv-link-bridge-ready') {
+        extensionButton.dataset.ready = 'true';
+        extensionButton.title = 'Extensão EVOTV Link Bridge detectada';
+        return;
+      }
+      if (event.data?.type !== 'evotv-resolved-movie-url'
+        || event.data.requestId !== extensionRequestId) return;
+      window.clearTimeout(extensionTimeoutId);
+      extensionRequestId = '';
+      extensionButton.disabled = false;
+      if (!event.data.ok) {
+        status.textContent = `A extensão não obteve o link: ${String(event.data.error || 'erro desconhecido')}`;
+        return;
+      }
+      activeMediaId = String(event.data.mediaId || '');
+      const authenticatedUrl = validAuthenticatedMedia(event.data.url);
+      if (!authenticatedUrl) {
+        status.textContent = 'A extensão respondeu com um endereço fora do formato vauth permitido.';
+        return;
+      }
+      result.value = authenticatedUrl;
+      status.textContent = `URL autenticado obtido pela extensão (HTTP ${Number(event.data.statusCode || 0)}).`;
+    });
+
+    extensionButton.addEventListener('click', () => {
+      const mediaId = document.getElementById('media-id').value.trim();
+      if (!/^\d+$/.test(mediaId)) {
+        status.textContent = 'Informe um ID de filme válido.';
+        return;
+      }
+      extensionRequestId = `movie-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+      extensionButton.disabled = true;
+      result.value = '';
+      status.textContent = extensionButton.dataset.ready === 'true'
+        ? 'A extensão está obtendo o Location...'
+        : 'Solicitando a ponte da extensão...';
+      window.postMessage({
+        type: 'evotv-resolve-movie-url', requestId: extensionRequestId, mediaId
+      }, location.origin);
+      extensionTimeoutId = window.setTimeout(() => {
+        extensionRequestId = '';
+        extensionButton.disabled = false;
+        status.textContent = 'A ponte da extensão não respondeu. Confirme se ela está instalada e configurada.';
+      }, 30_000);
+    });
+  })();
   </script>
 
   

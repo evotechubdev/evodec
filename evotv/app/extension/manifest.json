@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "EVOTV Link Bridge",
+  "version": "1.0.0",
+  "description": "Obtém o URL vauth da mídia pela conexão do navegador e o entrega ao PWA.",
+  "permissions": ["storage", "webRequest"],
+  "host_permissions": ["http://p.xvply.net/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Configurar EVOTV Link Bridge",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://evotechub.com.br/evotv/app/*",
+        "https://www.evotechub.com.br/evotv/app/*",
+        "http://127.0.0.1/*",
+        "http://localhost/*"
+      ],
+      "js": ["bridge.js"],
+      "run_at": "document_start"
+    }
+  ]
+}
