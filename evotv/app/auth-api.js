@@ -1,6 +1,6 @@
 export const FIREBASE_API_KEY = 'AIzaSyDbSMFXN6pmkqfhtBm3no2bXoAbyT_FoAo';
-export const APP_PWA_VERSION = 'Marte-04';
-export const APP_PWA_VERSION_CODE = '6eae0809cfa968ff4d8fd61a68cf1772eb4cabb830ae13fab958cecbe7e7cdb3';
+export const APP_PWA_VERSION = 'Marte-05';
+export const APP_PWA_VERSION_CODE = '223834515cc65517dbf896a204f996f332b6a9b93d936473429134225da017e7';
 export const APP_PWA_CACHE_ID = `${APP_PWA_VERSION}${APP_PWA_VERSION_CODE}`;
 const FIREBASE_AUTH_URL = `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FIREBASE_API_KEY}`;
 const FIREBASE_REFRESH_URL = `https://securetoken.googleapis.com/v1/token?key=${FIREBASE_API_KEY}`;

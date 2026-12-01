@@ -11,7 +11,10 @@ test('PWA consumes the unified backend and never the retired app backend', async
   assert.match(combined, /https:\/\/multimideas-evo-backend\.onrender\.com/);
   assert.doesNotMatch(combined, /multimideas-evo-backend-app\.onrender\.com/);
   assert.match(files[0], /transport:\s*'edge'/);
-  assert.match(files[4], /Versão:\s*Jupiter-02/);
+  const runtimeVersion = /APP_PWA_VERSION = '([^']+)'/.exec(files[1])?.[1];
+  const visibleVersion = /Versão:\s*([^<]+)/.exec(files[4])?.[1]?.trim();
+  assert.ok(runtimeVersion);
+  assert.equal(visibleVersion, runtimeVersion);
   assert.match(files[0], /new URL\(authorizedUrl\.pathname, MEDIA_PROXY_ORIGIN\)/);
   assert.doesNotMatch(files[0], /debugMediaPlayback|LINK HTTP COMPLETO|LINK HTTPS FINAL/);
 });

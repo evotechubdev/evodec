@@ -1,7 +1,7 @@
-// Link Bridge 1.12 exclusivamente automático e versão consultada pelo backend autenticado.
+// Checkpoint Marte-05: PWA funcional com EVOTV Link Bridge 1.12.0.
 // Evita a requisicao de uma capa externa indisponivel no catalogo de Shows.
 // Decodifica acentos recebidos em sinopses codificadas como URL.
-const CACHE = 'Marte-046eae0809cfa968ff4d8fd61a68cf1772eb4cabb830ae13fab958cecbe7e7cdb3';
+const CACHE = 'Marte-05223834515cc65517dbf896a204f996f332b6a9b93d936473429134225da017e7';
 const ISOLATION_CACHE = 'evotv-cross-origin-isolation-v1';
 const ISOLATION_POLICY_URL = new URL('./.cross-origin-isolation-policy', self.location.href).href;
 const APP_SHELL = [
