@@ -31,15 +31,13 @@ function mediaLabelFor(mediaKind) {
   return 'Filme';
 }
 
-async function startNative(sourceUrl, mediaKind) {
+async function startNative(sourceUrl) {
   video.src = sourceUrl;
   video.load();
   try {
     await video.play();
     status.textContent = '';
-  } catch {
-    status.textContent = `${mediaLabelFor(mediaKind)} carregado. Clique em reproduzir para iniciar.`;
-  }
+  } catch { status.textContent = ''; }
 }
 
 function startTransportStream(sourceUrl, mediaKind) {
@@ -70,9 +68,7 @@ function startTransportStream(sourceUrl, mediaKind) {
   });
   transportPlayer = player;
   player.on(mpegts.Events.MEDIA_INFO, () => {
-    void video.play().then(() => { status.textContent = ''; }).catch(() => {
-      status.textContent = `${mediaLabelFor(mediaKind)} carregado. Clique em reproduzir para iniciar.`;
-    });
+    void video.play().then(() => { status.textContent = ''; }).catch(() => { status.textContent = ''; });
   });
   player.on(mpegts.Events.ERROR, () => {
     const mediaDescription = mediaKind === 'live' ? 'este canal'
@@ -108,11 +104,11 @@ async function start() {
   mediaLabel.textContent = `${mediaLabelFor(mediaKind)} ${response.mediaId}`;
   const sourceUrl = chrome.runtime.getURL(`media/${token}/${mediaKind}/${response.mediaId}.${mediaExtension}`);
   if (mediaExtension === 'ts') startTransportStream(sourceUrl, mediaKind);
-  else await startNative(sourceUrl, mediaKind);
+  else await startNative(sourceUrl);
 }
 
 video.addEventListener('playing', () => { status.textContent = ''; });
-video.addEventListener('waiting', () => { status.textContent = 'Carregando mídia...'; });
+video.addEventListener('waiting', () => { status.textContent = ''; });
 video.addEventListener('error', () => {
   const code = Number(video.error?.code || 0);
   fail(`Não foi possível reproduzir a mídia pela conexão do Chrome${code ? ` (erro ${code})` : ''}.`);

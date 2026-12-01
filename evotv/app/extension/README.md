@@ -3,7 +3,7 @@
 Extensão Manifest V3 que obtém o URL temporário `/vauth/...` e entrega a mídia ao
 player incorporado usando a mesma conexão do navegador.
 
-Versão atual: `1.11.0`.
+Versão atual: `1.12.0`.
 
 ## Teste local
 
@@ -12,7 +12,7 @@ Versão atual: `1.11.0`.
 3. Escolha **Carregar sem compactação** e selecione esta pasta `extension`.
 4. Abra `https://evotechub.com.br/evotv/app/`, entre no PWA e selecione um perfil.
 5. Abra o ícone **EVOTV Link Bridge** e confirme a mensagem **Ponte automática ativa**.
-6. Reproduza um filme, canal, episódio ou show. O formulário manual fica disponível somente como contingência.
+6. Reproduza um filme, canal, episódio ou show. A ponte não aceita configuração manual.
 
 O `teste.html` continua disponível para diagnóstico manual. No PWA publicado,
 a ponte é detectada automaticamente: ela obtém o `/vauth/`, transmite a mídia por

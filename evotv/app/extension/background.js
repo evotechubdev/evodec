@@ -105,6 +105,13 @@ async function resolveMediaUrl(mediaKind, mediaId, requestedExtension, requested
   const session = await chrome.storage.session.get([
     'providerLogin', 'providerPassword', 'providerCredentialsExpiresAt', 'providerCredentialSource',
   ]);
+  if (session.providerCredentialSource !== 'backend-grant') {
+    await chrome.storage.session.remove([
+      'providerLogin', 'providerPassword', 'providerProfile',
+      'providerCredentialsExpiresAt', 'providerCredentialSource',
+    ]);
+    throw new Error('PROVIDER_CREDENTIALS_REQUIRED');
+  }
   if (session.providerCredentialSource === 'backend-grant'
     && Number(session.providerCredentialsExpiresAt || 0) <= Date.now()) {
     await chrome.storage.session.remove([

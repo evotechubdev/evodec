@@ -197,7 +197,7 @@ function readableError(error) {
   if (code === 'PWA_EXTENSION_REQUIRED') return 'A extensão EVOTV Link Bridge é obrigatória para acessar este PWA. Instale ou recarregue a extensão e tente novamente.';
   if (code === 'PWA_EXTENSION_UPDATE_REQUIRED') return 'A extensão EVOTV Link Bridge instalada não corresponde à versão exigida. Atualize a extensão e tente novamente.';
   if (code === 'PWA_EXTENSION_VERSION_UNAVAILABLE') return 'A versão obrigatória da extensão não foi configurada corretamente no Firebase.';
-  if (code === 'PROVIDER_CREDENTIALS_REQUIRED') return 'Abra o icone EVOTV Link Bridge, informe o login e a senha IPTV e ative a ponte nesta sessao.';
+  if (code === 'PROVIDER_CREDENTIALS_REQUIRED') return 'A ponte automática ainda não foi ativada. Entre novamente e selecione um perfil no PWA.';
   if (code === 'PROVIDER_CREDENTIALS_EXPIRED') return 'A autorização automática da ponte expirou. Selecione o perfil novamente.';
   if (['PLAYBACK_GRANT_INVALID', 'PLAYBACK_KEY_INVALID', 'PLAYBACK_KEY_MISSING', 'PLAYBACK_GRANT_MISSING'].includes(code)) return 'A extensão não conseguiu validar a autorização automática. Recarregue a extensão e selecione o perfil novamente.';
   if (code === 'LINK_BRIDGE_TIMEOUT') return 'A extensao EVOTV Link Bridge nao respondeu. Recarregue a extensao e atualize esta pagina.';
@@ -1297,8 +1297,8 @@ async function playCustomShowPart(index) {
   });
   elements.mediaKind.textContent = `SHOW · FAIXA ${index + 1}/${item.parts.length}`;
   elements.modalMeta.textContent = part.title;
-  elements.playerMessage.textContent = 'Preparando faixa do show...';
-  elements.playerMessage.classList.remove('visually-hidden');
+  elements.playerMessage.textContent = '';
+  elements.playerMessage.classList.add('visually-hidden');
   elements.trailerPlayer.title = `${item.name} — ${part.title}`;
   elements.trailerPlayer.removeAttribute('src');
   elements.trailerPlayer.hidden = true;
@@ -1650,9 +1650,9 @@ function bindMainVideoEvents(video) {
     elements.play.hidden = true;
   });
   video.addEventListener('waiting', (event) => {
-    if (!isCurrentVideo(event) || state.selected?.kind !== 'live' || !state.mpegtsPlayer) return;
-    elements.playerMessage.textContent = 'O canal está aguardando novos dados da transmissão…';
-    elements.playerMessage.classList.remove('visually-hidden');
+    if (!isCurrentVideo(event)) return;
+    elements.playerMessage.textContent = '';
+    elements.playerMessage.classList.add('visually-hidden');
   });
   video.addEventListener('stalled', (event) => {
     if (!isCurrentVideo(event) || state.selected?.kind !== 'live' || !state.mpegtsPlayer) return;
@@ -1669,8 +1669,8 @@ function bindMainVideoEvents(video) {
     }
     if (state.selected?.kind === 'movie' && state.moviePlaybackRetries < 1) {
       state.moviePlaybackRetries += 1;
-      elements.playerMessage.textContent = 'Reconectando ao filme com um novo token…';
-      elements.playerMessage.classList.remove('visually-hidden');
+      elements.playerMessage.textContent = '';
+      elements.playerMessage.classList.add('visually-hidden');
       window.setTimeout(() => {
         if (state.selected?.kind === 'movie') void tryCandidate();
       }, 750);
@@ -2161,11 +2161,16 @@ function createLivePlayer(playbackUrl, attempt, isLive = true) {
   const startPlayback = () => {
     if (attempt !== state.playbackAttempt || pausedByUser || (hasStartedPlayback && video.paused)) return;
     if (pausedByUser) return;
-    void video.play().catch(() => {
+    void video.play().catch((error) => {
       if (attempt !== state.playbackAttempt) return;
+      if (error?.name === 'NotAllowedError') {
+        elements.playerMessage.textContent = '';
+        elements.playerMessage.classList.add('visually-hidden');
+        return;
+      }
       elements.playerMessage.textContent = isLive
         ? 'Não foi possível iniciar a reprodução do canal neste navegador.'
-        : 'Toque em reproduzir no video para iniciar o show.';
+        : 'Não foi possível iniciar a reprodução do show neste navegador.';
       elements.playerMessage.classList.remove('visually-hidden');
     });
   };
@@ -2211,11 +2216,8 @@ async function tryCandidate() {
       elements.extensionPlayer.src = extensionPlayerUrl;
       elements.extensionPlayer.hidden = false;
       elements.play.hidden = false;
-      elements.playerMessage.textContent = state.selected.kind === 'live'
-        ? 'Canal aberto no player EVOTV.'
-        : state.selected.kind === 'series' ? 'Episódio aberto no player EVOTV.'
-          : state.selected.kind === 'show' ? 'Show aberto no player EVOTV.' : 'Filme aberto no player EVOTV.';
-      elements.playerMessage.classList.remove('visually-hidden');
+      elements.playerMessage.textContent = '';
+      elements.playerMessage.classList.add('visually-hidden');
       return;
     }
     const playbackUrl = await mediaTicket(source, controller.signal);
@@ -2285,10 +2287,13 @@ async function playShowVideo(attempt = state.playbackAttempt) {
   } catch (error) {
     if (attempt !== state.playbackAttempt) return;
     elements.play.hidden = false;
-    elements.playerMessage.textContent = error?.name === 'NotAllowedError'
-      ? 'A grava\u00e7\u00e3o est\u00e1 carregada. Toque em Reproduzir para iniciar o show.'
-      : 'O show est\u00e1 carregado. Use os controles do v\u00eddeo para iniciar a reprodu\u00e7\u00e3o.';
-    elements.playerMessage.classList.remove('visually-hidden');
+    if (error?.name === 'NotAllowedError') {
+      elements.playerMessage.textContent = '';
+      elements.playerMessage.classList.add('visually-hidden');
+    } else {
+      elements.playerMessage.textContent = 'Não foi possível iniciar a reprodução do show.';
+      elements.playerMessage.classList.remove('visually-hidden');
+    }
   }
 }
 
