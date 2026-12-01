@@ -495,8 +495,16 @@ function isEpisodeFavorite(episode) {
 }
 
 function synopsisText(item = {}) {
-  return String(item.plot || item.description || item.overview || item.info?.plot || item.info?.description
+  let text = String(item.plot || item.description || item.overview || item.info?.plot || item.info?.description
     || item.movie_data?.plot || item.movie_data?.description || '').trim();
+  for (let pass = 0; pass < 2 && /%[0-9a-f]{2}/i.test(text); pass += 1) {
+    try {
+      const decoded = decodeURIComponent(text);
+      if (decoded === text) break;
+      text = decoded;
+    } catch { break; }
+  }
+  return text;
 }
 
 function synopsisFrom(item = {}) {
