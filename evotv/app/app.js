@@ -819,12 +819,12 @@ async function loadCatalogPage(generation = state.page.generation, firstPage = f
     state.page.hasMore = Boolean(page.hasMore);
     elements.status.textContent = ''; elements.status.parentElement.hidden = true; elements.status.classList.remove('error');
   } catch (error) {
-    if (generation !== state.page.generation) return;
+    if (generation !== state.page.generation || section !== state.activeSection || auth !== state.auth) return;
     elements.status.textContent = `Nao foi possivel carregar conteudos (${readableError(error)}).`;
     elements.status.parentElement.hidden = false; elements.status.classList.add('error');
     if (firstPage) state.page.hasMore = false;
   } finally {
-    if (generation === state.page.generation) {
+    if (generation === state.page.generation && section === state.activeSection && auth === state.auth) {
       state.page.loading = false;
       renderGrid();
       if (state.page.hasMore) loadOnScroll();
@@ -2550,6 +2550,21 @@ function setHomeLayout(active) {
   }
 }
 
+function beginSectionNavigation() {
+  state.page.generation += 1;
+  state.page.offset = 0;
+  state.page.hasMore = false;
+  state.page.loading = false;
+  state.filtered = [];
+  elements.grid.replaceChildren();
+  elements.grid.removeAttribute('aria-busy');
+  elements.grid.classList.remove('list-view', 'game-mode');
+  elements.grid.scrollTop = 0;
+  elements.category.replaceChildren();
+  elements.categoryStrip.replaceChildren();
+  elements.sentinel.hidden = true;
+}
+
 function firstHomeImage(...values) {
   for (const value of values.flat()) {
     const image = safeImage(value);
@@ -2773,11 +2788,11 @@ async function enterHomeView() {
   collapseExtraMenu();
   const generation = ++state.homeLoadGeneration;
   state.activeSection = 'home'; state.adultView = false; state.homeSelection = null;
+  beginSectionNavigation();
   for (const nav of [elements.channelsNav, elements.moviesNav, elements.seriesNav, elements.showsNav, elements.adultNav]) nav.classList.remove('active');
   elements.homeNav.classList.add('active');
   elements.heading.textContent = 'Home';
   setHomeLayout(true);
-  elements.grid.replaceChildren(); elements.sentinel.hidden = true;
   elements.status.textContent = 'Carregando sua Home...'; elements.status.parentElement.hidden = false; elements.status.classList.remove('error');
   try {
     const idToken = await api.currentToken(state.auth);
@@ -2852,6 +2867,7 @@ async function enterMovieView(adult = false) {
   setHomeLayout(false); elements.homeNav.classList.remove('active');
   state.activeSection = 'movies';
   state.adultView = adult;
+  beginSectionNavigation();
   elements.moviesNav.classList.toggle('active', !adult); elements.seriesNav.classList.remove('active'); elements.showsNav.classList.remove('active'); elements.channelsNav.classList.remove('active'); elements.adultNav.classList.toggle('active', adult);
   elements.heading.textContent = adult ? 'Filmes Adulto' : 'Filmes';
   elements.searchLabel.setAttribute('aria-label', adult ? 'Buscar filmes adultos' : 'Buscar filmes');
@@ -2875,6 +2891,7 @@ async function enterSeriesView() {
   collapseExtraMenu();
   setHomeLayout(false); elements.homeNav.classList.remove('active');
   state.activeSection = 'series';
+  beginSectionNavigation();
   elements.moviesNav.classList.remove('active'); elements.seriesNav.classList.add('active'); elements.showsNav.classList.remove('active'); elements.channelsNav.classList.remove('active'); elements.adultNav.classList.toggle('active', state.adultView);
   elements.heading.textContent = state.adultView ? 'Séries Adulto' : 'Séries';
   elements.searchLabel.setAttribute('aria-label', state.adultView ? 'Buscar séries adultas' : 'Buscar séries');
@@ -2894,6 +2911,7 @@ async function enterSeriesView() {
     elements.status.classList.remove('error');
     renderCategoryFilters(); applyFilters();
   } catch (error) {
+    if (state.activeSection !== 'series') return;
     elements.status.textContent = `Não foi possível carregar séries (${readableError(error)}).`;
     elements.status.parentElement.hidden = false;
     elements.status.classList.add('error');
@@ -2905,6 +2923,7 @@ async function enterLiveView() {
   collapseExtraMenu();
   setHomeLayout(false); elements.homeNav.classList.remove('active');
   state.activeSection = 'live';
+  beginSectionNavigation();
   elements.channelsNav.classList.add('active');
   elements.moviesNav.classList.remove('active'); elements.seriesNav.classList.remove('active'); elements.showsNav.classList.remove('active');
   elements.adultNav.classList.toggle('active', state.adultView);
@@ -2941,6 +2960,7 @@ async function enterShowsView() {
   collapseExtraMenu();
   setHomeLayout(false); elements.homeNav.classList.remove('active');
   state.activeSection = 'shows';
+  beginSectionNavigation();
   elements.showsNav.classList.add('active');
   elements.channelsNav.classList.remove('active'); elements.moviesNav.classList.remove('active');
   elements.seriesNav.classList.remove('active'); elements.adultNav.classList.toggle('active', state.adultView);
@@ -2973,18 +2993,10 @@ async function enterExtraView(section) {
   window.clearTimeout(extraLoadingTimer);
   extraLoadingTimer = 0;
   if (activeGameFrame) void closeEmbeddedGame(false);
-  state.page.generation += 1;
-  state.page.offset = 0;
-  state.page.hasMore = false;
-  state.page.loading = false;
-  state.filtered = [];
-  elements.grid.replaceChildren();
-  elements.category.replaceChildren();
-  elements.categoryStrip.replaceChildren();
-  elements.grid.setAttribute('aria-busy', 'true');
-  elements.sentinel.hidden = true;
   state.activeSection = section;
   state.adultView = false;
+  beginSectionNavigation();
+  elements.grid.setAttribute('aria-busy', 'true');
   if (section !== 'games') stopGameMusic();
   elements.extrasNav.classList.add('active');
   elements.extrasNav.setAttribute('aria-expanded', 'true');

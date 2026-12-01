@@ -1,6 +1,6 @@
 // Marte-06: Home do Programa de PC, mininovelas Firebase paginadas e sessão única por perfil.
 // Mantém a reprodução de filmes, séries, canais e shows pelo EVOTV Link Bridge 1.12.0.
-const CACHE = 'Marte-061004135ac3a1c9700727f5289bd3cab0363b39d0b38be3883bb6da5c5a725242';
+const CACHE = 'Marte-069668d1cd13128acf4d743b965ede1110242f14082ee19c513dc50d5da999b547';
 const ISOLATION_CACHE = 'evotv-cross-origin-isolation-v1';
 const ISOLATION_POLICY_URL = new URL('./.cross-origin-isolation-policy', self.location.href).href;
 const APP_SHELL = [
