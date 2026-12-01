@@ -3,6 +3,8 @@
 Extensão Manifest V3 que obtém o URL temporário `/vauth/...` e entrega a mídia ao
 player incorporado usando a mesma conexão do navegador.
 
+Versão atual: `1.11.0`.
+
 ## Teste local
 
 1. Abra `chrome://extensions`.
