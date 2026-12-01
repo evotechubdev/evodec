@@ -2131,6 +2131,8 @@ async function installLinkBridgePlaybackGrant(grant, profile) {
 }
 
 async function openMediaWithLinkBridge(source, signal, contentItem = state.selected) {
+  // Conteúdo extra próprio usa o ticket de streaming do PWA; nunca passa pela extensão IPTV.
+  if (contentItem?.evo_extra_episode) return '';
   const directMatch = /^(movie|live):(\d{1,20})$/.exec(String(source));
   const seriesMatch = /^series:\d{1,20}:(\d{1,20})$/.exec(String(source));
   const showMatch = /^show:(\d{1,20})$/.exec(String(source));
@@ -2298,7 +2300,10 @@ async function tryCandidate() {
         });
         player.on(window.Hls.Events.ERROR, (_event, data) => {
           if (attempt !== state.playbackAttempt || !data?.fatal) return;
-          elements.playerMessage.textContent = `A mininovela encontrou um erro ao carregar o episódio (${String(data.type || 'HLS')}).`;
+          const responseStatus = Number(data.response?.code || data.response?.status || 0);
+          elements.playerMessage.textContent = responseStatus === 409
+            ? 'A sessão deste perfil foi substituída ou atualizada. Entre novamente no perfil e tente reproduzir a mininovela.'
+            : `A mininovela encontrou um erro ao carregar o episódio (${String(data.type || 'HLS')}).`;
           elements.playerMessage.classList.remove('visually-hidden');
         });
       } else {
