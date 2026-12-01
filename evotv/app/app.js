@@ -78,7 +78,7 @@ let publicContactsRequest = null;
 const state = {
   catalog: null, catalogLoad: null, catalogWarmup: null, categories: [], filtered: [],
   page: { offset: 0, hasMore: false, loading: false, generation: 0 }, searchTimer: 0,
-  activeSection: 'live', seriesCatalog: null, liveCatalog: null, showCatalog: null, extraCatalog: null, extraCatalogLoad: null, activeSeries: null, activeSeriesEpisodes: [], seriesSeason: '', favoriteEpisodesOnly: false,
+  activeSection: 'home', seriesCatalog: null, liveCatalog: null, showCatalog: null, extraCatalog: null, activeSeries: null, activeSeriesEpisodes: [], seriesSeason: '', favoriteEpisodesOnly: false,
   selected: null, candidateIndex: 0, moviePlaybackRetries: 0, ticketController: null, mpegtsPlayer: null, hlsPlayer: null, playbackAttempt: 0, screenPlaybackUrl: '',
   selectedShowPartIndex: 0,
   miniLivePlayers: new Map(), ownLiveScreens: new Map(), nextMiniLivePlayerId: 0, nextOwnScreenId: 0, preserveLiveOnModalClose: false,
@@ -86,7 +86,8 @@ const state = {
   liveFavorites: null, adultLiveFavorites: null,
   view: storedView, auth: null, account: null, session: null, pendingProfile: 0,
   busy: false, adultView: false, profileSettings: null, parentalSettings: null,
-  parentalMode: 'settings', sessionWatcher: null, noticeTimer: null, rememberDevice: true, extrasMenuOpen: false,
+  parentalMode: 'settings', sessionWatcher: null, sessionWatcherRetry: 0, noticeTimer: null, rememberDevice: true, extrasMenuOpen: false,
+  homeData: null, homeTab: '', homeSelection: null, homeLoadGeneration: 0, homeCarouselTimer: 0,
   favorites: new Set(),
 };
 
@@ -121,7 +122,7 @@ const elements = {
   accountMenuProfileName: $('#account-menu-profile-name'), accountMenuType: $('#account-menu-type'), sidebarProfileName: $('#sidebar-profile-name'), paymentSystem: $('#payment-system'),
   switchProfile: $('#switch-profile'), logout: $('#logout-button'), accountType: $('#account-type'),
   adultNav: $('#adult-nav'), extrasNav: $('#extras-nav'), extraTypes: $('#extra-types'), mininovelasNav: $('#vertical-mininovelas-nav'), otherSeriesNav: $('#other-series-nav'), gamesNav: $('#games-nav'),
-  channelsNav: $('#channels-nav'), moviesNav: $('#movies-nav'), seriesNav: $('#series-nav'), showsNav: $('#shows-nav'), heading: $('#catalog-heading'),
+  homeNav: $('#home-nav'), channelsNav: $('#channels-nav'), moviesNav: $('#movies-nav'), seriesNav: $('#series-nav'), showsNav: $('#shows-nav'), heading: $('#catalog-heading'),
   notice: $('#app-notice'), search: $('#catalog-search'), searchLabel: $('.pc-search-box'), category: $('#category-filter'), categoryStrip: $('#category-strip'),
   grid: $('#catalog-grid'), status: $('#app-status'), sentinel: $('#load-sentinel'),
   seriesDialog: $('#series-dialog'), seriesCover: $('#series-cover'), seriesTitle: $('#series-title'),
@@ -794,7 +795,7 @@ async function loadCatalogPage(generation = state.page.generation, firstPage = f
     if (section === 'shows') {
       page = showsCatalogPage(params);
     }
-    else if (section === 'extras' || section === 'other-series' || section === 'games') page = extraCatalogPage(params, section);
+    else if (section === 'extras' || section === 'other-series' || section === 'games') page = await extraCatalogPage(params, section);
     else {
       const idToken = await api.currentToken(auth);
       page = section === 'series' ? await seriesCatalogPage(idToken, params)
@@ -831,7 +832,49 @@ async function loadCatalogPage(generation = state.page.generation, firstPage = f
   }
 }
 
-function extraCatalogPage(params, section) {
+async function extraCatalogPage(params, section) {
+  if (section === 'extras') {
+    const favorites = params.category === EXTRA_FAVORITES_CATEGORY
+      ? [...state.favorites].filter(value => /^series:[a-z0-9][a-z0-9-]{1,126}[a-z0-9]$/.test(value)).map(value => value.slice('series:'.length))
+      : null;
+    const catalog = await api.extraCatalog(state.auth, state.session, {
+      category: params.category,
+      page: Math.floor(params.offset / params.limit) + 1,
+      limit: params.limit,
+      query: params.query,
+      ...(favorites ? { ids: favorites } : {}),
+    });
+    const series = (Array.isArray(catalog.series) ? catalog.series : []).map(item => ({
+      ...item,
+      kind: 'series',
+      evo_extra_series: true,
+      category_id: String(item.categoryId || item.category_id || ''),
+      series_id: String(item.id || ''),
+      stream_id: String(item.id || ''),
+      stream_icon: item.imageUrl || '',
+      cover: item.imageUrl || '',
+      plot: item.synopsis || '',
+      category_name: String(item.streamingName || item.contentType || ''),
+      mappedEpisodeCount: Number(item.totalEpisodes || 0),
+    }));
+    if (Array.isArray(catalog.categories)) {
+      state.extraCatalog = {
+        ...(state.extraCatalog || {}),
+        categories: catalog.categories.map(category => ({
+          id: String(category.id || category.category_id || ''),
+          name: String(category.name || category.category_name || ''),
+        })).filter(category => category.id && category.name),
+        games: state.extraCatalog?.games || EXTRA_GAMES_FALLBACK,
+      };
+    }
+    return {
+      items: series,
+      total: Number(catalog.total) || 0,
+      offset: params.offset,
+      limit: params.limit,
+      hasMore: catalog.hasMore === true,
+    };
+  }
   const catalogItems = section === 'other-series'
     ? OTHER_SERIES_CATALOG.map(series => ({
       ...series,
@@ -845,20 +888,6 @@ function extraCatalogPage(params, section) {
       plot: series.synopsis || '',
       category_name: 'Outras Séries',
       mappedEpisodeCount: Number(series.episodes?.length || 0),
-    }))
-    : section === 'extras'
-    ? (state.extraCatalog?.series || []).map(series => ({
-      ...series,
-      kind: 'series',
-      evo_extra_series: true,
-      category_id: String(series.categoryId || series.category_id || ''),
-      series_id: String(series.id),
-      stream_id: String(series.id),
-      stream_icon: series.imageUrl || '',
-      cover: series.imageUrl || '',
-      plot: series.synopsis || '',
-      category_name: String(series.streamingName || series.contentType || ''),
-      mappedEpisodeCount: Number(series.totalEpisodes || series.episodes?.length || 0),
     }))
     : (state.extraCatalog?.games || []).map(game => ({
       ...game,
@@ -1431,7 +1460,7 @@ function syncSeriesFavoriteControls() {
 }
 
 async function openSeries(series) {
-  if (!state.session || (!state.seriesCatalog && !series.evo_extra_series && !series.evo_public_series)) return;
+  if (!state.session || (!state.seriesCatalog && !series.evo_extra_series && !series.evo_public_series && !series.evo_home_series)) return;
   stopPlayback();
   elements.video.controls = true;
   elements.video.classList.remove('live-controls-no-seek');
@@ -2398,7 +2427,7 @@ async function selectProfileWithPin(profile, pin, rememberPin, fromVault = false
     await persistAuthOnDevice();
     state.pendingProfile = 0; elements.profilePin.value = '';
     if (elements.profilePinDialog.open) elements.profilePinDialog.close();
-    updateSessionUi(); showScreen('app'); void enterLiveView(); startSessionWatcher();
+    updateSessionUi(); showScreen('app'); void enterHomeView(); startSessionWatcher();
     if (bridgeSetupError) notice(`Perfil aberto. A configuração automática da ponte não foi concluída: ${readableError(bridgeSetupError)}`);
     void prefetchProviderMovieSeries(state.auth, state.session);
   } catch (error) {
@@ -2430,19 +2459,38 @@ function updateSessionUi() {
   elements.adultNav.hidden = hiddenAdults;
 }
 
-function startSessionWatcher() {
+function startSessionWatcher(delay = 0) {
   state.sessionWatcher?.abort();
+  window.clearTimeout(state.sessionWatcherRetry);
+  state.sessionWatcherRetry = 0;
   if (!state.auth || !state.session) return;
-  const controller = new AbortController(); state.sessionWatcher = controller;
+  const auth = state.auth;
   const session = state.session;
-  api.watchSession(state.auth, session, controller.signal).then((ended) => {
-    if (!ended || controller.signal.aborted || state.session !== session) return;
-    endLocalProfile(); showScreen('profiles'); renderProfiles(); elements.profileError.textContent = `${ended.message} Selecione o perfil para continuar.`;
-  }).catch(() => {});
+  const connect = () => {
+    if (state.auth !== auth || state.session !== session) return;
+    const controller = new AbortController(); state.sessionWatcher = controller;
+    api.watchSession(auth, session, controller.signal).then((ended) => {
+      if (controller.signal.aborted || state.session !== session) return;
+      if (ended) {
+        endLocalProfile(); showScreen('profiles'); renderProfiles(); elements.profileError.textContent = `${ended.message} Selecione o perfil para continuar.`;
+        return;
+      }
+      startSessionWatcher(3_000);
+    }).catch((error) => {
+      if (controller.signal.aborted || state.session !== session) return;
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      startSessionWatcher(3_000);
+    });
+  };
+  if (delay > 0) state.sessionWatcherRetry = window.setTimeout(connect, delay);
+  else connect();
 }
 
 function endLocalProfile() {
-  state.sessionWatcher?.abort(); state.sessionWatcher = null; stopPlayback(); stopAllMiniLivePlayers(); stopAllOwnLiveScreens();
+  state.sessionWatcher?.abort(); state.sessionWatcher = null;
+  window.clearTimeout(state.sessionWatcherRetry); state.sessionWatcherRetry = 0;
+  stopHomeCarousel(); state.homeLoadGeneration += 1; state.homeData = null; state.homeSelection = null;
+  stopPlayback(); stopAllMiniLivePlayers(); stopAllOwnLiveScreens();
   void closeEmbeddedGame(false); stopGameMusic();
   if (elements.modal.open) elements.modal.close();
   state.session = null; state.adultView = false; state.selected = null; state.filtered = []; state.favorites = new Set();
@@ -2469,7 +2517,7 @@ async function logout() {
     await clearRememberedAuth().catch(() => {});
   } else await forgetDevice(login);
   state.catalog = null; state.catalogLoad = null; state.categories = []; state.seriesCatalog = null; state.liveCatalog = null; state.showCatalog = null;
-  state.extraCatalog = null; state.extraCatalogLoad = null;
+  state.extraCatalog = null;
   state.page.generation += 1; state.page.offset = 0; state.page.hasMore = false; state.page.loading = false; state.filtered = [];
   clearSeriesCatalogCache(); clearLegacyCatalog();
   state.auth = null; state.account = null; state.rememberDevice = rememberOnDevice;
@@ -2484,6 +2532,300 @@ async function logout() {
     elements.rememberLogin.checked = false;
   }
   elements.loginError.textContent = ''; showScreen('login'); setBusy(false);
+}
+
+function stopHomeCarousel() {
+  window.clearInterval(state.homeCarouselTimer);
+  state.homeCarouselTimer = 0;
+}
+
+function setHomeLayout(active) {
+  elements.searchLabel.classList.toggle('hidden', active);
+  elements.categoryStrip.classList.toggle('hidden', active);
+  if (elements.viewButtons[0]) elements.viewButtons[0].parentElement.classList.toggle('hidden', active);
+  elements.grid.classList.toggle('home-mode', active);
+  if (!active) {
+    elements.grid.classList.remove('home-mode');
+    stopHomeCarousel();
+  }
+}
+
+function firstHomeImage(...values) {
+  for (const value of values.flat()) {
+    const image = safeImage(value);
+    if (image) return image;
+  }
+  return '';
+}
+
+function mapHomeCatalog(items, kind, metrics) {
+  const metricItems = Array.isArray(metrics) ? metrics : [];
+  const metricsById = new Map(metricItems.map(item => [String(item.id || ''), item]));
+  const unique = new Map();
+  for (const item of [...(Array.isArray(items) ? items : []), ...metricItems]) {
+    const id = String(kind === 'series' ? (item.series_id ?? item.id ?? '') : (item.stream_id ?? item.id ?? ''));
+    if (/^\d{1,20}$/.test(id) && !unique.has(id)) unique.set(id, item);
+  }
+  return [...unique.values()].map(raw => {
+    const id = String(kind === 'series' ? (raw.series_id ?? raw.id ?? '') : (raw.stream_id ?? raw.id ?? ''));
+    const metric = metricsById.get(id) || {};
+    const poster = kind === 'series'
+      ? firstHomeImage(raw.cover_big, raw.cover, raw.stream_icon, raw.poster, metric.poster)
+      : firstHomeImage(raw.stream_icon, raw.movie_image, raw.cover_big, raw.cover, raw.poster, metric.poster);
+    return {
+      id,
+      kind,
+      title: String(raw.name || raw.title || metric.title || ''),
+      poster,
+      backdrop: firstHomeImage(raw.backdrop, raw.backdrop_path, raw.backdropPath, raw.info?.backdrop_path, raw.info?.backdropPath),
+      synopsis: synopsisText(raw),
+      trailer: trailerFrom(raw),
+      extension: String(raw.container_extension || metric.extension || 'mp4'),
+      addedAt: Number(metric.addedAt ?? metric.updatedAt ?? raw.addedAt ?? raw.updatedAt) || 0,
+      plays: Number(metric.plays) || 0,
+      ratingStars: Number(metric.ratingStars) || 0,
+      ratingVotes: Number(metric.ratingVotes) || 0,
+      ratingScore: Number(metric.ratingScore) || 0,
+      ratingTrophies: Number(metric.ratingTrophies) || 0,
+      raw,
+    };
+  }).filter(item => /^\d{1,20}$/.test(item.id) && item.title);
+}
+
+function sortHomeMostWatched(items) {
+  return [...items].filter(item => item.plays > 0)
+    .sort((left, right) => right.plays - left.plays || right.addedAt - left.addedAt || Number(right.id) - Number(left.id));
+}
+
+function sortHomeBestRated(items) {
+  const score = item => Number(item.ratingScore) || (item.ratingVotes > 0
+    ? (Number(item.ratingStars || 0) + 60) / (Number(item.ratingVotes) + 20) : 0);
+  return [...items].filter(item => item.ratingVotes > 0)
+    .sort((left, right) => score(right) - score(left) || right.ratingVotes - left.ratingVotes || Number(right.id) - Number(left.id));
+}
+
+function homeRows(data = state.homeData || {}) {
+  return [
+    ...(data.continueWatching?.length ? [{ key: 'continueWatching', title: 'Continue Assistindo', items: data.continueWatching }] : []),
+    { key: 'movies', title: 'Top Mais Assistidos - Filmes', items: data.movies || [] },
+    { key: 'series', title: 'Top Mais Assistidos - S\u00e9ries', items: data.series || [] },
+    { key: 'topRated', title: 'Melhores Avaliados - Filmes e S\u00e9ries', items: data.topRated || [] },
+    { key: 'newItems', title: 'Novidades', items: data.newItems || [] },
+  ];
+}
+
+function homeRatingLabel(item) {
+  const votes = Math.max(0, Number(item.ratingVotes) || 0);
+  if (!votes) return 'Ainda sem avalia\u00e7\u00f5es';
+  const average = (Number(item.ratingStars) || 0) / votes;
+  return `${average.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} / 5 \u00b7 ${votes.toLocaleString('pt-BR')} ${votes === 1 ? 'avalia\u00e7\u00e3o' : 'avalia\u00e7\u00f5es'}`;
+}
+
+function homeCatalogItem(item) {
+  if (item.kind === 'series') {
+    return {
+      ...(item.raw || {}), kind: 'series', series_id: item.id, stream_id: item.id, evo_home_series: true,
+      name: item.title, cover: item.poster, stream_icon: item.poster,
+      plot: item.synopsis || item.raw?.plot || '', mappedEpisodeCount: Number(item.raw?.mappedEpisodeCount || 0),
+    };
+  }
+  return {
+    ...(item.raw || {}), kind: item.source === 'show' ? 'show' : 'movie', stream_id: item.id,
+    name: item.title, stream_icon: item.poster, plot: item.synopsis || item.raw?.plot || '',
+    container_extension: item.extension || 'mp4', ...(item.source === 'show' ? { evo_show_kind: 'movie' } : {}),
+  };
+}
+
+function openHomeItem(item) {
+  if (!item) return;
+  if (item.kind === 'news') {
+    stopPlayback();
+    state.selected = null;
+    elements.mediaKind.textContent = 'NOVIDADE';
+    elements.modalTitle.textContent = item.title || 'Novidade EVOTV';
+    elements.modalMeta.textContent = 'EVOTV';
+    elements.modalSynopsis.hidden = false;
+    elements.modalSynopsis.textContent = item.information || item.synopsis || '';
+    elements.modalImage.src = firstHomeImage(item.featureImageUrl, item.poster) || './assets/poster-placeholder.svg';
+    elements.video.hidden = true; elements.play.hidden = true; elements.trailer.hidden = true;
+    elements.playerMessage.textContent = '';
+    if (!elements.modal.open) elements.modal.showModal();
+    return;
+  }
+  if (item.continueWatching && item.kind === 'series' && /^\d{1,20}$/.test(item.id) && /^\d{1,20}$/.test(item.homeId)) {
+    state.activeSeries = { kind: 'series', series_id: item.homeId, name: item.title, cover: item.poster, plot: item.synopsis || '' };
+    openSeriesEpisode({
+      id: item.id, stream_id: item.id, series_id: item.homeId, title: item.episodeTitle || item.title,
+      season: item.season || '?', episode_num: item.episodeNumber || '?', container_extension: item.extension || 'mp4',
+    });
+    return;
+  }
+  openItem(homeCatalogItem(item));
+}
+
+function createHomeCard(item, index) {
+  const card = document.createElement('article');
+  card.className = 'home-media-card'; card.tabIndex = 0; card.setAttribute('role', 'button');
+  card.setAttribute('aria-label', `Abrir ${item.title || 'conte\u00fado'}`);
+  const poster = document.createElement('span'); poster.className = 'home-card-poster';
+  const image = document.createElement('img'); image.alt = ''; image.loading = 'lazy'; image.decoding = 'async';
+  image.src = firstHomeImage(item.poster) || './assets/poster-placeholder.svg';
+  image.addEventListener('error', () => { image.src = './assets/poster-placeholder.svg'; }, { once: true });
+  const play = document.createElement('span'); play.className = 'poster-play'; poster.append(image, play);
+  if (!item.continueWatching && item.kind !== 'news') {
+    const rank = document.createElement('strong'); rank.className = 'home-rank'; rank.textContent = String(index + 1); poster.append(rank);
+  }
+  const copy = document.createElement('span'); copy.className = 'home-card-copy';
+  const title = document.createElement('strong'); title.textContent = item.title || 'Conte\u00fado EVOTV';
+  const meta = document.createElement('small');
+  meta.textContent = item.kind === 'news' ? 'Novidade EVOTV'
+    : item.continueWatching ? (item.episodeTitle || 'Continue de onde parou')
+      : `\u25b6 ${Math.max(0, Number(item.plays) || 0).toLocaleString('pt-BR')} reprodu\u00e7\u00f5es`;
+  copy.append(title, meta); card.append(poster, copy);
+  const activate = () => { state.homeSelection = item; renderHome(); };
+  card.addEventListener('click', activate);
+  card.addEventListener('keydown', event => { if (['Enter', ' '].includes(event.key)) { event.preventDefault(); activate(); } });
+  return card;
+}
+
+function createHomeHero(item, rank) {
+  const hero = document.createElement('section'); hero.className = 'home-hero';
+  const artwork = document.createElement('div'); artwork.className = 'home-hero-artwork';
+  const image = document.createElement('img'); image.alt = '';
+  image.src = firstHomeImage(item.backdrop, item.featureImageUrl, item.poster) || './assets/poster-placeholder.svg';
+  image.addEventListener('error', () => { image.src = firstHomeImage(item.poster) || './assets/poster-placeholder.svg'; }, { once: true });
+  artwork.append(image);
+  const copy = document.createElement('div'); copy.className = 'home-hero-copy';
+  const kicker = document.createElement('p'); kicker.className = 'home-hero-kicker';
+  kicker.textContent = item.kind === 'news' ? 'NOVIDADE EVOTV' : `${item.kind === 'series' ? 'S\u00c9RIE' : 'FILME'} \u00b7 RANK ${rank}`;
+  const title = document.createElement('h2'); title.textContent = item.title || 'EVOTV';
+  const synopsis = document.createElement('p'); synopsis.className = 'home-hero-synopsis';
+  synopsis.textContent = item.synopsis || item.information || 'Sinopse n\u00e3o informada para este conte\u00fado.';
+  const metrics = document.createElement('p'); metrics.className = 'home-hero-metrics';
+  metrics.textContent = item.kind === 'news' ? 'Conhe\u00e7a as novidades da plataforma'
+    : `${Math.max(0, Number(item.plays) || 0).toLocaleString('pt-BR')} reprodu\u00e7\u00f5es \u00b7 ${homeRatingLabel(item)}`;
+  const button = document.createElement('button'); button.type = 'button'; button.className = 'home-hero-play';
+  button.textContent = item.kind === 'news' ? 'Mais informa\u00e7\u00f5es' : item.continueWatching ? '\u25b6 Continuar assistindo' : '\u25b6 Reproduzir';
+  button.addEventListener('click', () => openHomeItem(item));
+  copy.append(kicker, title, metrics, synopsis, button); hero.append(artwork, copy);
+  return hero;
+}
+
+function renderHome() {
+  if (state.activeSection !== 'home' || !state.homeData) return;
+  const rows = homeRows();
+  if (!rows.some(row => row.key === state.homeTab)) state.homeTab = rows[0]?.key || 'movies';
+  const active = rows.find(row => row.key === state.homeTab) || rows[0];
+  const items = active?.items || [];
+  if (!items.includes(state.homeSelection)) state.homeSelection = items[0] || null;
+  const root = document.createElement('div'); root.className = 'home-dashboard';
+  const tabs = document.createElement('nav'); tabs.className = 'home-tabs'; tabs.setAttribute('aria-label', 'Se\u00e7\u00f5es da Home');
+  for (const row of rows) {
+    const tab = document.createElement('button'); tab.type = 'button'; tab.className = `home-tab${row.key === active.key ? ' active' : ''}`;
+    tab.textContent = row.title; tab.setAttribute('aria-pressed', String(row.key === active.key));
+    tab.addEventListener('click', () => { state.homeTab = row.key; state.homeSelection = row.items[0] || null; renderHome(); });
+    tabs.append(tab);
+  }
+  root.append(tabs);
+  if (state.homeSelection) root.append(createHomeHero(state.homeSelection, Math.max(1, items.indexOf(state.homeSelection) + 1)));
+  const row = document.createElement('section'); row.className = 'home-row';
+  const heading = document.createElement('h2'); heading.textContent = active.title;
+  const track = document.createElement('div'); track.className = 'home-row-track';
+  if (items.length) track.append(...items.slice(0, 12).map(createHomeCard));
+  else {
+    const empty = document.createElement('p'); empty.className = 'home-empty';
+    empty.textContent = active.key === 'newItems' ? 'As novidades aparecer\u00e3o aqui.' : 'Os conte\u00fados desta se\u00e7\u00e3o aparecer\u00e3o aqui conforme forem assistidos.';
+    track.append(empty);
+  }
+  row.append(heading, track); root.append(row);
+  elements.grid.replaceChildren(root);
+  elements.grid.classList.add('home-mode'); elements.grid.classList.remove('list-view', 'game-mode');
+  stopHomeCarousel();
+  if (items.length > 1) {
+    state.homeCarouselTimer = window.setInterval(() => {
+      if (state.activeSection !== 'home' || document.hidden) return;
+      const currentItems = homeRows().find(candidate => candidate.key === state.homeTab)?.items || [];
+      if (!currentItems.length) return;
+      const next = (currentItems.indexOf(state.homeSelection) + 1) % Math.min(currentItems.length, 5);
+      state.homeSelection = currentItems[next]; renderHome();
+    }, 15_000);
+  }
+  const selected = state.homeSelection;
+  if (selected && ['movie', 'series'].includes(selected.kind) && !selected.backdrop && !selected.artworkRequested) {
+    selected.artworkRequested = true;
+    void api.homeFeatureArtwork(state.auth, state.session, selected.kind, selected.homeId || selected.id).then(imageUrl => {
+      if (!imageUrl || state.activeSection !== 'home') return;
+      selected.featureImageUrl = imageUrl;
+      if (state.homeSelection === selected) renderHome();
+    }).catch(() => {});
+  }
+}
+
+async function requestHomeCatalog(kind, idToken) {
+  const data = await postBackendJson('/api/catalog', idToken, {
+    section: kind === 'series' ? 'series' : 'movies', category: ALL_CATEGORY, page: 1, limit: 60, adult: false,
+  });
+  return Array.isArray(data.items) ? data.items : [];
+}
+
+async function enterHomeView() {
+  if (!state.session) return;
+  collapseExtraMenu();
+  const generation = ++state.homeLoadGeneration;
+  state.activeSection = 'home'; state.adultView = false; state.homeSelection = null;
+  for (const nav of [elements.channelsNav, elements.moviesNav, elements.seriesNav, elements.showsNav, elements.adultNav]) nav.classList.remove('active');
+  elements.homeNav.classList.add('active');
+  elements.heading.textContent = 'Home';
+  setHomeLayout(true);
+  elements.grid.replaceChildren(); elements.sentinel.hidden = true;
+  elements.status.textContent = 'Carregando sua Home...'; elements.status.parentElement.hidden = false; elements.status.classList.remove('error');
+  try {
+    const idToken = await api.currentToken(state.auth);
+    const [metrics, continuing, news, moviesRaw, seriesRaw] = await Promise.all([
+      api.homeData(state.auth, state.session).catch(() => ({})),
+      api.playbackContinue(state.auth, state.session).catch(() => ({ items: [] })),
+      api.news(state.auth, state.session).catch(() => ({ items: [] })),
+      requestHomeCatalog('movie', idToken),
+      requestHomeCatalog('series', idToken),
+    ]);
+    if (generation !== state.homeLoadGeneration || state.activeSection !== 'home' || !state.session) return;
+    const movieCatalog = mapHomeCatalog(moviesRaw, 'movie', metrics.movies || []);
+    const seriesCatalog = mapHomeCatalog(seriesRaw, 'series', metrics.series || []);
+    const movies = sortHomeMostWatched(movieCatalog);
+    const series = sortHomeMostWatched(seriesCatalog);
+    const topRatedMovies = sortHomeBestRated(mapHomeCatalog(moviesRaw, 'movie', metrics.topRatedMovies || []));
+    const topRatedSeries = sortHomeBestRated(mapHomeCatalog(seriesRaw, 'series', metrics.topRatedSeries || []));
+    const catalogByKey = new Map([...movieCatalog, ...seriesCatalog].map(item => [`${item.kind}:${item.id}`, item]));
+    const continueWatching = (Array.isArray(continuing.items) ? continuing.items : []).slice(0, 5).map(raw => {
+      const kind = raw.kind === 'series' ? 'series' : 'movie';
+      const homeId = String(raw.homeId || raw.id || '');
+      const catalog = catalogByKey.get(`${kind}:${homeId}`) || {};
+      return {
+        ...catalog, id: String(raw.id || ''), homeId, kind, source: String(raw.source || kind),
+        title: String(raw.title || catalog.title || raw.episodeTitle || ''), episodeTitle: String(raw.episodeTitle || ''),
+        poster: firstHomeImage(raw.poster, catalog.poster), position: Number(raw.position) || 0, duration: Number(raw.duration) || 0,
+        plays: Math.max(1, Number(raw.profilePlays) || Number(catalog.plays) || 0), continueWatching: true,
+        extension: String(raw.extension || catalog.extension || 'mp4'),
+      };
+    }).filter(item => /^\d{1,20}$/.test(item.id) && /^\d{1,20}$/.test(item.homeId));
+    const newItems = (Array.isArray(news.items) ? news.items : []).slice(0, 12).map(item => ({
+      id: `news-${String(item.id || '')}`, kind: 'news', title: String(item.title || ''),
+      poster: firstHomeImage(item.cardImage), featureImageUrl: firstHomeImage(item.featureImage),
+      synopsis: String(item.synopsis || ''), information: String(item.information || ''),
+    })).filter(item => item.title && item.poster);
+    state.homeData = {
+      movies, series, topRatedMovies, topRatedSeries,
+      topRated: sortHomeBestRated([...topRatedMovies, ...topRatedSeries]),
+      continueWatching, newItems,
+    };
+    state.homeTab = continueWatching.length ? 'continueWatching' : 'movies';
+    elements.status.textContent = ''; elements.status.parentElement.hidden = true;
+    renderHome();
+  } catch (error) {
+    if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return;
+    elements.status.textContent = `N\u00e3o foi poss\u00edvel carregar a Home (${readableError(error)}).`;
+    elements.status.parentElement.hidden = false; elements.status.classList.add('error');
+  }
 }
 
 async function loadMovieCatalog() {
@@ -2507,6 +2849,7 @@ async function loadMovieCatalog() {
 
 async function enterMovieView(adult = false) {
   collapseExtraMenu();
+  setHomeLayout(false); elements.homeNav.classList.remove('active');
   state.activeSection = 'movies';
   state.adultView = adult;
   elements.moviesNav.classList.toggle('active', !adult); elements.seriesNav.classList.remove('active'); elements.showsNav.classList.remove('active'); elements.channelsNav.classList.remove('active'); elements.adultNav.classList.toggle('active', adult);
@@ -2530,6 +2873,7 @@ async function enterMovieView(adult = false) {
 async function enterSeriesView() {
   if (!state.session) return;
   collapseExtraMenu();
+  setHomeLayout(false); elements.homeNav.classList.remove('active');
   state.activeSection = 'series';
   elements.moviesNav.classList.remove('active'); elements.seriesNav.classList.add('active'); elements.showsNav.classList.remove('active'); elements.channelsNav.classList.remove('active'); elements.adultNav.classList.toggle('active', state.adultView);
   elements.heading.textContent = state.adultView ? 'Séries Adulto' : 'Séries';
@@ -2559,6 +2903,7 @@ async function enterSeriesView() {
 async function enterLiveView() {
   if (!state.session) return;
   collapseExtraMenu();
+  setHomeLayout(false); elements.homeNav.classList.remove('active');
   state.activeSection = 'live';
   elements.channelsNav.classList.add('active');
   elements.moviesNav.classList.remove('active'); elements.seriesNav.classList.remove('active'); elements.showsNav.classList.remove('active');
@@ -2594,6 +2939,7 @@ async function enterLiveView() {
 async function enterShowsView() {
   if (!state.session) return;
   collapseExtraMenu();
+  setHomeLayout(false); elements.homeNav.classList.remove('active');
   state.activeSection = 'shows';
   elements.showsNav.classList.add('active');
   elements.channelsNav.classList.remove('active'); elements.moviesNav.classList.remove('active');
@@ -2623,6 +2969,7 @@ async function enterShowsView() {
 
 async function enterExtraView(section) {
   if (!state.session || !['extras', 'other-series', 'games'].includes(section)) return;
+  setHomeLayout(false); elements.homeNav.classList.remove('active');
   window.clearTimeout(extraLoadingTimer);
   extraLoadingTimer = 0;
   if (activeGameFrame) void closeEmbeddedGame(false);
@@ -2664,24 +3011,17 @@ async function enterExtraView(section) {
   }, 250);
   try {
     const auth = state.auth;
-    if (section !== 'other-series' && !state.extraCatalog) {
-      if (!state.extraCatalogLoad) {
-        state.extraCatalogLoad = api.extraCatalog(auth, state.session).then(catalog => {
-          const series = normalizeExtraSeries(catalog);
-          if (!series.length) throw new Error(`Resposta sem séries. Campos recebidos: ${Object.keys(catalog || {}).join(', ') || 'nenhum'}.`);
-          if (state.auth !== auth) throw new Error('A sessão mudou durante o carregamento.');
-          state.extraCatalog = {
-            ...catalog,
-            series,
-            categories: Array.isArray(catalog.categories)
-              ? catalog.categories.map(category => ({ id: String(category.id || category.category_id || ''), name: String(category.name || category.category_name || '') })).filter(category => category.id && category.name)
-              : [],
-            games: Array.isArray(catalog.games) && catalog.games.length ? catalog.games : EXTRA_GAMES_FALLBACK,
-          };
-          return state.extraCatalog;
-        }).finally(() => { state.extraCatalogLoad = null; });
-      }
-      await state.extraCatalogLoad;
+    if (section === 'extras') {
+      const catalog = await api.extraCatalog(auth, state.session, { category: '', page: 1, limit: 1, query: '' });
+      if (state.auth !== auth) throw new Error('A sessão mudou durante o carregamento.');
+      state.extraCatalog = {
+        categories: Array.isArray(catalog.categories)
+          ? catalog.categories.map(category => ({ id: String(category.id || category.category_id || ''), name: String(category.name || category.category_name || '') })).filter(category => category.id && category.name)
+          : [],
+        games: EXTRA_GAMES_FALLBACK,
+      };
+    } else if (section === 'games' && !state.extraCatalog) {
+      state.extraCatalog = { categories: [], games: EXTRA_GAMES_FALLBACK };
     }
     if (state.activeSection !== section || !state.session) return;
     window.clearTimeout(extraLoadingTimer);
@@ -2703,19 +3043,6 @@ async function enterExtraView(section) {
     elements.status.parentElement.hidden = false;
     elements.status.classList.add('error');
   }
-}
-
-function normalizeExtraSeries(catalog) {
-  if (Array.isArray(catalog?.series) && catalog.series.length) return catalog.series;
-  if (!Array.isArray(catalog?.items)) return [];
-  const groups = new Map();
-  for (const item of catalog.items) {
-    const id = String(item?.seriesId || item?.series_id || '');
-    if (!/^[a-z0-9-]{3,160}$/i.test(id) || !item?.id) continue;
-    if (!groups.has(id)) groups.set(id, { id, name: String(item.seriesName || item.series_name || id.replace(/-/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase())), categoryId: String(item.categoryId || item.category_id || ''), streamingName: String(item.streamingName || item.contentType || ''), imageUrl: item.imageUrl || '', synopsis: item.synopsis || '', episodes: [] });
-    groups.get(id).episodes.push({ ...item, number: Number(item.number || item.episode_num || groups.get(id).episodes.length + 1), season: item.season || '1' });
-  }
-  return [...groups.values()].map(series => ({ ...series, totalEpisodes: series.episodes.length }));
 }
 
 function collapseExtraMenu() {
@@ -2928,6 +3255,7 @@ document.addEventListener('keydown', (event) => {
 window.addEventListener('resize', () => {
   if (!elements.accountMenuPanel.hidden) positionAccountMenuPanel();
 });
+elements.homeNav.addEventListener('click', () => { void enterHomeView(); });
 elements.channelsNav.addEventListener('click', () => { void enterLiveView(); });
 elements.moviesNav.addEventListener('click', () => enterMovieView(false));
 elements.seriesNav.addEventListener('click', () => { void enterSeriesView(); });

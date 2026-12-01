@@ -1,7 +1,7 @@
 {
   "name": "EVOTV",
   "short_name": "EVOTV",
-  "description": "EVOTV PWA com canais, filmes, séries e conteúdo extra.",
+  "description": "EVOTV PWA com Home, canais, filmes, séries, mininovelas e conteúdo extra.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

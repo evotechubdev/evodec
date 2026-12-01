@@ -1,6 +1,6 @@
 export const FIREBASE_API_KEY = 'AIzaSyDbSMFXN6pmkqfhtBm3no2bXoAbyT_FoAo';
-export const APP_PWA_VERSION = 'Marte-05';
-export const APP_PWA_VERSION_CODE = '223834515cc65517dbf896a204f996f332b6a9b93d936473429134225da017e7';
+export const APP_PWA_VERSION = 'Marte-06';
+export const APP_PWA_VERSION_CODE = '1004135ac3a1c9700727f5289bd3cab0363b39d0b38be3883bb6da5c5a725242';
 export const APP_PWA_CACHE_ID = `${APP_PWA_VERSION}${APP_PWA_VERSION_CODE}`;
 const FIREBASE_AUTH_URL = `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FIREBASE_API_KEY}`;
 const FIREBASE_REFRESH_URL = `https://securetoken.googleapis.com/v1/token?key=${FIREBASE_API_KEY}`;
@@ -62,8 +62,23 @@ export class EvoAuthApi {
     };
   }
 
-  extraCatalog(auth, session) {
-    return this.backend('/api/extras/catalog', auth, { headers: sessionHeaders(session) });
+  extraCatalog(auth, session, options = null) {
+    const params = new URLSearchParams();
+    if (options) {
+      params.set('compact', '1');
+      params.set('paged', '1');
+      params.set('category', text(options.category).slice(0, 64));
+      params.set('page', String(clamp(integer(options.page, 1), 1, 100000)));
+      params.set('limit', String(clamp(integer(options.limit, 48), 1, 60)));
+      params.set('query', text(options.query).slice(0, 100));
+      if (Array.isArray(options.ids)) {
+        params.set('ids', options.ids.map(text)
+          .filter(value => /^[a-z0-9][a-z0-9-]{1,126}[a-z0-9]$/.test(value))
+          .slice(0, 256).join(','));
+      }
+    }
+    const suffix = params.size ? `?${params}` : '';
+    return this.backend(`/api/extras/catalog${suffix}`, auth, { headers: sessionHeaders(session) });
   }
 
   extraSeriesEpisodes(auth, session, seriesId) {
@@ -85,6 +100,30 @@ export class EvoAuthApi {
       throw new EvoApiError('O servidor retornou um link de conteúdo extra inválido.');
     }
     return url.href;
+  }
+
+  homeData(auth, session) {
+    return this.backend('/api/home/data', auth, { headers: sessionHeaders(session) });
+  }
+
+  playbackContinue(auth, session) {
+    return this.backend('/api/playback-progress/continue', auth, { headers: sessionHeaders(session) });
+  }
+
+  news(auth, session) {
+    return this.backend('/api/news', auth, { headers: sessionHeaders(session) });
+  }
+
+  async homeFeatureArtwork(auth, session, kind, id) {
+    if (!['movie', 'series'].includes(kind) || !/^\d{1,20}$/.test(String(id || ''))) return '';
+    const data = await this.backend('/api/home/feature-artwork', auth, {
+      method: 'POST',
+      headers: sessionHeaders(session),
+      body: JSON.stringify({ kind, id: String(id) }),
+    });
+    const imageUrl = text(data.imageUrl).trim();
+    return /^https:\/\/image\.tmdb\.org\/t\/p\/(?:original|w\d+)\/[\w./-]+\.(?:jpe?g|png|webp)$/i.test(imageUrl)
+      && !imageUrl.includes('..') ? imageUrl : '';
   }
 
   async selectProfile(auth, profile, pin, playbackPublicKey = '') {
