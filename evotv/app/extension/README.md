@@ -8,8 +8,9 @@ player incorporado usando a mesma conexão do navegador.
 1. Abra `chrome://extensions`.
 2. Ative o **Modo do desenvolvedor**.
 3. Escolha **Carregar sem compactação** e selecione esta pasta `extension`.
-4. Abra o ícone **EVOTV Link Bridge**, informe o login e a senha IPTV e clique em **Ativar nesta sessão**.
-5. Abra `https://evotechub.com.br/evotv/app/`, entre no PWA e reproduza um filme.
+4. Abra `https://evotechub.com.br/evotv/app/`, entre no PWA e selecione um perfil.
+5. Abra o ícone **EVOTV Link Bridge** e confirme a mensagem **Ponte automática ativa**.
+6. Reproduza um filme, canal, episódio ou show. O formulário manual fica disponível somente como contingência.
 
 O `teste.html` continua disponível para diagnóstico manual. No PWA publicado,
 a ponte é detectada automaticamente: ela obtém o `/vauth/`, transmite a mídia por
@@ -28,6 +29,9 @@ episódio fornecidos pelo catálogo.
 Os shows originados de canais usam `/live/login/senha/id.ts`, mas são tratados
 como gravações pelo player MPEG-TS incorporado.
 
-As credenciais e o URL temporário ficam em `chrome.storage.session`, somente na
-sessão do Chrome. A página recebe apenas o endereço interno do player e nunca o
-URL inicial com login e senha nem o `/vauth/`.
+Ao selecionar o perfil, a extensão cria uma chave RSA temporária. O backend
+autenticado cifra os dados de reprodução para essa chave e somente o service
+worker da extensão consegue instalá-los. A chave privada, as credenciais e o URL
+temporário ficam em `chrome.storage.session`, somente na sessão do Chrome. A
+página recebe apenas a concessão cifrada e o endereço interno do player; nunca
+recebe o login, a senha, o URL inicial nem o `/vauth/`.

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "EVOTV Link Bridge",
   "version": "1.10.0",
-  "description": "Reproduz filmes, canais, episódios e shows do EVOTV pela conexão do navegador.",
+  "description": "Reproduz filmes, canais, episódios e shows do EVOTV com ativação automática pelo perfil.",
   "permissions": ["storage", "webRequest"],
   "host_permissions": [
     "http://*/*",

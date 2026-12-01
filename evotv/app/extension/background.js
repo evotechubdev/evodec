@@ -1,5 +1,7 @@
 'use strict';
 
+importScripts('playback-grant.js');
+
 const REQUEST_TIMEOUT_MS = 25_000;
 const PLAYER_TARGET_TTL_MS = 8 * 60 * 60 * 1000;
 const pendingByUrl = new Map();
@@ -100,7 +102,17 @@ async function resolveMediaUrl(mediaKind, mediaId, requestedExtension, requested
     ? (['live', 'movie'].includes(requestedProviderKind) ? requestedProviderKind : 'live') : kind;
   const preferredExtension = providerKind === 'live' ? validMovieExtension(requestedExtension || 'ts')
     : validMovieExtension(requestedExtension);
-  const session = await chrome.storage.session.get(['providerLogin', 'providerPassword']);
+  const session = await chrome.storage.session.get([
+    'providerLogin', 'providerPassword', 'providerCredentialsExpiresAt', 'providerCredentialSource',
+  ]);
+  if (session.providerCredentialSource === 'backend-grant'
+    && Number(session.providerCredentialsExpiresAt || 0) <= Date.now()) {
+    await chrome.storage.session.remove([
+      'providerLogin', 'providerPassword', 'providerProfile',
+      'providerCredentialsExpiresAt', 'providerCredentialSource',
+    ]);
+    throw new Error('PROVIDER_CREDENTIALS_EXPIRED');
+  }
   const login = String(session.providerLogin || '').trim();
   const password = String(session.providerPassword || '');
   if (!login || !password) throw new Error('PROVIDER_CREDENTIALS_REQUIRED');
@@ -244,6 +256,18 @@ self.addEventListener('fetch', event => {
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.type === 'evotv-playback-key') {
+    EvotvPlaybackGrant.ensureKey()
+      .then(result => sendResponse({ ok: true, publicKey: result.publicKey }))
+      .catch(error => sendResponse({ ok: false, error: String(error?.message || 'PLAYBACK_KEY_FAILED') }));
+    return true;
+  }
+  if (message?.type === 'evotv-install-playback-grant') {
+    EvotvPlaybackGrant.installGrant(message.grant, message.profile)
+      .then(result => sendResponse({ ok: true, profile: result.profile, expiresAt: result.expiresAt }))
+      .catch(error => sendResponse({ ok: false, error: String(error?.message || 'PLAYBACK_GRANT_FAILED') }));
+    return true;
+  }
   const resolveMatch = /^evotv-resolve-(movie|live|series|show)-url$/.exec(String(message?.type || ''));
   if (resolveMatch) {
     resolveMediaUrl(resolveMatch[1], message.mediaId, message.mediaExtension, message.providerKind)

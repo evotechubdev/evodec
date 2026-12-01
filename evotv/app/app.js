@@ -26,6 +26,7 @@ const MEDIA_PROXY_ORIGIN = 'https://evotv-media-relay.evotechubdev.workers.dev';
 const TICKET_TIMEOUT_MS = 45_000;
 const MOVIE_TICKET_TIMEOUT_MS = 60_000;
 const LINK_BRIDGE_PROBE_TIMEOUT_MS = 800;
+const LINK_BRIDGE_CONTROL_TIMEOUT_MS = 4_000;
 const LINK_BRIDGE_REQUEST_TIMEOUT_MS = 55_000;
 const APP_VERSION_MISMATCH_MESSAGE = 'Versão de cache diferente da versão publicada, faça limpeza de cache e cookies do seu navegador e teste novamente, se persistir o erro contate o suporte.';
 const SAVED_LOGIN_KEY = 'evo_app_login_v1';
@@ -154,6 +155,20 @@ async function validatePublishedAppVersion(auth) {
     await clearRememberedAuth().catch(() => {});
     throw new Error(APP_VERSION_MISMATCH_MESSAGE);
   }
+  const requiredExtensionVersion = String(published.appPwaExtensionVersion || '').trim();
+  if (!/^\d+\.\d+\.\d+$/.test(requiredExtensionVersion)) {
+    await clearRememberedAuth().catch(() => {});
+    throw new Error('PWA_EXTENSION_VERSION_UNAVAILABLE');
+  }
+  const bridge = await linkBridgeStatus();
+  if (!bridge.runtimeAvailable) {
+    await clearRememberedAuth().catch(() => {});
+    throw new Error('PWA_EXTENSION_REQUIRED');
+  }
+  if (bridge.extensionVersion !== requiredExtensionVersion) {
+    await clearRememberedAuth().catch(() => {});
+    throw new Error('PWA_EXTENSION_UPDATE_REQUIRED');
+  }
 }
 
 function setAccountMenuOpen(open, restoreFocus = false) {
@@ -179,7 +194,12 @@ function positionAccountMenuPanel() {
 function readableError(error) {
   const code = String(error?.message || error);
   if (code === 'EXTENSION_CONTEXT_INVALID') return 'A extensao foi recarregada, mas esta aba ainda usa a ponte antiga. Feche todas as janelas do PWA e abra o EVOTV novamente.';
+  if (code === 'PWA_EXTENSION_REQUIRED') return 'A extensão EVOTV Link Bridge é obrigatória para acessar este PWA. Instale ou recarregue a extensão e tente novamente.';
+  if (code === 'PWA_EXTENSION_UPDATE_REQUIRED') return 'A extensão EVOTV Link Bridge instalada não corresponde à versão exigida. Atualize a extensão e tente novamente.';
+  if (code === 'PWA_EXTENSION_VERSION_UNAVAILABLE') return 'A versão obrigatória da extensão não foi configurada corretamente no Firebase.';
   if (code === 'PROVIDER_CREDENTIALS_REQUIRED') return 'Abra o icone EVOTV Link Bridge, informe o login e a senha IPTV e ative a ponte nesta sessao.';
+  if (code === 'PROVIDER_CREDENTIALS_EXPIRED') return 'A autorização automática da ponte expirou. Selecione o perfil novamente.';
+  if (['PLAYBACK_GRANT_INVALID', 'PLAYBACK_KEY_INVALID', 'PLAYBACK_KEY_MISSING', 'PLAYBACK_GRANT_MISSING'].includes(code)) return 'A extensão não conseguiu validar a autorização automática. Recarregue a extensão e selecione o perfil novamente.';
   if (code === 'LINK_BRIDGE_TIMEOUT') return 'A extensao EVOTV Link Bridge nao respondeu. Recarregue a extensao e atualize esta pagina.';
   if (code.startsWith('LOCATION_UNAVAILABLE_HTTP_')) return 'A extensao acessou o provedor, mas nao recebeu um endereco para esta midia.';
   if (code.startsWith('LINK_BRIDGE_') || code === 'MEDIA_RELAY_FAILED') return 'A ponte obteve o link, mas o relay HTTPS nao conseguiu preparar a reproducao.';
@@ -2027,18 +2047,47 @@ function linkBridgeMessage(type, requestId, payload, signal, timeoutMs) {
   });
 }
 
-async function linkBridgeAvailable(signal) {
+async function linkBridgeStatus(signal) {
   const requestId = linkBridgeRequestId('probe');
   try {
     const response = await linkBridgeMessage('evotv-link-bridge-ready', requestId, {
       type: 'evotv-link-bridge-probe', requestId,
     }, signal, LINK_BRIDGE_PROBE_TIMEOUT_MS);
-    if (response.runtimeAvailable !== true) throw new Error('EXTENSION_CONTEXT_INVALID');
-    return true;
+    if (response.runtimeAvailable !== true) return { runtimeAvailable: false, extensionVersion: '' };
+    const extensionVersion = String(response.extensionVersion || '').trim();
+    return { runtimeAvailable: true, extensionVersion };
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     if (String(error?.message || '') === 'EXTENSION_CONTEXT_INVALID') throw error;
-    return false;
+    return { runtimeAvailable: false, extensionVersion: '' };
+  }
+}
+
+async function linkBridgeAvailable(signal) {
+  return (await linkBridgeStatus(signal)).runtimeAvailable;
+}
+
+async function linkBridgePlaybackPublicKey() {
+  if (!await linkBridgeAvailable()) return '';
+  const requestId = linkBridgeRequestId('key');
+  const response = await linkBridgeMessage('evotv-link-bridge-key-response', requestId, {
+    type: 'evotv-link-bridge-key-request', requestId,
+  }, undefined, LINK_BRIDGE_CONTROL_TIMEOUT_MS);
+  if (!response?.ok) throw new Error(String(response?.error || 'PLAYBACK_KEY_FAILED'));
+  const publicKey = String(response.publicKey || '');
+  if (publicKey.length < 300 || publicKey.length > 1500 || !/^[A-Za-z0-9+/=]+$/.test(publicKey)) {
+    throw new Error('PLAYBACK_KEY_INVALID');
+  }
+  return publicKey;
+}
+
+async function installLinkBridgePlaybackGrant(grant, profile) {
+  const requestId = linkBridgeRequestId('grant');
+  const response = await linkBridgeMessage('evotv-link-bridge-grant-response', requestId, {
+    type: 'evotv-link-bridge-grant-request', requestId, grant, profile,
+  }, undefined, LINK_BRIDGE_CONTROL_TIMEOUT_MS);
+  if (!response?.ok || Number(response.profile) !== Number(profile)) {
+    throw new Error(String(response?.error || 'PLAYBACK_GRANT_INVALID'));
   }
 }
 
@@ -2301,7 +2350,26 @@ async function selectProfileWithPin(profile, pin, rememberPin, fromVault = false
   if (state.busy || !state.auth || !profile) return;
   setBusy(true); elements.profilePinError.textContent = ''; elements.profileError.textContent = 'Conectando ao perfil…';
   try {
-    state.session = await api.selectProfile(state.auth, profile, pin);
+    let playbackPublicKey = '';
+    let bridgeSetupError = null;
+    try { playbackPublicKey = await linkBridgePlaybackPublicKey(); }
+    catch (error) { bridgeSetupError = error; }
+    let selected;
+    try { selected = await api.selectProfile(state.auth, profile, pin, playbackPublicKey); }
+    catch (error) {
+      if (!playbackPublicKey || String(error?.code || '') !== 'PLAYBACK_KEY_INVALID') throw error;
+      bridgeSetupError = error;
+      playbackPublicKey = '';
+      selected = await api.selectProfile(state.auth, profile, pin);
+    }
+    const { playbackGrant, ...profileSession } = selected;
+    state.session = profileSession;
+    if (playbackPublicKey) {
+      try {
+        if (!playbackGrant) throw new Error('PLAYBACK_GRANT_MISSING');
+        await installLinkBridgePlaybackGrant(playbackGrant, profile);
+      } catch (error) { bridgeSetupError = error; }
+    }
     state.account.accountType = state.session.accountType || state.account.accountType;
     state.catalog = null; state.catalogLoad = null; state.catalogWarmup = null; state.categories = [];
     state.seriesCatalog = null; clearSeriesCatalogCache();
@@ -2316,6 +2384,7 @@ async function selectProfileWithPin(profile, pin, rememberPin, fromVault = false
     state.pendingProfile = 0; elements.profilePin.value = '';
     if (elements.profilePinDialog.open) elements.profilePinDialog.close();
     updateSessionUi(); showScreen('app'); void enterLiveView(); startSessionWatcher();
+    if (bridgeSetupError) notice(`Perfil aberto. A configuração automática da ponte não foi concluída: ${readableError(bridgeSetupError)}`);
     void prefetchProviderMovieSeries(state.auth, state.session);
   } catch (error) {
     state.session = null;

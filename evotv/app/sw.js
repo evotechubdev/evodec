@@ -1,5 +1,5 @@
-// Link Bridge 1.10; o nome precisa coincidir com APP_PWA_CACHE_ID validado no login.
-const CACHE = 'Jupiter-02ec9ba8b50a1a0744d0d6ee17c759fd153cd542a5d989d28869383436a30fd8c0';
+// Link Bridge automático; o nome precisa coincidir com APP_PWA_CACHE_ID validado no login.
+const CACHE = 'Marte-046eae0809cfa968ff4d8fd61a68cf1772eb4cabb830ae13fab958cecbe7e7cdb3';
 const ISOLATION_CACHE = 'evotv-cross-origin-isolation-v1';
 const ISOLATION_POLICY_URL = new URL('./.cross-origin-isolation-policy', self.location.href).href;
 const APP_SHELL = [

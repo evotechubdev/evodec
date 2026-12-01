@@ -8,15 +8,19 @@
 </head>
 <body>
   <h1>EVOTV Link Bridge</h1>
-  <p>As credenciais ficam somente na memória desta sessão do Chrome.</p>
-  <form id="form" autocomplete="off">
-    <label for="login">Login IPTV</label>
-    <input id="login" required spellcheck="false" autocapitalize="none">
-    <label for="password">Senha IPTV</label>
-    <input id="password" type="password" required autocomplete="new-password">
-    <button id="save" type="submit">Ativar nesta sessão</button>
-  </form>
-  <p id="status" role="status">Aguardando configuração.</p>
+  <p>A ponte é ativada automaticamente quando você entra em um perfil do EVOTV.</p>
+  <p id="status" role="status">Aguardando a seleção de um perfil.</p>
+  <details id="manual">
+    <summary>Ativação manual de contingência</summary>
+    <form id="form" autocomplete="off">
+      <label for="login">Login IPTV</label>
+      <input id="login" required spellcheck="false" autocapitalize="none">
+      <label for="password">Senha IPTV</label>
+      <input id="password" type="password" required autocomplete="new-password">
+      <button id="save" type="submit">Ativar manualmente</button>
+    </form>
+  </details>
+  <p class="privacy">As credenciais ficam somente na memória desta sessão do Chrome.</p>
   <script src="popup.js"></script>
 </body>
 </html>

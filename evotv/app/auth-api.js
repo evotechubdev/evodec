@@ -1,9 +1,10 @@
 export const FIREBASE_API_KEY = 'AIzaSyDbSMFXN6pmkqfhtBm3no2bXoAbyT_FoAo';
-export const APP_PWA_VERSION = 'Jupiter-02';
-export const APP_PWA_VERSION_CODE = 'ec9ba8b50a1a0744d0d6ee17c759fd153cd542a5d989d28869383436a30fd8c0';
+export const APP_PWA_VERSION = 'Marte-04';
+export const APP_PWA_VERSION_CODE = '6eae0809cfa968ff4d8fd61a68cf1772eb4cabb830ae13fab958cecbe7e7cdb3';
 export const APP_PWA_CACHE_ID = `${APP_PWA_VERSION}${APP_PWA_VERSION_CODE}`;
 const FIREBASE_AUTH_URL = `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FIREBASE_API_KEY}`;
 const FIREBASE_REFRESH_URL = `https://securetoken.googleapis.com/v1/token?key=${FIREBASE_API_KEY}`;
+const FIRESTORE_RELEASE_URL = 'https://firestore.googleapis.com/v1/projects/multimideas-evotv/databases/(default)/documents/config/versao';
 export const APP_BACKEND_URL = 'https://multimideas-evo-backend.onrender.com';
 const LOGIN_DOMAIN = 'evotv.com.br';
 const CLIENT_PLATFORM = 'web';
@@ -54,12 +55,25 @@ export class EvoAuthApi {
   }
 
   async appVersion(auth) {
-    // Web releases are controlled by the PWA service worker. The unified
-    // backend intentionally does not keep a second web-version registry.
-    await this.currentToken(auth);
+    const token = await this.currentToken(auth);
+    let response;
+    try {
+      response = await fetchWithTimeout(FIRESTORE_RELEASE_URL, {
+        headers: { accept: 'application/json', authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      });
+    } catch {
+      throw new EvoApiError('Não foi possível consultar a versão publicada do PWA.', 'PWA_VERSION_UNAVAILABLE');
+    }
+    const data = await jsonResponse(response);
+    if (!response.ok) {
+      throw new EvoApiError('O Firebase não autorizou a validação da versão do PWA.', 'PWA_VERSION_UNAVAILABLE', response.status);
+    }
+    const fields = object(data.fields) || {};
     return {
-      appPwa: APP_PWA_VERSION,
-      appPwaVersionCode: APP_PWA_VERSION_CODE,
+      appPwa: text(fields.app_pwa?.stringValue),
+      appPwaVersionCode: text(fields.app_pwa_cod_versao?.stringValue),
+      appPwaExtensionVersion: text(fields.app_pwa_ext_versao?.stringValue),
     };
   }
 
@@ -88,10 +102,18 @@ export class EvoAuthApi {
     return url.href;
   }
 
-  async selectProfile(auth, profile, pin) {
+  async selectProfile(auth, profile, pin, playbackPublicKey = '') {
+    const body = { profile, force: true, pin };
+    if (playbackPublicKey) {
+      if (typeof playbackPublicKey !== 'string' || playbackPublicKey.length < 300
+        || playbackPublicKey.length > 1500 || !/^[A-Za-z0-9+/=]+$/.test(playbackPublicKey)) {
+        throw new EvoApiError('A extensão forneceu uma chave de reprodução inválida.', 'PLAYBACK_KEY_INVALID');
+      }
+      body.playbackPublicKey = playbackPublicKey;
+    }
     const data = await this.backend('/api/profile', auth, {
       method: 'POST',
-      body: JSON.stringify({ profile, force: true, pin }),
+      body: JSON.stringify(body),
     });
     const sessionToken = requiredText(data, 'sessionToken');
     const parental = object(data.parental) || {};
@@ -102,6 +124,7 @@ export class EvoAuthApi {
       adultAllowed: data.adultAllowed === true || parental.adultMode === 'free',
       adultVisible: data.adultVisible !== false && parental.adultVisible !== false,
       accountType: (text(data.accountType) || 'STANDARD').toUpperCase(),
+      playbackGrant: object(data.playbackGrant),
     };
   }
 
