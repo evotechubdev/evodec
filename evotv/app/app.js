@@ -525,6 +525,8 @@ function trailerFrom(item = {}) {
 function safeImage(value) {
   try {
     const url = new URL(String(value || ''), location.href);
+    if (url.hostname === 'akamai.sscdn.co'
+      && url.pathname === '/uploadfile/letras/albuns_high/58714_20170718080021.jpg') return '';
     return url.protocol === 'https:' ? url.href : '';
   } catch { return ''; }
 }
