@@ -49,6 +49,7 @@ export class EvoAuthApi {
     return {
       screens,
       profileNames: Array.isArray(data.profileNames) ? data.profileNames.map(text) : [],
+      profileAvatars: Array.isArray(data.profileAvatars) ? data.profileAvatars.slice(0, 20).map(safeProfileAvatarUrl) : [],
       accountType: (text(data.accountType) || 'STANDARD').toUpperCase(),
     };
   }
@@ -148,8 +149,28 @@ export class EvoAuthApi {
       adultAllowed: data.adultAllowed === true || parental.adultMode === 'free',
       adultVisible: data.adultVisible !== false && parental.adultVisible !== false,
       accountType: (text(data.accountType) || 'STANDARD').toUpperCase(),
+      avatarUrl: safeProfileAvatarUrl(data.avatarUrl),
       playbackGrant: object(data.playbackGrant),
     };
+  }
+
+  async saveProfileAvatar(auth, session, imageDataUrl) {
+    const match = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(String(imageDataUrl || ''));
+    if (!match) throw new EvoApiError('A foto processada não é válida.');
+    const binary = atob(match[1]);
+    const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+    if (!bytes.length || bytes.length > 512 * 1024
+      || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) {
+      throw new EvoApiError('A foto processada não é válida ou ficou muito grande.');
+    }
+    const data = await this.backend('/api/profile/avatar', auth, {
+      method: 'POST',
+      headers: { ...sessionHeaders(session), 'content-type': 'image/jpeg' },
+      body: bytes,
+    });
+    const avatarUrl = safeProfileAvatarUrl(data.avatarUrl);
+    if (!avatarUrl) throw new EvoApiError('O servidor retornou uma foto inválida.');
+    return { avatarUrl };
   }
 
   parental(auth, session) {
@@ -333,6 +354,12 @@ function errorFromData(data, status) {
 
 function object(value) { return value && typeof value === 'object' && !Array.isArray(value) ? value : null; }
 function text(value) { return value === null || value === undefined ? '' : String(value); }
+function safeProfileAvatarUrl(value) {
+  try {
+    const url = new URL(text(value));
+    return url.protocol === 'https:' && url.hostname === 'i.ibb.co' ? url.href : '';
+  } catch { return ''; }
+}
 function integer(value, fallback) { const result = Number.parseInt(text(value), 10); return Number.isFinite(result) ? result : fallback; }
 function clamp(value, minimum, maximum) { return Math.min(maximum, Math.max(minimum, value)); }
 function requiredText(data, key) { const value = text(data?.[key]); if (!value) throw new EvoApiError(`Campo ausente: ${key}.`); return value; }

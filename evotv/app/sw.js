@@ -2,6 +2,7 @@
 // Mantém a reprodução de filmes, séries, canais e shows pelo EVOTV Link Bridge 1.12.0.
 const CACHE = 'Marte-069668d1cd13128acf4d743b965ede1110242f14082ee19c513dc50d5da999b547';
 // Reload the cached app shell when the live player overlay changes.
+// Refresh the shell for backend-shared profile photos.
 const ISOLATION_CACHE = 'evotv-cross-origin-isolation-v1';
 const ISOLATION_POLICY_URL = new URL('./.cross-origin-isolation-policy', self.location.href).href;
 const APP_SHELL = [

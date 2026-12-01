@@ -341,6 +341,29 @@ function profileAvatarStorageKey(profile = state.session?.profile) {
   return `evotv:profile-avatar:v1:${accountFingerprint(account)}:${profileNumber}`;
 }
 
+function safeProfileAvatar(value) {
+  const candidate = String(value || '');
+  try {
+    const url = new URL(candidate);
+    if (url.protocol === 'https:' && url.hostname === 'i.ibb.co') return url.href;
+  } catch { /* permite verificar o formato local abaixo */ }
+  return candidate.length <= 700_000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(candidate)
+    ? candidate : '';
+}
+
+function profileAvatarFor(profile) {
+  const profileNumber = Number(profile);
+  if (!Number.isInteger(profileNumber) || profileNumber < 1) return '';
+  if (Number(state.session?.profile) === profileNumber) {
+    const activeAvatar = safeProfileAvatar(state.session?.avatarUrl);
+    if (activeAvatar) return activeAvatar;
+  }
+  const accountAvatar = safeProfileAvatar(state.account?.profileAvatars?.[profileNumber - 1]);
+  if (accountAvatar) return accountAvatar;
+  const key = profileAvatarStorageKey(profileNumber);
+  try { return safeProfileAvatar(key ? localStorage.getItem(key) : ''); } catch { return ''; }
+}
+
 function renderProfileAvatar(dataUrl = '') {
   for (const [photo, fallback] of [
     [elements.accountAvatarPhoto, elements.accountAvatarFallback],
@@ -349,6 +372,7 @@ function renderProfileAvatar(dataUrl = '') {
     const hasPhoto = Boolean(dataUrl);
     const wrapper = photo.parentElement;
     wrapper.classList.toggle('has-photo', hasPhoto);
+    photo.alt = hasPhoto ? 'Foto de ' + profileName(state.session?.profile) : '';
     if (dataUrl) photo.src = dataUrl;
     else photo.removeAttribute('src');
     photo.hidden = !hasPhoto;
@@ -2457,12 +2481,11 @@ function renderProfiles() {
     button.innerHTML = '<span class="profile-avatar"><svg class="profile-avatar-fallback" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm0-2a3 3 0 1 1 0-6 3 3 0 0 1 0 6Zm0 3c-5 0-8 2.5-8 5v3h16v-3c0-2.5-3-5-8-5Zm-6 5c0-.92 1.9-3 6-3s6 2.08 6 3v1H6v-1Z"/></svg><img class="profile-avatar-photo" alt="" hidden></span><strong></strong><small></small>';
     const photo = button.querySelector('.profile-avatar-photo');
     const fallback = button.querySelector('.profile-avatar-fallback');
-    const avatarKey = profileAvatarStorageKey(profile);
-    let savedAvatar = '';
-    try { savedAvatar = avatarKey ? localStorage.getItem(avatarKey) || '' : ''; } catch { /* foto opcional */ }
-    if (savedAvatar) photo.src = savedAvatar;
-    photo.hidden = !savedAvatar;
-    fallback.hidden = Boolean(savedAvatar);
+    const avatar = profileAvatarFor(profile);
+    if (avatar) {
+      photo.src = avatar; photo.alt = 'Foto de ' + profileName(profile); photo.hidden = false; fallback.hidden = true;
+      photo.onerror = () => { photo.hidden = true; photo.removeAttribute('src'); fallback.hidden = false; };
+    }
     button.querySelector('strong').textContent = profileName(profile); button.querySelector('small').textContent = `Perfil ${profile}`;
     button.addEventListener('click', () => { void requestProfilePin(profile); }); elements.profileGrid.append(button);
   }
@@ -2500,6 +2523,8 @@ async function selectProfileWithPin(profile, pin, rememberPin, fromVault = false
     }
     const { playbackGrant, ...profileSession } = selected;
     state.session = profileSession;
+    if (!Array.isArray(state.account.profileAvatars)) state.account.profileAvatars = [];
+    state.account.profileAvatars[Number(profile) - 1] = safeProfileAvatar(state.session.avatarUrl);
     if (playbackPublicKey) {
       try {
         if (!playbackGrant) throw new Error('PLAYBACK_GRANT_MISSING');
@@ -2541,10 +2566,7 @@ function updateSessionUi() {
   elements.accountMenuType.textContent = accountType;
   elements.accountType.classList.toggle('premium', accountType === 'PREMIUM');
   elements.accountMenuType.classList.toggle('premium', accountType === 'PREMIUM');
-  const avatarKey = profileAvatarStorageKey();
-  let savedAvatar = '';
-  try { savedAvatar = avatarKey ? localStorage.getItem(avatarKey) || '' : ''; } catch { /* foto opcional */ }
-  renderProfileAvatar(savedAvatar);
+  renderProfileAvatar(profileAvatarFor(state.session?.profile));
   elements.profileSettingsButton.hidden = !principal; elements.parentalSettingsButton.hidden = !principal;
   elements.paymentSystem.hidden = !principal;
   const hiddenAdults = !state.session?.adultVisible || state.session?.parental?.adultMode === 'hidden';
@@ -3332,14 +3354,20 @@ elements.profilePhotoButton.addEventListener('click', () => {
 elements.profilePhotoInput.addEventListener('change', async () => {
   const file = elements.profilePhotoInput.files?.[0];
   if (!file) return;
+  elements.profilePhotoButton.disabled = true;
+  notice('Enviando a foto do perfil...');
   try {
-    const avatar = await makeProfileAvatarDataUrl(file);
-    const key = profileAvatarStorageKey();
-    if (!key) throw new Error('Não foi possível identificar o perfil atual.');
-    localStorage.setItem(key, avatar);
-    renderProfileAvatar(avatar);
-    notice('Foto do perfil atualizada.');
+    const imageDataUrl = await makeProfileAvatarDataUrl(file);
+    const result = await api.saveProfileAvatar(state.auth, state.session, imageDataUrl);
+    const avatarUrl = safeProfileAvatar(result.avatarUrl);
+    if (!avatarUrl) throw new Error('O servidor retornou uma foto inválida.');
+    state.session.avatarUrl = avatarUrl;
+    if (!Array.isArray(state.account.profileAvatars)) state.account.profileAvatars = [];
+    state.account.profileAvatars[Number(state.session.profile) - 1] = avatarUrl;
+    renderProfileAvatar(avatarUrl);
+    notice('Foto do perfil atualizada para todos os dispositivos.');
   } catch (error) { notice(readableError(error)); }
+  finally { elements.profilePhotoButton.disabled = false; }
 });
 elements.paymentSystem.addEventListener('click', () => notice('Em Desenvolvimento'));
 elements.accountMenuToggle.addEventListener('click', () => {
