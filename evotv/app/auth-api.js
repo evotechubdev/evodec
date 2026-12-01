@@ -4,7 +4,6 @@ export const APP_PWA_VERSION_CODE = '6eae0809cfa968ff4d8fd61a68cf1772eb4cabb830a
 export const APP_PWA_CACHE_ID = `${APP_PWA_VERSION}${APP_PWA_VERSION_CODE}`;
 const FIREBASE_AUTH_URL = `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FIREBASE_API_KEY}`;
 const FIREBASE_REFRESH_URL = `https://securetoken.googleapis.com/v1/token?key=${FIREBASE_API_KEY}`;
-const FIRESTORE_RELEASE_URL = 'https://firestore.googleapis.com/v1/projects/multimideas-evotv/databases/(default)/documents/config/versao';
 export const APP_BACKEND_URL = 'https://multimideas-evo-backend.onrender.com';
 const LOGIN_DOMAIN = 'evotv.com.br';
 const CLIENT_PLATFORM = 'web';
@@ -55,25 +54,11 @@ export class EvoAuthApi {
   }
 
   async appVersion(auth) {
-    const token = await this.currentToken(auth);
-    let response;
-    try {
-      response = await fetchWithTimeout(FIRESTORE_RELEASE_URL, {
-        headers: { accept: 'application/json', authorization: `Bearer ${token}` },
-        cache: 'no-store',
-      });
-    } catch {
-      throw new EvoApiError('Não foi possível consultar a versão publicada do PWA.', 'PWA_VERSION_UNAVAILABLE');
-    }
-    const data = await jsonResponse(response);
-    if (!response.ok) {
-      throw new EvoApiError('O Firebase não autorizou a validação da versão do PWA.', 'PWA_VERSION_UNAVAILABLE', response.status);
-    }
-    const fields = object(data.fields) || {};
+    const data = await this.backend('/api/app-version', auth);
     return {
-      appPwa: text(fields.app_pwa?.stringValue),
-      appPwaVersionCode: text(fields.app_pwa_cod_versao?.stringValue),
-      appPwaExtensionVersion: text(fields.app_pwa_ext_versao?.stringValue),
+      appPwa: text(data.app_pwa),
+      appPwaVersionCode: text(data.app_pwa_cod_versao),
+      appPwaExtensionVersion: text(data.app_pwa_ext_versao),
     };
   }
 
