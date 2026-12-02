@@ -3220,20 +3220,21 @@ async function enterHomeView() {
   elements.status.textContent = 'Carregando sua Home...'; elements.status.parentElement.hidden = false; elements.status.classList.remove('error');
   try {
     const idToken = await api.currentToken(state.auth);
-    const [metrics, continuing, news, moviesRaw, seriesRaw] = await Promise.all([
+    const [metrics, continuing, news] = await Promise.all([
       api.homeData(state.auth, state.session).catch(() => ({})),
       api.playbackContinue(state.auth, state.session).catch(() => ({ items: [] })),
       api.news(state.auth, state.session).catch(() => ({ items: [] })),
-      requestHomeCatalog('movie', idToken),
-      requestHomeCatalog('series', idToken),
     ]);
     if (generation !== state.homeLoadGeneration || state.activeSection !== 'home' || !state.session) return;
-    const movieCatalog = mapHomeCatalog(moviesRaw, 'movie', metrics.movies || []);
-    const seriesCatalog = mapHomeCatalog(seriesRaw, 'series', metrics.series || []);
+    // A Home trabalha com no máximo cinco IDs específicos por faixa. O backend já
+    // cruza esses IDs com o índice IPTV completo; baixar a primeira página do catálogo
+    // aqui deixava itens fora dos primeiros 60 dependentes de snapshots antigos.
+    const movieCatalog = mapHomeCatalog([], 'movie', metrics.movies || []);
+    const seriesCatalog = mapHomeCatalog([], 'series', metrics.series || []);
     const movies = sortHomeMostWatched(movieCatalog);
     const series = sortHomeMostWatched(seriesCatalog);
-    const topRatedMovies = sortHomeBestRated(mapHomeCatalog(moviesRaw, 'movie', metrics.topRatedMovies || []));
-    const topRatedSeries = sortHomeBestRated(mapHomeCatalog(seriesRaw, 'series', metrics.topRatedSeries || []));
+    const topRatedMovies = sortHomeBestRated(mapHomeCatalog([], 'movie', metrics.topRatedMovies || []));
+    const topRatedSeries = sortHomeBestRated(mapHomeCatalog([], 'series', metrics.topRatedSeries || []));
     const catalogByKey = new Map([...movieCatalog, ...seriesCatalog].map(item => [`${item.kind}:${item.id}`, item]));
     const continueWatching = (Array.isArray(continuing.items) ? continuing.items : []).slice(0, 5).map(raw => {
       const kind = raw.kind === 'series' ? 'series' : 'movie';
