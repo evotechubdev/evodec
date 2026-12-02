@@ -366,10 +366,15 @@ function renderDownloads() {
   const root = $('#download-editors'); root.replaceChildren();
   for (const item of downloads) {
     const node = $('#download-template').content.firstElementChild.cloneNode(true);
-    node.querySelector('.card-toolbar strong').textContent = item.platform === 'android' ? 'Aplicativo Android' : 'Setup Windows';
-    node.querySelector('.platform-badge').textContent = item.platform.toUpperCase();
+    const labels = { android: 'Aplicativo Android', windows: 'Setup Windows', 'browser-extension': 'PWA' };
+    node.querySelector('.card-toolbar strong').textContent = labels[item.platform] || item.platform;
+    node.querySelector('.platform-badge').textContent = item.platform === 'browser-extension' ? 'CHROME · EDGE' : item.platform.toUpperCase();
     for (const input of node.querySelectorAll('[data-download-field]')) {
       const field = input.dataset.downloadField; input.value = item[field] || '';
+      if (item.platform === 'browser-extension' && field === 'version') {
+        input.readOnly = true;
+        input.title = 'Versão obtida automaticamente do manifest.json da extensão.';
+      }
       input.addEventListener('input', () => { item[field] = input.value; });
     }
     const preview = node.querySelector('[data-download-preview]');
@@ -394,6 +399,18 @@ async function loadDownloadsModule() {
   hideModulePanels();
   const data = await request('/api/admin/site-downloads');
   downloads = Array.isArray(data.items) ? data.items.map(item => ({ ...item })) : [];
+  const extension = downloads.find(item => item.platform === 'browser-extension');
+  if (extension) {
+    try {
+      const manifestResponse = await fetch('../app/extension/manifest.json', { cache: 'no-store' });
+      if (manifestResponse.ok) {
+        const manifest = await manifestResponse.json();
+        if (/^\d+(?:\.\d+){1,3}$/.test(String(manifest.version || ''))) extension.version = manifest.version;
+      }
+    } catch {}
+    extension.downloadUrl = new URL('../app/public/extensao-de-compartilhamento.zip', location.href).href;
+    extension.buttonLabel = 'Baixar Extensão EVOTV Link Bridge';
+  }
   $('#page-title').textContent = 'Downloads do Site EVOTV';
   $('#downloads-panel').hidden = false;
   renderDownloads();

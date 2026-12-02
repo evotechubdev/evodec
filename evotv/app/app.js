@@ -3050,6 +3050,64 @@ async function requestHomeCatalog(kind, idToken) {
   return Array.isArray(data.items) ? data.items : [];
 }
 
+async function hydrateHomeItemFromIptv(item, idToken, generation) {
+  const id = String(item?.homeId || item?.id || '');
+  if (!item || !['movie', 'series'].includes(item.kind) || !/^\d{1,20}$/.test(id)) return item;
+  try {
+    if (item.kind === 'series') {
+      const details = await postBackendJson('/api/tv', idToken, {
+        action: 'get_series_info', extra: { series_id: id }, adult: false,
+      }, AbortSignal.timeout(12_000));
+      if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return item;
+      const info = details?.info && typeof details.info === 'object' ? details.info : {};
+      item.title = String(info.name || info.title || item.title || '').trim();
+      item.synopsis = synopsisText(info) || item.synopsis;
+      item.poster = firstHomeImage(info.cover_big, info.cover, info.stream_icon, item.poster);
+      item.backdrop = firstHomeImage(info.backdrop_path, info.backdrop, item.backdrop);
+    } else {
+      const details = await fetchMovieDetails(id, AbortSignal.timeout(12_000));
+      if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return item;
+      item.synopsis = synopsisFrom(details) || item.synopsis;
+      item.trailer = trailerFrom(details) || item.trailer;
+      item.poster = firstHomeImage(details.stream_icon, details.movie_image, details.cover_big, details.cover, item.poster);
+      item.backdrop = firstHomeImage(details.backdrop_path, details.backdrop, item.backdrop);
+    }
+  } catch { /* O catálogo do IPTV já fornece os dados básicos do card. */ }
+  return item;
+}
+
+async function hydrateHomeFeatureArtwork(item, generation) {
+  if (!item || !['movie', 'series'].includes(item.kind) || item.tmdbFeatureImageUrl) return '';
+  const id = String(item.homeId || item.id || '');
+  if (!/^\d{1,20}$/.test(id)) return '';
+  item.artworkRequested = true;
+  let imageUrl = '';
+  for (let attempt = 0; attempt < 3 && !imageUrl; attempt += 1) {
+    if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return '';
+    imageUrl = await api.homeFeatureArtwork(state.auth, state.session, item.kind, id).catch(() => '');
+  }
+  if (!imageUrl || generation !== state.homeLoadGeneration || state.activeSection !== 'home') {
+    item.artworkRequested = false;
+    return '';
+  }
+  item.tmdbFeatureImageUrl = imageUrl;
+  if (state.homeSelection === item && elements.status.parentElement.hidden) renderHome();
+  return imageUrl;
+}
+
+function preloadHomeImage(url) {
+  if (!url) return Promise.resolve(false);
+  return new Promise(resolve => {
+    const image = new Image();
+    const timer = window.setTimeout(() => resolve(false), 15_000);
+    const finish = loaded => { window.clearTimeout(timer); resolve(loaded); };
+    image.addEventListener('load', () => finish(true), { once: true });
+    image.addEventListener('error', () => finish(false), { once: true });
+    image.src = url;
+    if (image.complete) finish(image.naturalWidth > 0);
+  });
+}
+
 async function enterHomeView() {
   if (!state.session) return;
   collapseExtraMenu();
@@ -3126,6 +3184,11 @@ async function enterHomeView() {
       poster: firstHomeImage(item.cardImage), featureImageUrl: firstHomeImage(item.featureImage),
       synopsis: String(item.synopsis || ''), information: String(item.information || ''),
     })).filter(item => item.title && item.poster);
+    const firstRow = continueWatching.length ? continueWatching : movies;
+    if (!continueWatching.length) {
+      await Promise.allSettled(firstRow.slice(0, 5).map(item => hydrateHomeItemFromIptv(item, idToken, generation)));
+    }
+    if (generation !== state.homeLoadGeneration || state.activeSection !== 'home' || !state.session) return;
     state.homeData = {
       movies, series, topRatedMovies, topRatedSeries,
       topRated: sortHomeBestRated([...topRatedMovies, ...topRatedSeries]),
@@ -3133,24 +3196,33 @@ async function enterHomeView() {
     };
     state.homeTab = continueWatching.length ? 'continueWatching' : 'movies';
     const featured = (continueWatching.length ? continueWatching : movies)[0];
+    state.homeSelection = featured || null;
     if (featured && ['movie', 'series'].includes(featured.kind)) {
-      const featureId = String(featured.homeId || featured.id || '');
-      if (/^\d{1,20}$/.test(featureId)) {
-        featured.artworkRequested = true;
-        let artworkTimer = 0;
-        const artworkRequest = api.homeFeatureArtwork(state.auth, state.session, featured.kind, featureId).then(imageUrl => {
-          if (imageUrl) featured.tmdbFeatureImageUrl = imageUrl;
-          if (imageUrl && generation === state.homeLoadGeneration && state.activeSection === 'home'
-            && state.homeSelection === featured) renderHome();
-          return imageUrl;
-        }).catch(() => '');
-        await Promise.race([artworkRequest, new Promise(resolve => { artworkTimer = window.setTimeout(resolve, 7_000); })]);
-        window.clearTimeout(artworkTimer);
-        if (generation !== state.homeLoadGeneration || state.activeSection !== 'home' || !state.session) return;
-      }
+      let artworkTimer = 0;
+      const firstItems = firstRow.slice(0, 5);
+      const artworkRequest = Promise.allSettled(firstItems.map(item => hydrateHomeFeatureArtwork(item, generation)));
+      const imageRequest = Promise.allSettled(firstItems.flatMap(item => [
+        item.poster,
+        item.tmdbFeatureImageUrl,
+        item.backdrop,
+      ]).filter(Boolean).map(preloadHomeImage));
+      await Promise.race([Promise.all([artworkRequest, imageRequest]), new Promise(resolve => { artworkTimer = window.setTimeout(resolve, 7_000); })]);
+      window.clearTimeout(artworkTimer);
+      if (generation !== state.homeLoadGeneration || state.activeSection !== 'home' || !state.session) return;
     }
     elements.status.textContent = ''; elements.status.parentElement.hidden = true;
     renderHome();
+    const backgroundRows = [movies, series, sortHomeBestRated([...topRatedMovies, ...topRatedSeries])];
+    const backgroundItems = [...new Map(backgroundRows.flatMap(items => items.slice(0, 5))
+      .filter(item => !firstRow.slice(0, 5).some(primary => primary.kind === item.kind && primary.id === item.id))
+      .map(item => [`${item.kind}:${item.id}`, item])).values()];
+    void Promise.allSettled(backgroundItems.map(item => hydrateHomeItemFromIptv(item, idToken, generation)))
+      .then(() => Promise.allSettled(backgroundItems.map(item => hydrateHomeFeatureArtwork(item, generation))))
+      .then(() => Promise.allSettled(backgroundItems.flatMap(item => [item.poster, item.tmdbFeatureImageUrl, item.backdrop])
+        .filter(Boolean).map(preloadHomeImage)))
+      .then(() => {
+        if (generation === state.homeLoadGeneration && state.activeSection === 'home' && state.session) renderHome();
+      });
   } catch (error) {
     if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return;
     elements.status.textContent = `N\u00e3o foi poss\u00edvel carregar a Home (${readableError(error)}).`;
