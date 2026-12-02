@@ -65,4 +65,6 @@ test('PWA prepares the initial Home before revealing the selected profile', asyn
   assert.match(app, /async function hydrateShowDetails[\s\S]*?item\.stream_icon[\s\S]*?elements\.modalBackdrop/);
   assert.doesNotMatch(app, /hydrateShowDetails[\s\S]{0,900}fetchMovieDetails/);
   assert.match(app, /episodes\.evoSeriesInfo[\s\S]*?elements\.seriesBackdrop/);
+  assert.match(app, /text\.startsWith\('\['\)[\s\S]*?JSON\.parse\(text\)/);
+  assert.match(app, /replace\(\/\^https:\\\/\{3,\}\/i, 'https:\/\/'\)/);
 });

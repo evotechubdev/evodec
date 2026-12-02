@@ -578,8 +578,20 @@ function trailerFrom(item = {}) {
 }
 
 function safeImage(value) {
+  if (Array.isArray(value)) {
+    for (const candidate of value) {
+      const image = safeImage(candidate);
+      if (image) return image;
+    }
+    return '';
+  }
+  let text = String(value || '').trim();
+  if (text.startsWith('[') && text.endsWith(']')) {
+    try { return safeImage(JSON.parse(text)); } catch { return ''; }
+  }
+  text = text.replace(/^https:\/{3,}/i, 'https://');
   try {
-    const url = new URL(String(value || ''), location.href);
+    const url = new URL(text, location.href);
     if (url.hostname === 'akamai.sscdn.co'
       && url.pathname === '/uploadfile/letras/albuns_high/58714_20170718080021.jpg') return '';
     return url.protocol === 'https:' ? url.href : '';
