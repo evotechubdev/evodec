@@ -110,6 +110,7 @@ extensionPlayerFrame.hidden = true;
 $('#trailer-player').insertAdjacentElement('afterend', extensionPlayerFrame);
 const elements = {
   loginScreen: $('#login-screen'), profileScreen: $('#profile-screen'), appScreen: $('#app-screen'),
+  profileLoadingOverlay: $('#profile-loading-overlay'),
   loginLogoButton: $('#login-logo-button'), contactsDialog: $('#contacts-dialog'), contactsStatus: $('#contacts-status'), contactLinks: $('#contact-links'),
   commercialContact: $('#commercial-contact'), commercialNumber: $('#commercial-number'), supportContact: $('#support-contact'), supportNumber: $('#support-number'),
   loginForm: $('#login-form'), username: $('#username'), password: $('#password'), rememberLogin: $('#remember-login'),
@@ -237,6 +238,9 @@ function setBusy(value) {
   elements.loginButton.disabled = value;
   elements.profileGrid.querySelectorAll('button').forEach(button => { button.disabled = value; });
 }
+
+function showProfileLoading() { elements.profileLoadingOverlay.hidden = false; }
+function hideProfileLoading() { elements.profileLoadingOverlay.hidden = true; }
 
 function notice(message) {
   window.clearTimeout(state.noticeTimer);
@@ -2651,7 +2655,7 @@ async function requestProfilePin(profile) {
 
 async function selectProfileWithPin(profile, pin, rememberPin, fromVault = false) {
   if (state.busy || !state.auth || !profile) return;
-  setBusy(true); elements.profilePinError.textContent = ''; elements.profileError.textContent = 'Conectando ao perfil…';
+  setBusy(true); showProfileLoading(); elements.profilePinError.textContent = ''; elements.profileError.textContent = 'Conectando ao perfil…';
   try {
     let playbackPublicKey = '';
     let bridgeSetupError = null;
@@ -2693,7 +2697,7 @@ async function selectProfileWithPin(profile, pin, rememberPin, fromVault = false
     updateSessionUi();
     const homeReady = await enterHomeView();
     if (!homeReady || !state.session) throw new Error('N\u00e3o foi poss\u00edvel preparar a Home deste perfil. Tente novamente.');
-    showScreen('app'); startSessionWatcher();
+    showScreen('app'); hideProfileLoading(); startSessionWatcher();
     if (bridgeSetupError) notice(`Perfil aberto. A configuração automática da ponte não foi concluída: ${readableError(bridgeSetupError)}`);
     void prefetchProviderMovieSeries(state.auth, state.session);
   } catch (error) {
@@ -2702,7 +2706,7 @@ async function selectProfileWithPin(profile, pin, rememberPin, fromVault = false
       await deleteProfilePin(state.auth.login, profile).catch(() => {});
       showProfilePinDialog(profile, 'O PIN salvo não é mais válido. Digite o PIN atual.');
     } else elements.profilePinError.textContent = readableError(error);
-  } finally { elements.profileError.textContent = ''; setBusy(false); }
+  } finally { hideProfileLoading(); elements.profileError.textContent = ''; setBusy(false); }
 }
 
 function updateSessionUi() {
@@ -3151,33 +3155,38 @@ async function enterHomeView() {
       const catalog = catalogByKey.get(`${kind}:${homeId}`) || {};
       return {
         ...catalog, id: String(raw.id || ''), homeId, kind, source: String(raw.source || kind),
-        title: String(raw.title || catalog.title || raw.episodeTitle || ''), episodeTitle: String(raw.episodeTitle || ''),
-        poster: firstHomeImage(raw.poster, catalog.poster), position: Number(raw.position) || 0, duration: Number(raw.duration) || 0,
+        title: String(catalog.title || raw.title || raw.episodeTitle || ''), episodeTitle: String(raw.episodeTitle || ''),
+        poster: firstHomeImage(catalog.poster, raw.poster), position: Number(raw.position) || 0, duration: Number(raw.duration) || 0,
         plays: Math.max(1, Number(raw.profilePlays) || Number(catalog.plays) || 0), continueWatching: true,
         extension: String(raw.extension || catalog.extension || 'mp4'),
       };
     }).filter(item => /^\d{1,20}$/.test(item.id) && /^\d{1,20}$/.test(item.homeId));
     await Promise.allSettled(continueWatching.map(async item => {
       if (item.kind === 'series') {
-        const details = await postBackendJson('/api/tv', idToken, {
-          action: 'get_series_info', extra: { series_id: item.homeId }, adult: false,
-        }, AbortSignal.timeout(12_000));
+        let details = null;
+        for (let attempt = 0; attempt < 3 && !details; attempt += 1) {
+          details = await postBackendJson('/api/tv', idToken, {
+            action: 'get_series_info', extra: { series_id: item.homeId }, adult: false,
+          }, AbortSignal.timeout(15_000)).catch(() => null);
+        }
+        if (!details) throw new Error('SERIES_DETAILS_UNAVAILABLE');
         if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return;
         const info = details?.info && typeof details.info === 'object' ? details.info : {};
+        const seriesData = details?.series_data && typeof details.series_data === 'object' ? details.series_data : {};
         let episode = null;
         let season = '';
         for (const [seasonName, episodes] of Object.entries(details?.episodes || {})) {
           const match = Array.isArray(episodes) ? episodes.find(candidate => String(candidate.id) === item.id) : null;
           if (match) { episode = match; season = seasonName; break; }
         }
-        item.title = String(info.name || info.title || item.title).trim();
+        item.title = String(info.name || info.title || seriesData.name || seriesData.title || item.title).trim();
         item.episodeTitle = String(episode?.title || episode?.info?.name || item.episodeTitle).trim();
         item.season = season;
         item.episodeNumber = episode?.episode_num || episode?.info?.episode_num || '';
         item.continueEpisodeLabel = `Temporada ${season || '?'} \u00b7 Epis\u00f3dio ${item.episodeNumber || '?'}${item.episodeTitle ? ` \u00b7 ${item.episodeTitle}` : ''}`;
-        item.synopsis = synopsisText(info) || item.synopsis;
-        item.poster = firstHomeImage(info.cover_big, info.cover, item.poster);
-        item.backdrop = firstHomeImage(info.backdrop_path, info.backdrop, item.backdrop);
+        item.synopsis = synopsisText(info) || synopsisText(seriesData) || synopsisText(details) || item.synopsis;
+        item.poster = firstHomeImage(info.cover_big, info.cover, seriesData.cover_big, seriesData.cover, item.poster);
+        item.backdrop = firstHomeImage(info.backdrop_path, info.backdrop, seriesData.backdrop_path, seriesData.backdrop, item.backdrop);
         return;
       }
       const details = await fetchMovieDetails(item.homeId, AbortSignal.timeout(12_000));

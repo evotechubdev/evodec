@@ -43,4 +43,8 @@ test('PWA prepares the initial Home before revealing the selected profile', asyn
   assert.match(app, /active\.key === 'continueWatching' \? ' is-continue-watching' : ''/);
   assert.match(styles, /\.home-dashboard\.is-continue-watching[\s\S]*?height:\s*max\(590px, calc\(100dvh - 142px\)\)/);
   assert.match(styles, /\.home-dashboard\.is-continue-watching > \.home-row[\s\S]*?position:\s*absolute[\s\S]*?bottom:\s*0/);
+  assert.match(app, /poster:\s*firstHomeImage\(catalog\.poster, raw\.poster\)/);
+  assert.match(app, /for \(let attempt = 0; attempt < 3 && !details; attempt \+= 1\)/);
+  assert.match(app, /showProfileLoading\(\)[\s\S]*?await enterHomeView\(\)[\s\S]*?hideProfileLoading\(\)/);
+  assert.match(styles, /\.profile-loading-dots span[\s\S]*?animation:\s*profile-dot-flow/);
 });
