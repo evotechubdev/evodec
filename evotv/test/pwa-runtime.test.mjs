@@ -58,4 +58,5 @@ test('PWA prepares the initial Home before revealing the selected profile', asyn
   assert.match(app, /if \(!homeReady\) notice\(/);
   assert.match(app, /action:\s*'get_series'[\s\S]*?\.catch\(\(\) => \{\}\)/);
   assert.match(app, /item\.continueEpisodeLabel = episodeName \? `Epis\\u00f3dio/);
+  assert.match(app, /const providerBackdrop = firstHomeImage\(item\.backdrop\)[\s\S]*?return providerBackdrop/);
 });

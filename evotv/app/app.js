@@ -3092,6 +3092,11 @@ async function hydrateHomeItemFromIptv(item, idToken, generation) {
 
 async function hydrateHomeFeatureArtwork(item, generation) {
   if (!item || !['movie', 'series'].includes(item.kind) || item.tmdbFeatureImageUrl) return '';
+  const providerBackdrop = firstHomeImage(item.backdrop);
+  if (providerBackdrop) {
+    item.tmdbFeatureImageUrl = providerBackdrop;
+    return providerBackdrop;
+  }
   const id = String(item.homeId || item.id || '');
   if (!/^\d{1,20}$/.test(id)) return '';
   item.artworkRequested = true;
