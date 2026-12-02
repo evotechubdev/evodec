@@ -1,6 +1,6 @@
 export const FIREBASE_API_KEY = 'AIzaSyDbSMFXN6pmkqfhtBm3no2bXoAbyT_FoAo';
 export const APP_PWA_VERSION = 'Marte-06';
-export const APP_PWA_VERSION_CODE = '97df5d1a1bd06564eab2f7b4db2d3ce243bb7db99db5f71cbe59af1887158fef';
+export const APP_PWA_VERSION_CODE = '8a43c199c05a61cd6d916f7f4f48902c3c1883bda8406c6b15a849788f085b22';
 export const APP_PWA_CACHE_ID = `${APP_PWA_VERSION}${APP_PWA_VERSION_CODE}`;
 const FIREBASE_AUTH_URL = `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FIREBASE_API_KEY}`;
 const FIREBASE_REFRESH_URL = `https://securetoken.googleapis.com/v1/token?key=${FIREBASE_API_KEY}`;
@@ -109,6 +109,14 @@ export class EvoAuthApi {
 
   playbackContinue(auth, session) {
     return this.backend('/api/playback-progress/continue', auth, { headers: sessionHeaders(session) });
+  }
+
+  syncPlaybackProgress(auth, session, items, played = []) {
+    return this.backend('/api/playback-progress/sync', auth, {
+      method: 'POST',
+      headers: sessionHeaders(session),
+      body: JSON.stringify({ items, played }),
+    });
   }
 
   news(auth, session) {

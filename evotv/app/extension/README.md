@@ -3,7 +3,10 @@
 Extensão Manifest V3 que obtém o URL temporário `/vauth/...` e entrega a mídia ao
 player incorporado usando a mesma conexão do navegador.
 
-Versão atual: `1.12.0`.
+Versão atual: `1.12.1`.
+
+Esta versão envia ao PWA o tempo assistido e permite retomar filmes e episódios
+pela seção Continue Assistindo.
 
 ## Teste local
 

@@ -5,6 +5,9 @@ const status = document.querySelector('#status');
 const mediaLabel = document.querySelector('#media-label');
 const closeButton = document.querySelector('#close');
 let transportPlayer = null;
+let activeToken = '';
+let activeMediaKind = '';
+let lastProgressMessageAt = 0;
 
 if (window.top !== window) document.body.classList.add('embedded');
 
@@ -101,6 +104,8 @@ async function start() {
     fail('O tipo retornado para esta mídia é inválido.');
     return;
   }
+  activeToken = token;
+  activeMediaKind = mediaKind;
   mediaLabel.textContent = `${mediaLabelFor(mediaKind)} ${response.mediaId}`;
   const sourceUrl = chrome.runtime.getURL(`media/${token}/${mediaKind}/${response.mediaId}.${mediaExtension}`);
   if (mediaExtension === 'ts') startTransportStream(sourceUrl, mediaKind);
@@ -109,6 +114,32 @@ async function start() {
 
 video.addEventListener('playing', () => { status.textContent = ''; });
 video.addEventListener('waiting', () => { status.textContent = ''; });
+function sendProgress(eventName) {
+  if (window.parent === window || !activeToken || !['movie', 'series', 'show'].includes(activeMediaKind)) return;
+  const now = Date.now();
+  if (eventName === 'timeupdate' && now - lastProgressMessageAt < 900) return;
+  lastProgressMessageAt = now;
+  window.parent.postMessage({
+    type: 'evotv-player-progress', token: activeToken, mediaKind: activeMediaKind,
+    event: eventName, time: Number(video.currentTime) || 0,
+    duration: Number.isFinite(video.duration) ? video.duration : 0,
+    paused: video.paused,
+  }, '*');
+}
+for (const eventName of ['loadedmetadata', 'playing', 'timeupdate', 'pause', 'ended']) {
+  video.addEventListener(eventName, () => sendProgress(eventName));
+}
+window.addEventListener('message', event => {
+  const data = event.data;
+  if (event.source !== window.parent || data?.type !== 'evotv-player-seek'
+    || !activeToken || data.token !== activeToken || !['movie', 'series', 'show'].includes(activeMediaKind)) return;
+  const position = Number(data.position);
+  if (!Number.isFinite(position) || position < 0) return;
+  try {
+    const duration = Number(video.duration) || 0;
+    video.currentTime = duration > 0 ? Math.min(position, Math.max(0, duration - 1)) : position;
+  } catch { /* o player ainda estÃ¡ inicializando */ }
+});
 video.addEventListener('error', () => {
   const code = Number(video.error?.code || 0);
   fail(`Não foi possível reproduzir a mídia pela conexão do Chrome${code ? ` (erro ${code})` : ''}.`);

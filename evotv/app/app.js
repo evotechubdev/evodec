@@ -8,6 +8,7 @@ import {
 } from './auth-api.js';
 import { clearLegacyCatalog, normalized } from './catalog-db.js';
 import { clearSeriesCatalogCache, episodesForSeries } from './series-catalog-db.js';
+import { PlaybackProgress } from './playback-progress.js';
 import {
   clearProfilePins,
   clearRememberedCredentials,
@@ -69,6 +70,12 @@ let activeGameMusicId = '';
 let activeGameFrame = null;
 let extraLoadingTimer = 0;
 const api = new EvoAuthApi();
+let playbackProgressStorage = null;
+try { playbackProgressStorage = window.localStorage; } catch { /* armazenamento local opcional */ }
+const playbackProgress = new PlaybackProgress({
+  storage: playbackProgressStorage,
+  remote: { sync: (items, played = []) => api.syncPlaybackProgress(state.auth, state.session, items, played) },
+});
 
 let storedView = 'grid';
 try { storedView = localStorage.getItem('evotv-catalog-view') === 'list' ? 'list' : 'grid'; } catch { /* opcional */ }
@@ -80,6 +87,7 @@ const state = {
   page: { offset: 0, hasMore: false, loading: false, generation: 0 }, searchTimer: 0,
   activeSection: 'home', seriesCatalog: null, liveCatalog: null, showCatalog: null, extraCatalog: null, activeSeries: null, activeSeriesEpisodes: [], seriesSeason: '', favoriteEpisodesOnly: false,
   selected: null, candidateIndex: 0, moviePlaybackRetries: 0, ticketController: null, mpegtsPlayer: null, hlsPlayer: null, playbackAttempt: 0, screenPlaybackUrl: '',
+  progressTracker: null, extensionProgressToken: '',
   liveChannelNavigation: null, liveNavigationPending: false, mediaControlsHideTimer: 0,
   selectedShowPartIndex: 0,
   miniLivePlayers: new Map(), ownLiveScreens: new Map(), nextMiniLivePlayerId: 0, nextOwnScreenId: 0, preserveLiveOnModalClose: false,
@@ -1254,12 +1262,12 @@ async function fetchProviderCategories(idToken, section, adult) {
   return Array.isArray(data) ? data : [];
 }
 
-async function fetchMovieDetails(movieId) {
+async function fetchMovieDetails(movieId, signal) {
   if (!/^\d{1,20}$/.test(String(movieId || ''))) throw new Error('Filme inválido.');
   const idToken = await api.currentToken(state.auth);
   const data = await postBackendJson('/api/tv', idToken, {
     action: 'get_vod_info', extra: { vod_id: String(movieId) }, adult: state.adultView === true,
-  });
+  }, signal);
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Resposta de detalhes do filme inválida.');
   const info = data.info && typeof data.info === 'object' ? data.info : {};
   const movie = data.movie_data && typeof data.movie_data === 'object' ? data.movie_data : {};
@@ -1721,6 +1729,7 @@ function openSeriesEpisode(episode) {
     cover: series.cover,
     plot: series.plot,
     seriesName: series.name || episode.series_name || 'Série',
+    resumePosition: Math.max(0, Number(episode.position) || 0),
   };
   state.candidateIndex = 0;
   closeSeriesDetails();
@@ -1757,6 +1766,9 @@ function closeSeriesDetails() {
 }
 
 function stopPlayback() {
+  savePlaybackProgress(true);
+  state.progressTracker = null;
+  state.extensionProgressToken = '';
   state.playbackAttempt += 1; state.ticketController?.abort(); state.ticketController = null;
   state.screenPlaybackUrl = '';
   if (elements.playerToolbar) elements.playerToolbar.hidden = true;
@@ -1784,10 +1796,140 @@ function stopPlayback() {
   elements.extensionPlayer.removeAttribute('src'); elements.extensionPlayer.hidden = true;
 }
 
+function progressMediaFor(item = state.selected) {
+  if (!item || item.evo_extra_episode || item.evo_public_episode || item.evo_extra_series || item.evo_public_series) return null;
+  const selectedKind = String(item.kind || '');
+  const kind = selectedKind === 'series' ? 'series' : ['movie', 'show'].includes(selectedKind) ? 'movie' : '';
+  if (!kind) return null;
+  const mediaId = String(selectedKind === 'series'
+    ? (item.stream_id ?? item.id ?? item.episode_id ?? '')
+    : (item.stream_id ?? item.vod_id ?? item.id ?? ''));
+  if (!/^\d{1,20}$/.test(mediaId)) return null;
+  const source = selectedKind === 'show' || item.evo_show_kind === 'movie' ? 'show' : kind;
+  const homeId = kind === 'series' ? String(item.series_id || state.activeSeries?.series_id || mediaId) : mediaId;
+  if (!/^\d{1,20}$/.test(homeId)) return null;
+  return {
+    kind, mediaId, homeId,
+    title: String(kind === 'series' ? (item.title || item.episodeTitle || item.name || '') : (item.name || item.title || '')).slice(0, 160),
+    homeTitle: String(kind === 'series' ? (item.seriesName || state.activeSeries?.name || item.name || item.title || '') : (item.name || item.title || '')).slice(0, 160),
+    poster: firstHomeImage(item.cover, item.stream_icon, item.poster, state.activeSeries?.cover).slice(0, 512),
+    show: source === 'show',
+    source,
+  };
+}
+
+function ensureProgressTracker(item = state.selected) {
+  const media = progressMediaFor(item);
+  if (!media) { state.progressTracker = null; return null; }
+  const key = playbackProgress.key(media);
+  if (state.progressTracker?.key === key) return state.progressTracker;
+  const resumePosition = Math.max(0, Number(item?.resumePosition) || 0);
+  state.progressTracker = {
+    key, media, position: 0, duration: 0, watchedMs: 0, watchTick: 0,
+    lastProgressSave: 0, playCounted: false, resumePosition,
+    resumeApplied: resumePosition <= 0,
+  };
+  return state.progressTracker;
+}
+
+function trackPlaybackProgress(update) {
+  const tracker = state.progressTracker;
+  if (!tracker || !tracker.resumeApplied) return;
+  const position = Math.max(0, Number(update.time) || 0);
+  const duration = Math.max(0, Number(update.duration) || tracker.duration || 0);
+  tracker.position = position;
+  tracker.duration = duration;
+  const now = Date.now();
+  if (update.state === 3) {
+    if (tracker.watchTick) tracker.watchedMs += Math.max(0, Math.min(1000, now - tracker.watchTick));
+    tracker.watchTick = now;
+    if (!tracker.playCounted && tracker.watchedMs >= 3000) {
+      tracker.playCounted = true;
+      playbackProgress.played(tracker.media, position, duration);
+    }
+  } else tracker.watchTick = 0;
+  if ((position > 0 || tracker.playCounted || update.state === 6)
+    && (update.immediate || update.state === 6 || now - tracker.lastProgressSave >= 5000)) {
+    tracker.lastProgressSave = now;
+    playbackProgress.save(tracker.media, position, duration, { immediate: update.immediate === true || update.state === 6 });
+  }
+}
+
+function savePlaybackProgress(immediate = false) {
+  const tracker = state.progressTracker;
+  if (!tracker || !tracker.resumeApplied) return;
+  const extensionPlaying = Boolean(state.extensionProgressToken && !elements.extensionPlayer.hidden);
+  const time = extensionPlaying ? tracker.position : Number(elements.video.currentTime || tracker.position || 0);
+  const duration = extensionPlaying ? tracker.duration : Number(elements.video.duration || tracker.duration || 0);
+  if (!(time > 0) && !tracker.playCounted) return;
+  tracker.watchTick = 0;
+  tracker.position = Math.max(0, time);
+  tracker.duration = Math.max(0, duration);
+  tracker.lastProgressSave = Date.now();
+  playbackProgress.save(tracker.media, tracker.position, tracker.duration, { immediate });
+  if (immediate) void playbackProgress.flushRemote();
+}
+
+function applyNativeResume() {
+  const tracker = state.progressTracker;
+  if (!tracker || tracker.resumeApplied) return;
+  const duration = Number(elements.video.duration) || 0;
+  try {
+    elements.video.currentTime = duration > 0 ? Math.min(tracker.resumePosition, Math.max(0, duration - 1)) : tracker.resumePosition;
+    tracker.position = Number(elements.video.currentTime) || tracker.resumePosition;
+  } catch { tracker.position = tracker.resumePosition; }
+  tracker.resumeApplied = true;
+}
+
+function handleExtensionProgressMessage(event) {
+  const data = event.data;
+  if (event.source !== elements.extensionPlayer.contentWindow || data?.type !== 'evotv-player-progress'
+    || !state.extensionProgressToken || data.token !== state.extensionProgressToken) return;
+  const tracker = ensureProgressTracker();
+  if (!tracker) return;
+  if (data.event === 'loadedmetadata' && !tracker.resumeApplied) {
+    elements.extensionPlayer.contentWindow?.postMessage({
+      type: 'evotv-player-seek', token: state.extensionProgressToken, position: tracker.resumePosition,
+    }, '*');
+    tracker.position = tracker.resumePosition;
+    tracker.duration = Math.max(0, Number(data.duration) || 0);
+    tracker.resumeApplied = true;
+    return;
+  }
+  if (!tracker.resumeApplied) return;
+  const states = { playing: 3, timeupdate: data.paused ? 2 : 3, pause: 2, ended: 6 };
+  const playbackState = states[data.event];
+  if (playbackState === undefined) return;
+  trackPlaybackProgress({
+    state: playbackState,
+    time: data.time,
+    duration: data.duration,
+    immediate: data.event === 'ended',
+  });
+}
+
 function bindMainVideoEvents(video) {
   const isCurrentVideo = (event) => event.currentTarget === elements.video;
+  video.addEventListener('loadedmetadata', (event) => {
+    if (!isCurrentVideo(event)) return;
+    applyNativeResume();
+    trackPlaybackProgress({ state: video.paused ? 2 : 3, time: video.currentTime, duration: video.duration });
+  });
+  video.addEventListener('timeupdate', (event) => {
+    if (!isCurrentVideo(event)) return;
+    trackPlaybackProgress({ state: video.paused ? 2 : 3, time: video.currentTime, duration: video.duration });
+  });
+  video.addEventListener('pause', (event) => {
+    if (!isCurrentVideo(event)) return;
+    trackPlaybackProgress({ state: 2, time: video.currentTime, duration: video.duration });
+  });
+  video.addEventListener('ended', (event) => {
+    if (!isCurrentVideo(event)) return;
+    trackPlaybackProgress({ state: 6, time: video.currentTime, duration: video.duration, immediate: true });
+  });
   video.addEventListener('playing', (event) => {
     if (!isCurrentVideo(event)) return;
+    trackPlaybackProgress({ state: 3, time: video.currentTime, duration: video.duration });
     elements.playerMessage.textContent = '';
     elements.playerMessage.classList.add('visually-hidden');
     elements.play.hidden = true;
@@ -2270,7 +2412,7 @@ async function openMediaWithLinkBridge(source, signal, contentItem = state.selec
   if (playerUrl.protocol !== 'chrome-extension:' || !/^[a-p]{32}$/.test(playerUrl.hostname)
     || playerUrl.pathname !== '/player.html' || playerUrl.search
     || playerUrl.hash !== `#${response.playerToken}`) throw new Error('LINK_BRIDGE_PLAYER_INVALID');
-  return playerUrl.href;
+  return { url: playerUrl.href, token: String(response.playerToken) };
 }
 
 function createLivePlayer(playbackUrl, attempt, isLive = true) {
@@ -2335,6 +2477,7 @@ function createLivePlayer(playbackUrl, attempt, isLive = true) {
 async function tryCandidate() {
   if (!state.selected || !state.session) return;
   stopPlayback(); const attempt = state.playbackAttempt;
+  ensureProgressTracker();
   if (state.selected.kind === 'live') {
     elements.playerSurface.classList.add('live-navigation-available');
     elements.playerToolbar.hidden = false;
@@ -2353,17 +2496,18 @@ async function tryCandidate() {
   const ticketTimeout = ['movie', 'live', 'series', 'show'].includes(state.selected.kind) ? MOVIE_TICKET_TIMEOUT_MS : TICKET_TIMEOUT_MS;
   const timer = window.setTimeout(() => controller.abort(), ticketTimeout);
   try {
-    const extensionPlayerUrl = ['movie', 'live', 'series', 'show'].includes(state.selected.kind)
+    const extensionPlayback = ['movie', 'live', 'series', 'show'].includes(state.selected.kind)
       ? await openMediaWithLinkBridge(source, controller.signal, state.selected) : '';
-    if (extensionPlayerUrl) {
+    if (extensionPlayback) {
       if (attempt !== state.playbackAttempt || !state.session) return;
       state.ticketController = null;
       state.screenPlaybackUrl = '';
+      state.extensionProgressToken = extensionPlayback.token;
       elements.playerSurface.classList.add('extension-playback-active');
       elements.playerToolbar.hidden = state.selected.kind !== 'live';
       elements.video.hidden = true;
       elements.trailerPlayer.hidden = true;
-      elements.extensionPlayer.src = extensionPlayerUrl;
+      elements.extensionPlayer.src = extensionPlayback.url;
       elements.extensionPlayer.hidden = false;
       elements.openLiveScreen.hidden = true;
       elements.play.hidden = state.selected.kind === 'live';
@@ -2523,6 +2667,8 @@ async function selectProfileWithPin(profile, pin, rememberPin, fromVault = false
     }
     const { playbackGrant, ...profileSession } = selected;
     state.session = profileSession;
+    playbackProgress.select(accountFingerprint(state.auth.login), profile);
+    await playbackProgress.syncRemote();
     if (!Array.isArray(state.account.profileAvatars)) state.account.profileAvatars = [];
     state.account.profileAvatars[Number(profile) - 1] = safeProfileAvatar(state.session.avatarUrl);
     if (playbackPublicKey) {
@@ -2605,6 +2751,7 @@ function endLocalProfile() {
   window.clearTimeout(state.sessionWatcherRetry); state.sessionWatcherRetry = 0;
   stopHomeCarousel(); state.homeLoadGeneration += 1; state.homeData = null; state.homeSelection = null;
   stopPlayback(); stopAllMiniLivePlayers(); stopAllOwnLiveScreens();
+  void playbackProgress.flushRemote();
   void closeEmbeddedGame(false); stopGameMusic();
   if (elements.modal.open) elements.modal.close();
   state.session = null; state.adultView = false; state.selected = null; state.filtered = []; state.favorites = new Set();
@@ -2613,6 +2760,7 @@ function endLocalProfile() {
 
 async function releaseProfile() {
   const session = state.session; endLocalProfile();
+  await playbackProgress.flushRemote();
   if (state.auth && session) await api.releaseProfile(state.auth, session);
 }
 
@@ -2762,6 +2910,7 @@ function homeCatalogItem(item) {
     ...(item.raw || {}), kind: item.source === 'show' ? 'show' : 'movie', stream_id: item.id,
     name: item.title, stream_icon: item.poster, plot: item.synopsis || item.raw?.plot || '',
     container_extension: item.extension || 'mp4', ...(item.source === 'show' ? { evo_show_kind: 'movie' } : {}),
+    ...(item.continueWatching ? { resumePosition: Number(item.position) || 0 } : {}),
   };
 }
 
@@ -2786,6 +2935,7 @@ function openHomeItem(item) {
     openSeriesEpisode({
       id: item.id, stream_id: item.id, series_id: item.homeId, title: item.episodeTitle || item.title,
       season: item.season || '?', episode_num: item.episodeNumber || '?', container_extension: item.extension || 'mp4',
+      position: Number(item.position) || 0,
     });
     return;
   }
@@ -2808,7 +2958,7 @@ function createHomeCard(item, index) {
   const title = document.createElement('strong'); title.textContent = item.title || 'Conte\u00fado EVOTV';
   const meta = document.createElement('small');
   meta.textContent = item.kind === 'news' ? 'Novidade EVOTV'
-    : item.continueWatching ? (item.episodeTitle || 'Continue de onde parou')
+    : item.continueWatching ? (item.continueEpisodeLabel || item.episodeTitle || 'Continue de onde parou')
       : `\u25b6 ${Math.max(0, Number(item.plays) || 0).toLocaleString('pt-BR')} reprodu\u00e7\u00f5es`;
   copy.append(title, meta); card.append(poster, copy);
   const activate = () => { state.homeSelection = item; renderHome(); };
@@ -2821,15 +2971,18 @@ function createHomeHero(item, rank) {
   const hero = document.createElement('section'); hero.className = 'home-hero';
   const artwork = document.createElement('div'); artwork.className = 'home-hero-artwork';
   const image = document.createElement('img'); image.alt = '';
-  image.src = firstHomeImage(item.backdrop, item.featureImageUrl, item.poster) || './assets/poster-placeholder.svg';
-  image.addEventListener('error', () => { image.src = firstHomeImage(item.poster) || './assets/poster-placeholder.svg'; }, { once: true });
+  const posterUrl = firstHomeImage(item.poster);
+  const featureUrl = firstHomeImage(item.tmdbFeatureImageUrl, item.featureImageUrl, item.backdrop);
+  image.src = featureUrl && featureUrl !== posterUrl ? featureUrl : './assets/poster-placeholder.svg';
+  image.addEventListener('error', () => { image.src = './assets/poster-placeholder.svg'; }, { once: true });
   artwork.append(image);
   const copy = document.createElement('div'); copy.className = 'home-hero-copy';
   const kicker = document.createElement('p'); kicker.className = 'home-hero-kicker';
   kicker.textContent = item.kind === 'news' ? 'NOVIDADE EVOTV' : `${item.kind === 'series' ? 'S\u00c9RIE' : 'FILME'} \u00b7 RANK ${rank}`;
   const title = document.createElement('h2'); title.textContent = item.title || 'EVOTV';
   const synopsis = document.createElement('p'); synopsis.className = 'home-hero-synopsis';
-  synopsis.textContent = item.synopsis || item.information || 'Sinopse n\u00e3o informada para este conte\u00fado.';
+  const summary = item.synopsis || item.information || 'Sinopse n\u00e3o informada para este conte\u00fado.';
+  synopsis.textContent = item.continueEpisodeLabel ? `${item.continueEpisodeLabel} \u2014 ${summary}` : summary;
   const metrics = document.createElement('p'); metrics.className = 'home-hero-metrics';
   metrics.textContent = item.kind === 'news' ? 'Conhe\u00e7a as novidades da plataforma'
     : `${Math.max(0, Number(item.plays) || 0).toLocaleString('pt-BR')} reprodu\u00e7\u00f5es \u00b7 ${homeRatingLabel(item)}`;
@@ -2880,11 +3033,11 @@ function renderHome() {
     }, 15_000);
   }
   const selected = state.homeSelection;
-  if (selected && ['movie', 'series'].includes(selected.kind) && !selected.backdrop && !selected.artworkRequested) {
+  if (selected && ['movie', 'series'].includes(selected.kind) && !selected.tmdbFeatureImageUrl && !selected.artworkRequested) {
     selected.artworkRequested = true;
     void api.homeFeatureArtwork(state.auth, state.session, selected.kind, selected.homeId || selected.id).then(imageUrl => {
       if (!imageUrl || state.activeSection !== 'home') return;
-      selected.featureImageUrl = imageUrl;
+      selected.tmdbFeatureImageUrl = imageUrl;
       if (state.homeSelection === selected) renderHome();
     }).catch(() => {});
   }
@@ -2937,6 +3090,37 @@ async function enterHomeView() {
         extension: String(raw.extension || catalog.extension || 'mp4'),
       };
     }).filter(item => /^\d{1,20}$/.test(item.id) && /^\d{1,20}$/.test(item.homeId));
+    await Promise.allSettled(continueWatching.map(async item => {
+      if (item.kind === 'series') {
+        const details = await postBackendJson('/api/tv', idToken, {
+          action: 'get_series_info', extra: { series_id: item.homeId }, adult: false,
+        }, AbortSignal.timeout(12_000));
+        if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return;
+        const info = details?.info && typeof details.info === 'object' ? details.info : {};
+        let episode = null;
+        let season = '';
+        for (const [seasonName, episodes] of Object.entries(details?.episodes || {})) {
+          const match = Array.isArray(episodes) ? episodes.find(candidate => String(candidate.id) === item.id) : null;
+          if (match) { episode = match; season = seasonName; break; }
+        }
+        item.title = String(info.name || info.title || item.title).trim();
+        item.episodeTitle = String(episode?.title || episode?.info?.name || item.episodeTitle).trim();
+        item.season = season;
+        item.episodeNumber = episode?.episode_num || episode?.info?.episode_num || '';
+        item.continueEpisodeLabel = `Temporada ${season || '?'} \u00b7 Epis\u00f3dio ${item.episodeNumber || '?'}${item.episodeTitle ? ` \u00b7 ${item.episodeTitle}` : ''}`;
+        item.synopsis = synopsisText(info) || item.synopsis;
+        item.poster = firstHomeImage(info.cover_big, info.cover, item.poster);
+        item.backdrop = firstHomeImage(info.backdrop_path, info.backdrop, item.backdrop);
+        return;
+      }
+      const details = await fetchMovieDetails(item.homeId, AbortSignal.timeout(12_000));
+      if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return;
+      item.synopsis = synopsisFrom(details) || item.synopsis;
+      item.trailer = trailerFrom(details);
+      item.poster = firstHomeImage(details.stream_icon, details.movie_image, details.cover_big, item.poster);
+      item.backdrop = firstHomeImage(details.backdrop_path, details.backdrop, item.backdrop);
+    }));
+    if (generation !== state.homeLoadGeneration || state.activeSection !== 'home' || !state.session) return;
     const newItems = (Array.isArray(news.items) ? news.items : []).slice(0, 12).map(item => ({
       id: `news-${String(item.id || '')}`, kind: 'news', title: String(item.title || ''),
       poster: firstHomeImage(item.cardImage), featureImageUrl: firstHomeImage(item.featureImage),
@@ -2948,6 +3132,23 @@ async function enterHomeView() {
       continueWatching, newItems,
     };
     state.homeTab = continueWatching.length ? 'continueWatching' : 'movies';
+    const featured = (continueWatching.length ? continueWatching : movies)[0];
+    if (featured && ['movie', 'series'].includes(featured.kind)) {
+      const featureId = String(featured.homeId || featured.id || '');
+      if (/^\d{1,20}$/.test(featureId)) {
+        featured.artworkRequested = true;
+        let artworkTimer = 0;
+        const artworkRequest = api.homeFeatureArtwork(state.auth, state.session, featured.kind, featureId).then(imageUrl => {
+          if (imageUrl) featured.tmdbFeatureImageUrl = imageUrl;
+          if (imageUrl && generation === state.homeLoadGeneration && state.activeSection === 'home'
+            && state.homeSelection === featured) renderHome();
+          return imageUrl;
+        }).catch(() => '');
+        await Promise.race([artworkRequest, new Promise(resolve => { artworkTimer = window.setTimeout(resolve, 7_000); })]);
+        window.clearTimeout(artworkTimer);
+        if (generation !== state.homeLoadGeneration || state.activeSection !== 'home' || !state.session) return;
+      }
+    }
     elements.status.textContent = ''; elements.status.parentElement.hidden = true;
     renderHome();
   } catch (error) {
@@ -3419,6 +3620,11 @@ elements.favoriteEpisodesFilter.addEventListener('click', () => {
 $$('.future-section').forEach(button => button.addEventListener('click', () => notice(`${button.dataset.future} já está estruturado e será ativado quando o catálogo correspondente for adicionado.`)));
 
 bindMainVideoEvents(elements.video);
+window.addEventListener('message', handleExtensionProgressMessage);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) savePlaybackProgress(true);
+});
+window.addEventListener('pagehide', () => savePlaybackProgress(true));
 elements.play.addEventListener('click', () => {
   if (state.selected?.parts?.length) {
     playCustomShowPart(state.selectedShowPartIndex || 0);
