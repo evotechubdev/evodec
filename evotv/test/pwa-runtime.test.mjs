@@ -47,4 +47,6 @@ test('PWA prepares the initial Home before revealing the selected profile', asyn
   assert.match(app, /for \(let attempt = 0; attempt < 3 && !details; attempt \+= 1\)/);
   assert.match(app, /showProfileLoading\(\)[\s\S]*?await enterHomeView\(\)[\s\S]*?hideProfileLoading\(\)/);
   assert.match(styles, /\.profile-loading-dots span[\s\S]*?animation:\s*profile-dot-flow/);
+  assert.match(app, /action:\s*'get_series'[\s\S]*?SERIES_NAME_UNAVAILABLE/);
+  assert.match(app, /item\.continueEpisodeLabel = episodeName \? `Epis\\u00f3dio/);
 });

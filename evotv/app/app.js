@@ -3196,6 +3196,27 @@ async function enterHomeView() {
       item.poster = firstHomeImage(details.stream_icon, details.movie_image, details.cover_big, item.poster);
       item.backdrop = firstHomeImage(details.backdrop_path, details.backdrop, item.backdrop);
     }));
+    const unresolvedSeries = continueWatching.filter(item => item.kind === 'series' && !String(item.title || '').trim());
+    if (unresolvedSeries.length) {
+      const fullSeriesCatalog = await postBackendJson('/api/tv', idToken, {
+        action: 'get_series', extra: {}, adult: false,
+      }, AbortSignal.timeout(30_000)).catch(() => []);
+      const seriesById = new Map((Array.isArray(fullSeriesCatalog) ? fullSeriesCatalog : [])
+        .map(series => [String(series.series_id || series.id || ''), series]));
+      for (const item of unresolvedSeries) {
+        const series = seriesById.get(String(item.homeId)) || {};
+        item.title = String(series.name || series.title || '').trim();
+        item.poster = firstHomeImage(series.cover_big, series.cover, series.stream_icon, item.poster);
+        item.synopsis = synopsisText(series) || item.synopsis;
+      }
+    }
+    for (const item of continueWatching.filter(candidate => candidate.kind === 'series')) {
+      if (!String(item.title || '').trim()) throw new Error('SERIES_NAME_UNAVAILABLE');
+      if (!String(item.continueEpisodeLabel || '').trim()) {
+        const episodeName = String(item.episodeTitle || '').trim();
+        item.continueEpisodeLabel = episodeName ? `Epis\u00f3dio \u00b7 ${episodeName}` : 'Epis\u00f3dio em andamento';
+      }
+    }
     if (generation !== state.homeLoadGeneration || state.activeSection !== 'home' || !state.session) return;
     const newItems = (Array.isArray(news.items) ? news.items : []).slice(0, 5).map(item => ({
       id: `news-${String(item.id || '')}`, kind: 'news', title: String(item.title || ''),
