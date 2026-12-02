@@ -601,10 +601,7 @@ function safeImage(value) {
 function assignImageSource(image, value) {
   const source = safeImage(value);
   if (!source) return false;
-  try {
-    const url = new URL(source);
-    if (url.origin === MEDIA_BACKEND_URL && url.pathname.startsWith('/asset/')) image.crossOrigin = 'anonymous';
-  } catch { return false; }
+  try { new URL(source); } catch { return false; }
   image.src = source;
   return true;
 }
@@ -3194,10 +3191,7 @@ function preloadHomeImage(url) {
   if (!url) return Promise.resolve(false);
   return new Promise(resolve => {
     const image = new Image();
-    try {
-      const parsed = new URL(url);
-      if (parsed.origin === MEDIA_BACKEND_URL && parsed.pathname.startsWith('/asset/')) image.crossOrigin = 'anonymous';
-    } catch { return resolve(false); }
+    try { new URL(url); } catch { return resolve(false); }
     const timer = window.setTimeout(() => resolve(false), 15_000);
     const finish = loaded => { window.clearTimeout(timer); resolve(loaded); };
     image.addEventListener('load', () => finish(true), { once: true });
