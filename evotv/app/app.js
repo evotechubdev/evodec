@@ -2696,8 +2696,9 @@ async function selectProfileWithPin(profile, pin, rememberPin, fromVault = false
     if (elements.profilePinDialog.open) elements.profilePinDialog.close();
     updateSessionUi();
     const homeReady = await enterHomeView();
-    if (!homeReady || !state.session) throw new Error('N\u00e3o foi poss\u00edvel preparar a Home deste perfil. Tente novamente.');
+    if (!state.session) throw new Error('A sess\u00e3o do perfil foi encerrada durante o carregamento da Home.');
     showScreen('app'); hideProfileLoading(); startSessionWatcher();
+    if (!homeReady) notice('O perfil foi aberto, mas alguns dados da Home ainda n\u00e3o puderam ser carregados. Tente abrir a Home novamente.');
     if (bridgeSetupError) notice(`Perfil aberto. A configuração automática da ponte não foi concluída: ${readableError(bridgeSetupError)}`);
     void prefetchProviderMovieSeries(state.auth, state.session);
   } catch (error) {
@@ -3164,10 +3165,10 @@ async function enterHomeView() {
     await Promise.allSettled(continueWatching.map(async item => {
       if (item.kind === 'series') {
         let details = null;
-        for (let attempt = 0; attempt < 3 && !details; attempt += 1) {
+        for (let attempt = 0; attempt < 1 && !details; attempt += 1) {
           details = await postBackendJson('/api/tv', idToken, {
             action: 'get_series_info', extra: { series_id: item.homeId }, adult: false,
-          }, AbortSignal.timeout(15_000)).catch(() => null);
+          }, AbortSignal.timeout(8_000)).catch(() => null);
         }
         if (!details) throw new Error('SERIES_DETAILS_UNAVAILABLE');
         if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return;
@@ -3196,22 +3197,8 @@ async function enterHomeView() {
       item.poster = firstHomeImage(details.stream_icon, details.movie_image, details.cover_big, item.poster);
       item.backdrop = firstHomeImage(details.backdrop_path, details.backdrop, item.backdrop);
     }));
-    const unresolvedSeries = continueWatching.filter(item => item.kind === 'series' && !String(item.title || '').trim());
-    if (unresolvedSeries.length) {
-      const fullSeriesCatalog = await postBackendJson('/api/tv', idToken, {
-        action: 'get_series', extra: {}, adult: false,
-      }, AbortSignal.timeout(30_000)).catch(() => []);
-      const seriesById = new Map((Array.isArray(fullSeriesCatalog) ? fullSeriesCatalog : [])
-        .map(series => [String(series.series_id || series.id || ''), series]));
-      for (const item of unresolvedSeries) {
-        const series = seriesById.get(String(item.homeId)) || {};
-        item.title = String(series.name || series.title || '').trim();
-        item.poster = firstHomeImage(series.cover_big, series.cover, series.stream_icon, item.poster);
-        item.synopsis = synopsisText(series) || item.synopsis;
-      }
-    }
     for (const item of continueWatching.filter(candidate => candidate.kind === 'series')) {
-      if (!String(item.title || '').trim()) throw new Error('SERIES_NAME_UNAVAILABLE');
+      if (!String(item.title || '').trim()) item.title = 'S\u00e9rie em andamento';
       if (!String(item.continueEpisodeLabel || '').trim()) {
         const episodeName = String(item.episodeTitle || '').trim();
         item.continueEpisodeLabel = episodeName ? `Epis\u00f3dio \u00b7 ${episodeName}` : 'Epis\u00f3dio em andamento';
@@ -3263,6 +3250,20 @@ async function enterHomeView() {
       .then(() => {
         if (generation === state.homeLoadGeneration && state.activeSection === 'home' && state.session) renderHome();
       });
+    const unresolvedSeries = continueWatching.filter(item => item.kind === 'series' && item.title === 'S\u00e9rie em andamento');
+    if (unresolvedSeries.length) void postBackendJson('/api/tv', idToken, {
+      action: 'get_series', extra: {}, adult: false,
+    }, AbortSignal.timeout(30_000)).then(fullCatalog => {
+      const seriesById = new Map((Array.isArray(fullCatalog) ? fullCatalog : [])
+        .map(seriesItem => [String(seriesItem.series_id || seriesItem.id || ''), seriesItem]));
+      for (const item of unresolvedSeries) {
+        const seriesItem = seriesById.get(String(item.homeId)) || {};
+        item.title = String(seriesItem.name || seriesItem.title || item.title).trim();
+        item.poster = firstHomeImage(seriesItem.cover_big, seriesItem.cover, seriesItem.stream_icon, item.poster);
+        item.synopsis = synopsisText(seriesItem) || item.synopsis;
+      }
+      if (generation === state.homeLoadGeneration && state.activeSection === 'home' && state.session) renderHome();
+    }).catch(() => {});
     return true;
   } catch (error) {
     if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return;
