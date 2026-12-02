@@ -20,7 +20,7 @@ export class PlaybackProgress {
     this.remoteGeneration += 1;
     const number = Number(profile);
     this.storageKey = /^[a-f0-9]{8}$/.test(String(account)) && Number.isInteger(number) && number > 0
-      ? `evo:playback-progress:v1:${account}:profile:${number}` : '';
+      ? `evo:playback-progress:v2:${account}:profile:${number}` : '';
   }
 
   key(media = {}) {
@@ -33,7 +33,7 @@ export class PlaybackProgress {
     if (!this.storageKey || !this.storage) return {};
     try {
       const parsed = JSON.parse(this.storage.getItem(this.storageKey));
-      return parsed?.version === 1 && parsed.items && typeof parsed.items === 'object' ? parsed.items : {};
+      return parsed?.version === 2 && parsed.items && typeof parsed.items === 'object' ? parsed.items : {};
     } catch { return {}; }
   }
 
@@ -62,7 +62,7 @@ export class PlaybackProgress {
     const items = this.all();
     items[key] = item;
     const entries = Object.entries(items).sort((a, b) => cleanNumber(b[1]?.updatedAt) - cleanNumber(a[1]?.updatedAt)).slice(0, 500);
-    try { this.storage.setItem(this.storageKey, JSON.stringify({ version: 1, items: Object.fromEntries(entries) })); } catch {}
+    try { this.storage.setItem(this.storageKey, JSON.stringify({ version: 2, items: Object.fromEntries(entries) })); } catch {}
     this.queueRemote(key, item, immediate);
   }
 
@@ -80,7 +80,7 @@ export class PlaybackProgress {
       source: media.show ? 'show' : String(media.kind || ''),
     };
     items[key] = item;
-    try { this.storage.setItem(this.storageKey, JSON.stringify({ version: 1, items })); } catch {}
+    try { this.storage.setItem(this.storageKey, JSON.stringify({ version: 2, items })); } catch {}
     this.pendingPlayed.add(key);
     this.queueRemote(key, item, true);
     return true;
@@ -138,7 +138,7 @@ export class PlaybackProgress {
           if (item?.syncPending) this.pendingRemote.set(key, item);
         }
       }
-      this.storage.setItem(this.storageKey, JSON.stringify({ version: 1, items }));
+      this.storage.setItem(this.storageKey, JSON.stringify({ version: 2, items }));
       return true;
     } catch {
       const items = this.all();
@@ -148,7 +148,7 @@ export class PlaybackProgress {
         items[key] = pending;
         this.pendingRemote.set(key, pending);
       }
-      try { this.storage.setItem(this.storageKey, JSON.stringify({ version: 1, items })); } catch {}
+      try { this.storage.setItem(this.storageKey, JSON.stringify({ version: 2, items })); } catch {}
       return false;
     }
   }
@@ -179,7 +179,7 @@ export class PlaybackProgress {
           }
         }
         for (const [key, item] of this.pendingRemote) current[key] = item;
-        this.storage.setItem(this.storageKey, JSON.stringify({ version: 1, items: current }));
+        this.storage.setItem(this.storageKey, JSON.stringify({ version: 2, items: current }));
         return true;
       } catch { return false; }
       finally { this.remoteBusy = false; }

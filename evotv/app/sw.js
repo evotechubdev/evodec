@@ -1,6 +1,6 @@
 // Marte-06: mininovelas próprias reproduzidas no PWA com ticket web e sem a ponte IPTV.
 // Mantém a reprodução de filmes, séries, canais e shows pelo EVOTV Link Bridge 1.12.1.
-const CACHE = 'Marte-0611c3dc30e4f4d742851300552627f42efc2ce0a33fc0f14a1e9a0aff2bfe260d';
+const CACHE = 'Marte-06c4eb47c5d8c83b8320662aeef796d6ecf9bc8941c39ade493fad4d41dbbc2df8';
 // Reload the cached app shell when the live player overlay changes.
 // Refresh the shell for backend-shared profile photos.
 const ISOLATION_CACHE = 'evotv-cross-origin-isolation-v1';

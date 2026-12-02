@@ -586,6 +586,7 @@ function safeImage(value) {
     return '';
   }
   let text = String(value || '').trim();
+  if (!text) return '';
   if (text.startsWith('[') && text.endsWith(']')) {
     try { return safeImage(JSON.parse(text)); } catch { return ''; }
   }
@@ -1313,8 +1314,11 @@ async function fetchMovieDetails(movieId, signal) {
 
 async function hydrateMovieDetails(item) {
   try {
+    const initialPoster = firstHomeImage(item.stream_icon, item.movie_image, item.cover_big, item.cover, item.poster);
     const details = await fetchMovieDetails(item.stream_id);
     Object.assign(item, details, { kind: 'movie' });
+    const resolvedPoster = firstHomeImage(details.stream_icon, details.movie_image, details.cover_big, details.cover, initialPoster);
+    if (resolvedPoster) item.stream_icon = resolvedPoster;
     if (!elements.modal.open || state.selected !== item) return;
     elements.modalTitle.textContent = item.name || 'Sem título';
     elements.modalSynopsis.textContent = synopsisFrom(item);
@@ -1323,7 +1327,7 @@ async function hydrateMovieDetails(item) {
       featureImage = await api.homeFeatureArtwork(state.auth, state.session, 'movie', item.stream_id).catch(() => '');
       if (!elements.modal.open || state.selected !== item) return;
     }
-    const posterImage = firstHomeImage(details.stream_icon, details.movie_image, details.cover_big, item.stream_icon);
+    const posterImage = resolvedPoster;
     if (posterImage) assignImageSource(elements.modalImage, posterImage);
     if (featureImage && featureImage !== posterImage && assignImageSource(elements.modalBackdrop, featureImage)) {
       elements.modalBackdrop.hidden = false;
@@ -3137,6 +3141,16 @@ async function requestHomeCatalog(kind, idToken) {
   return Array.isArray(data.items) ? data.items : [];
 }
 
+async function requestHomeCatalogByIds(kind, ids, idToken) {
+  const uniqueIds = [...new Set((Array.isArray(ids) ? ids : []).map(String).filter(id => /^\d{1,20}$/.test(id)))].slice(0, 40);
+  if (!uniqueIds.length) return [];
+  const data = await postBackendJson('/api/catalog', idToken, {
+    section: kind === 'series' ? 'series' : 'movies', ids: uniqueIds, category: ALL_CATEGORY,
+    page: 1, limit: Math.max(12, uniqueIds.length), adult: false,
+  });
+  return Array.isArray(data.items) ? data.items : [];
+}
+
 async function hydrateHomeItemFromIptv(item, idToken, generation) {
   const id = String(item?.homeId || item?.id || '');
   if (!item || !['movie', 'series'].includes(item.kind) || !/^\d{1,20}$/.test(id)) return item;
@@ -3220,15 +3234,25 @@ async function enterHomeView() {
       api.news(state.auth, state.session).catch(() => ({ items: [] })),
     ]);
     if (generation !== state.homeLoadGeneration || state.activeSection !== 'home' || !state.session) return;
+    const continuingRows = Array.isArray(continuing.items) ? continuing.items : [];
+    const movieMetricRows = [...(metrics.movies || []), ...(metrics.topRatedMovies || []),
+      ...continuingRows.filter(item => item.kind !== 'series').map(item => ({ id: item.homeId || item.id }))];
+    const seriesMetricRows = [...(metrics.series || []), ...(metrics.topRatedSeries || []),
+      ...continuingRows.filter(item => item.kind === 'series').map(item => ({ id: item.homeId || item.id }))];
+    const [moviesRaw, seriesRaw] = await Promise.all([
+      requestHomeCatalogByIds('movie', movieMetricRows.map(item => item.id), idToken).catch(() => []),
+      requestHomeCatalogByIds('series', seriesMetricRows.map(item => item.id), idToken).catch(() => []),
+    ]);
+    if (generation !== state.homeLoadGeneration || state.activeSection !== 'home' || !state.session) return;
     // A Home trabalha com no máximo cinco IDs específicos por faixa. O backend já
     // cruza esses IDs com o índice IPTV completo; baixar a primeira página do catálogo
     // aqui deixava itens fora dos primeiros 60 dependentes de snapshots antigos.
-    const movieCatalog = mapHomeCatalog([], 'movie', metrics.movies || []);
-    const seriesCatalog = mapHomeCatalog([], 'series', metrics.series || []);
+    const movieCatalog = mapHomeCatalog(moviesRaw, 'movie', metrics.movies || []);
+    const seriesCatalog = mapHomeCatalog(seriesRaw, 'series', metrics.series || []);
     const movies = sortHomeMostWatched(movieCatalog);
     const series = sortHomeMostWatched(seriesCatalog);
-    const topRatedMovies = sortHomeBestRated(mapHomeCatalog([], 'movie', metrics.topRatedMovies || []));
-    const topRatedSeries = sortHomeBestRated(mapHomeCatalog([], 'series', metrics.topRatedSeries || []));
+    const topRatedMovies = sortHomeBestRated(mapHomeCatalog(moviesRaw, 'movie', metrics.topRatedMovies || []));
+    const topRatedSeries = sortHomeBestRated(mapHomeCatalog(seriesRaw, 'series', metrics.topRatedSeries || []));
     const catalogByKey = new Map([...movieCatalog, ...seriesCatalog].map(item => [`${item.kind}:${item.id}`, item]));
     const continueWatching = (Array.isArray(continuing.items) ? continuing.items : []).slice(0, 5).map(raw => {
       const kind = raw.kind === 'series' ? 'series' : 'movie';

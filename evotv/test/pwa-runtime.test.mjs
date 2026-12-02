@@ -60,7 +60,8 @@ test('PWA prepares the initial Home before revealing the selected profile', asyn
   assert.match(app, /item\.continueEpisodeLabel = episodeName \? `Epis\\u00f3dio/);
   assert.match(app, /const providerBackdrop = firstHomeImage\(item\.backdrop\)[\s\S]*?return providerBackdrop/);
   assert.doesNotMatch(app, /image\.crossOrigin = 'anonymous'/);
-  assert.match(app, /const movieCatalog = mapHomeCatalog\(\[\], 'movie', metrics\.movies \|\| \[\]\)/);
+  assert.match(app, /requestHomeCatalogByIds\('movie'[\s\S]*?requestHomeCatalogByIds\('series'/);
+  assert.match(app, /const movieCatalog = mapHomeCatalog\(moviesRaw, 'movie', metrics\.movies \|\| \[\]\)/);
   assert.match(app, /let featureImage = firstHomeImage\(details\.backdrop_path, details\.backdrop\)[\s\S]*?api\.homeFeatureArtwork/);
   assert.match(app, /mediaBackdropImage[\s\S]*?seriesBackdropImage/);
   assert.match(app, /async function hydrateShowDetails[\s\S]*?item\.stream_icon[\s\S]*?elements\.modalBackdrop/);
@@ -68,4 +69,6 @@ test('PWA prepares the initial Home before revealing the selected profile', asyn
   assert.match(app, /episodes\.evoSeriesInfo[\s\S]*?elements\.seriesBackdrop/);
   assert.match(app, /text\.startsWith\('\['\)[\s\S]*?JSON\.parse\(text\)/);
   assert.match(app, /replace\(\/\^https:\\\/\{3,\}\/i, 'https:\/\/'\)/);
+  assert.match(app, /if \(!text\) return ''/);
+  assert.match(app, /const initialPoster = firstHomeImage\(item\.stream_icon[\s\S]*?if \(resolvedPoster\) item\.stream_icon = resolvedPoster/);
 });
