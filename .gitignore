@@ -17,6 +17,10 @@ pages-dist/
 # Projetos locais que nunca devem ser enviados ao Git
 local/
 evotv/local/
+!evotv/local/
+evotv/local/*
+!evotv/local/dramafren-worker/
+!evotv/local/dramafren-worker/**
 evotv/app_android/
 evotv/programa_pc/
 evotv/app_samsung/
