@@ -76,4 +76,7 @@ test('PWA prepares the initial Home before revealing the selected profile', asyn
   assert.match(app, /replace\(\/\^https:\\\/\{3,\}\/i, 'https:\/\/'\)/);
   assert.match(app, /if \(!text\) return ''/);
   assert.match(app, /const initialPoster = firstHomeImage\(item\.stream_icon[\s\S]*?if \(resolvedPoster\) item\.stream_icon = resolvedPoster/);
+  assert.match(app, /function decodedMediaText[\s\S]*?decodeURIComponent[\s\S]*?TextDecoder\('utf-8'/);
+  assert.match(styles, /body\.catalog-page \.media-layout[\s\S]*?min-height:\s*430px/);
+  assert.match(styles, /\.series-header \{[\s\S]*?min-height:\s*430px/);
 });

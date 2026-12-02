@@ -541,9 +541,8 @@ function isEpisodeFavorite(episode) {
   return state.favorites.has(`${state.adultView ? 'adult-' : ''}episode:${episode.episode_id}`);
 }
 
-function synopsisText(item = {}) {
-  let text = String(item.plot || item.description || item.overview || item.info?.plot || item.info?.description
-    || item.movie_data?.plot || item.movie_data?.description || '').trim();
+function decodedMediaText(value) {
+  let text = String(value || '').trim();
   for (let pass = 0; pass < 2 && /%[0-9a-f]{2}/i.test(text); pass += 1) {
     try {
       const decoded = decodeURIComponent(text);
@@ -551,7 +550,28 @@ function synopsisText(item = {}) {
       text = decoded;
     } catch { break; }
   }
+  if (/[ÃÂ]|â(?:€|€™|€œ|€œ|€“|€”)/.test(text) && [...text].every(character => character.charCodeAt(0) <= 255)) {
+    try {
+      const bytes = Uint8Array.from([...text], character => character.charCodeAt(0));
+      const repaired = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      if (repaired) text = repaired;
+    } catch { /* o texto já pode estar correto */ }
+  }
   return text;
+}
+
+const MEDIA_TEXT_FIELDS = /^(?:name|title|plot|description|overview|episode_title|release_name)$/i;
+function normalizeMediaPayload(value, key = '') {
+  if (typeof value === 'string') return MEDIA_TEXT_FIELDS.test(key) ? decodedMediaText(value) : value;
+  if (Array.isArray(value)) return value.map(item => normalizeMediaPayload(item));
+  if (!value || typeof value !== 'object') return value;
+  for (const [field, item] of Object.entries(value)) value[field] = normalizeMediaPayload(item, field);
+  return value;
+}
+
+function synopsisText(item = {}) {
+  return decodedMediaText(item.plot || item.description || item.overview || item.info?.plot || item.info?.description
+    || item.movie_data?.plot || item.movie_data?.description || '');
 }
 
 function synopsisFrom(item = {}) {
@@ -1289,7 +1309,7 @@ async function postBackendJson(path, idToken, body, signal) {
     failure.status = response.status;
     throw failure;
   }
-  return data;
+  return normalizeMediaPayload(data);
 }
 
 async function fetchProviderCategories(idToken, section, adult) {
@@ -1643,6 +1663,7 @@ async function openSeries(series) {
   state.activeSeriesEpisodes = [];
   state.seriesSeason = '';
   state.favoriteEpisodesOnly = false;
+  series.name = decodedMediaText(series.name || series.title);
   elements.seriesTitle.textContent = series.name || 'Série';
   elements.seriesCover.src = safeImage(series.cover) || './assets/media-placeholder.svg';
   elements.seriesCover.classList.toggle('hidden', !safeImage(series.cover));
@@ -1671,8 +1692,9 @@ async function openSeries(series) {
       }))
       : await episodesForSeries(state.seriesCatalog, series, idToken, state.session, state.adultView);
     if (!elements.seriesDialog.open || state.activeSeries !== series) return;
-    const seriesInfo = episodes.evoSeriesInfo || {};
-    const seriesData = episodes.evoSeriesData || {};
+    episodes.forEach(episode => normalizeMediaPayload(episode));
+    const seriesInfo = normalizeMediaPayload(episodes.evoSeriesInfo || {});
+    const seriesData = normalizeMediaPayload(episodes.evoSeriesData || {});
     const seriesName = String(seriesInfo.name || seriesInfo.title || seriesData.name || series.name || '').trim();
     const seriesPoster = firstHomeImage(seriesInfo.cover_big, seriesInfo.cover, seriesData.cover_big, seriesData.cover, series.cover);
     const seriesFeature = firstHomeImage(seriesInfo.backdrop_path, seriesInfo.backdrop, seriesData.backdrop_path, seriesData.backdrop);
