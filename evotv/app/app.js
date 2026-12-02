@@ -768,9 +768,9 @@ function renderGrid() {
     });
     const poster = document.createElement('span'); poster.className = `catalog-poster${item.kind === 'live' ? ' channel-poster' : ''}`;
     const image = document.createElement('img'); image.loading = 'lazy'; image.decoding = 'async'; image.alt = '';
-    image.src = safeImage(item.stream_icon) || './assets/poster-placeholder.svg';
+    image.src = safeImage(item.stream_icon) || './assets/media-placeholder.svg';
     image.addEventListener('error', () => {
-      image.src = item.evo_show_kind ? './assets/fallback-shows.png' : './assets/poster-placeholder.svg';
+      image.src = item.evo_show_kind ? './assets/fallback-shows.png' : './assets/media-placeholder.svg';
     }, { once: true });
     const play = document.createElement('span'); play.className = 'poster-play'; poster.append(image, play);
     const copy = document.createElement('span'); copy.className = 'catalog-card-copy';
@@ -962,8 +962,8 @@ function renderGamesCatalog(games) {
     const art = document.createElement('div'); art.className = 'game-launch-art';
     const image = document.createElement('img');
     image.className = 'game-launch-image'; image.alt = game.title || ''; image.loading = 'lazy'; image.decoding = 'async';
-    image.src = safeImage(`./assets/${String(game.imageFile || '').replace(/[^a-z0-9._-]/gi, '')}`) || './assets/poster-placeholder.svg';
-    image.addEventListener('error', () => { image.src = './assets/poster-placeholder.svg'; }, { once: true });
+    image.src = safeImage(`./assets/${String(game.imageFile || '').replace(/[^a-z0-9._-]/gi, '')}`) || './assets/media-placeholder.svg';
+    image.addEventListener('error', () => { image.src = './assets/media-placeholder.svg'; }, { once: true });
     art.append(image);
     const copy = document.createElement('div'); copy.className = 'game-launch-copy';
     const kicker = document.createElement('span'); kicker.className = 'game-launch-kicker'; kicker.textContent = 'GAMES';
@@ -1343,7 +1343,7 @@ function openItem(item) {
     button.addEventListener('click', () => playCustomShowPart(index));
     elements.showParts.append(button);
   });
-  elements.modalImage.src = safeImage(item.stream_icon) || './assets/poster-placeholder.svg';
+  elements.modalImage.src = safeImage(item.stream_icon) || './assets/media-placeholder.svg';
   elements.playerMessage.textContent = '';
   const hasTrailer = item.kind !== 'show' && Boolean(trailerFrom(item));
   elements.trailer.dataset.url = hasTrailer ? trailerFrom(item) : '';
@@ -1521,7 +1521,7 @@ function openLiveChannel(item, navigation = null) {
   elements.modalMeta.textContent = item.category_name || 'Televisão ao vivo';
   elements.modalSynopsis.textContent = '';
   elements.modalSynopsis.hidden = true;
-  elements.modalImage.src = safeImage(item.stream_icon) || './assets/poster-placeholder.svg';
+  elements.modalImage.src = safeImage(item.stream_icon) || './assets/media-placeholder.svg';
   elements.playerMessage.textContent = '';
   elements.trailer.dataset.url = '';
   elements.trailer.hidden = true;
@@ -1585,7 +1585,7 @@ async function openSeries(series) {
   state.seriesSeason = '';
   state.favoriteEpisodesOnly = false;
   elements.seriesTitle.textContent = series.name || 'Série';
-  elements.seriesCover.src = safeImage(series.cover) || './assets/poster-placeholder.svg';
+  elements.seriesCover.src = safeImage(series.cover) || './assets/media-placeholder.svg';
   elements.seriesCover.classList.toggle('hidden', !safeImage(series.cover));
   elements.seriesPlot.textContent = synopsisFrom(series);
   elements.seriesLoading.hidden = false;
@@ -1746,7 +1746,7 @@ function openSeriesEpisode(episode) {
   elements.modalMeta.textContent = `Temporada ${episode.season} · Episódio ${episode.episode_num}`;
   elements.modalSynopsis.hidden = false;
   elements.modalSynopsis.textContent = synopsisFrom(series);
-  elements.modalImage.src = safeImage(series.cover) || './assets/poster-placeholder.svg';
+  elements.modalImage.src = safeImage(series.cover) || './assets/media-placeholder.svg';
   elements.playerMessage.textContent = '';
   elements.trailer.dataset.url = trailerFrom(series);
   elements.trailer.hidden = false;
@@ -2932,7 +2932,7 @@ function openHomeItem(item) {
     elements.modalMeta.textContent = 'EVOTV';
     elements.modalSynopsis.hidden = false;
     elements.modalSynopsis.textContent = item.information || item.synopsis || '';
-    elements.modalImage.src = firstHomeImage(item.featureImageUrl, item.poster) || './assets/poster-placeholder.svg';
+    elements.modalImage.src = firstHomeImage(item.featureImageUrl, item.poster) || './assets/media-placeholder.svg';
     elements.video.hidden = true; elements.play.hidden = true; elements.trailer.hidden = true;
     elements.playerMessage.textContent = '';
     if (!elements.modal.open) elements.modal.showModal();
@@ -2956,8 +2956,8 @@ function createHomeCard(item, index) {
   card.setAttribute('aria-label', `Abrir ${item.title || 'conte\u00fado'}`);
   const poster = document.createElement('span'); poster.className = 'home-card-poster';
   const image = document.createElement('img'); image.alt = ''; image.loading = 'lazy'; image.decoding = 'async';
-  image.src = firstHomeImage(item.poster) || './assets/poster-placeholder.svg';
-  image.addEventListener('error', () => { image.src = './assets/poster-placeholder.svg'; }, { once: true });
+  image.src = firstHomeImage(item.poster) || './assets/media-placeholder.svg';
+  image.addEventListener('error', () => { image.src = './assets/media-placeholder.svg'; }, { once: true });
   const play = document.createElement('span'); play.className = 'poster-play'; poster.append(image, play);
   if (!item.continueWatching && item.kind !== 'news') {
     const rank = document.createElement('strong'); rank.className = 'home-rank'; rank.textContent = String(index + 1); poster.append(rank);
@@ -2981,8 +2981,8 @@ function createHomeHero(item, rank) {
   const image = document.createElement('img'); image.alt = '';
   const posterUrl = firstHomeImage(item.poster);
   const featureUrl = firstHomeImage(item.tmdbFeatureImageUrl, item.featureImageUrl, item.backdrop);
-  image.src = featureUrl && featureUrl !== posterUrl ? featureUrl : './assets/poster-placeholder.svg';
-  image.addEventListener('error', () => { image.src = './assets/poster-placeholder.svg'; }, { once: true });
+  image.src = featureUrl && featureUrl !== posterUrl ? featureUrl : './assets/media-placeholder.svg';
+  image.addEventListener('error', () => { image.src = './assets/media-placeholder.svg'; }, { once: true });
   artwork.append(image);
   const copy = document.createElement('div'); copy.className = 'home-hero-copy';
   const kicker = document.createElement('p'); kicker.className = 'home-hero-kicker';

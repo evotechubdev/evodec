@@ -33,6 +33,14 @@ test('standalone live screen accepts only the fixed Cloudflare relay', async () 
   assert.match(screen, /url\.pathname\.startsWith\('\/open-stream\/'\)/);
 });
 
+test('PWA does not expose the retired offline catalog fallback', async () => {
+  const [app, worker, placeholder] = await Promise.all([
+    source('app.js'), source('sw.js'), source('assets/media-placeholder.svg'),
+  ]);
+  assert.doesNotMatch(`${app}\n${worker}\n${placeholder}`, /CAT[ÁA]LOGO OFFLINE|poster-placeholder/i);
+  assert.match(app, /assets\/media-placeholder\.svg/);
+});
+
 test('PWA prepares the initial Home before revealing the selected profile', async () => {
   const [app, styles] = await Promise.all([source('app.js'), source('styles.css')]);
   assert.match(app, /updateSessionUi\(\);\s*const homeReady = await enterHomeView\(\);[\s\S]*?showScreen\('app'\)/);

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 540" role="img" aria-label="Imagem indisponível">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#182331"/><stop offset="1" stop-color="#080d14"/></linearGradient></defs>
+  <rect width="360" height="540" rx="24" fill="url(#g)"/>
+  <rect x="82" y="154" width="196" height="142" rx="18" fill="none" stroke="#526579" stroke-width="7"/>
+  <circle cx="220" cy="194" r="19" fill="#526579"/>
+  <path d="m101 275 56-59 39 38 28-27 36 48z" fill="#526579"/>
+  <text x="180" y="350" text-anchor="middle" fill="#aeb9c6" font-family="system-ui,sans-serif" font-size="20" font-weight="700">IMAGEM INDISPONÍVEL</text>
+</svg>
