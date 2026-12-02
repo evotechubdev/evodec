@@ -20,7 +20,7 @@ export async function episodesForSeries(_catalog, series, idToken, session, adul
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(String(data?.error || `Episodios indisponiveis (${response.status}).`));
       if (!data?.episodes || typeof data.episodes !== 'object') throw new Error('Resposta de episodios IPTV invalida.');
-      return Object.entries(data.episodes).flatMap(([season, items]) => Array.isArray(items)
+      const episodes = Object.entries(data.episodes).flatMap(([season, items]) => Array.isArray(items)
         ? items.map((episode, index) => ({
           ...episode,
           stream_id: String(episode?.id || episode?.stream_id || ''),
@@ -33,6 +33,11 @@ export async function episodesForSeries(_catalog, series, idToken, session, adul
           plot: String(episode?.info?.plot || episode?.info?.description || ''),
         })).filter(episode => /^\d{1,20}$/.test(episode.stream_id))
         : []);
+      Object.defineProperties(episodes, {
+        evoSeriesInfo: { value: data.info && typeof data.info === 'object' ? data.info : {}, enumerable: false },
+        evoSeriesData: { value: data.series_data && typeof data.series_data === 'object' ? data.series_data : {}, enumerable: false },
+      });
+      return episodes;
     }).catch(error => { episodeRequests.delete(cacheKey); throw error; });
     episodeRequests.set(cacheKey, request);
   }

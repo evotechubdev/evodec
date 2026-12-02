@@ -59,4 +59,10 @@ test('PWA prepares the initial Home before revealing the selected profile', asyn
   assert.match(app, /action:\s*'get_series'[\s\S]*?\.catch\(\(\) => \{\}\)/);
   assert.match(app, /item\.continueEpisodeLabel = episodeName \? `Epis\\u00f3dio/);
   assert.match(app, /const providerBackdrop = firstHomeImage\(item\.backdrop\)[\s\S]*?return providerBackdrop/);
+  assert.match(app, /url\.origin === MEDIA_BACKEND_URL && url\.pathname\.startsWith\('\/asset\/'\)[\s\S]*?image\.crossOrigin = 'anonymous'/);
+  assert.match(app, /let featureImage = firstHomeImage\(details\.backdrop_path, details\.backdrop\)[\s\S]*?api\.homeFeatureArtwork/);
+  assert.match(app, /mediaBackdropImage[\s\S]*?seriesBackdropImage/);
+  assert.match(app, /async function hydrateShowDetails[\s\S]*?item\.stream_icon[\s\S]*?elements\.modalBackdrop/);
+  assert.doesNotMatch(app, /hydrateShowDetails[\s\S]{0,900}fetchMovieDetails/);
+  assert.match(app, /episodes\.evoSeriesInfo[\s\S]*?elements\.seriesBackdrop/);
 });

@@ -108,6 +108,14 @@ extensionPlayerFrame.title = 'EVOTV Player';
 extensionPlayerFrame.allow = 'autoplay; fullscreen; picture-in-picture';
 extensionPlayerFrame.hidden = true;
 $('#trailer-player').insertAdjacentElement('afterend', extensionPlayerFrame);
+const mediaBackdropImage = document.createElement('img');
+mediaBackdropImage.id = 'media-backdrop'; mediaBackdropImage.className = 'media-backdrop';
+mediaBackdropImage.alt = ''; mediaBackdropImage.setAttribute('aria-hidden', 'true'); mediaBackdropImage.hidden = true;
+$('#media-modal .media-layout').prepend(mediaBackdropImage);
+const seriesBackdropImage = document.createElement('img');
+seriesBackdropImage.id = 'series-backdrop'; seriesBackdropImage.className = 'series-backdrop';
+seriesBackdropImage.alt = ''; seriesBackdropImage.setAttribute('aria-hidden', 'true'); seriesBackdropImage.hidden = true;
+$('#series-dialog .series-header').prepend(seriesBackdropImage);
 const elements = {
   loginScreen: $('#login-screen'), profileScreen: $('#profile-screen'), appScreen: $('#app-screen'),
   profileLoadingOverlay: $('#profile-loading-overlay'),
@@ -136,12 +144,12 @@ const elements = {
   notice: $('#app-notice'), search: $('#catalog-search'), searchLabel: $('.pc-search-box'), category: $('#category-filter'), categoryStrip: $('#category-strip'),
   grid: $('#catalog-grid'), status: $('#app-status'), sentinel: $('#load-sentinel'),
   seriesDialog: $('#series-dialog'), seriesCover: $('#series-cover'), seriesTitle: $('#series-title'),
-  seriesPlot: $('#series-plot'), seriesLoading: $('#series-loading'), seasonTabs: $('#season-tabs'), episodeList: $('#episode-list'),
+  seriesPlot: $('#series-plot'), seriesBackdrop: seriesBackdropImage, seriesLoading: $('#series-loading'), seasonTabs: $('#season-tabs'), episodeList: $('#episode-list'),
   liveChoiceList: $('#live-choice-list'),
   showParts: null,
   closeSeries: $('#close-series'), favoriteSeries: $('#favorite-series'), favoriteEpisodesFilter: $('#favorite-episodes-filter'),
   modal: $('#media-modal'), modalTitle: $('#media-title'), modalMeta: $('#media-meta'),
-  modalImage: $('#media-image'), modalSynopsis: $('#media-synopsis'), video: $('#media-player'), trailerPlayer: $('#trailer-player'), extensionPlayer: extensionPlayerFrame, playerMessage: $('#player-message'),
+  modalImage: $('#media-image'), modalBackdrop: mediaBackdropImage, modalSynopsis: $('#media-synopsis'), video: $('#media-player'), trailerPlayer: $('#trailer-player'), extensionPlayer: extensionPlayerFrame, playerMessage: $('#player-message'),
   mediaKind: $('#media-kind'), playerSurface: $('.media-player-surface'), playerToolbar: $('#media-player-toolbar'),
   volumeButton: $('#media-volume-button'), volumeSlider: $('#media-volume'), maximizeScreen: $('#maximize-media-screen'),
   play: $('#play-media'), trailer: $('#trailer-media'), openLiveScreen: $('#open-live-screen'), close: $('#close-modal'),
@@ -578,6 +586,22 @@ function safeImage(value) {
   } catch { return ''; }
 }
 
+function assignImageSource(image, value) {
+  const source = safeImage(value);
+  if (!source) return false;
+  try {
+    const url = new URL(source);
+    if (url.origin === MEDIA_BACKEND_URL && url.pathname.startsWith('/asset/')) image.crossOrigin = 'anonymous';
+  } catch { return false; }
+  image.src = source;
+  return true;
+}
+
+function clearModalBackdrop() {
+  elements.modalBackdrop.hidden = true;
+  elements.modalBackdrop.removeAttribute('src');
+}
+
 function mediaCandidates(item) {
   if (item.kind === 'live') return /^\d{1,20}$/.test(String(item.stream_id || '')) ? [`live:${item.stream_id}`] : [];
   if (item.kind === 'show') return /^\d{1,20}$/.test(String(item.stream_id || '')) ? [`show:${item.stream_id}`] : [];
@@ -768,7 +792,7 @@ function renderGrid() {
     });
     const poster = document.createElement('span'); poster.className = `catalog-poster${item.kind === 'live' ? ' channel-poster' : ''}`;
     const image = document.createElement('img'); image.loading = 'lazy'; image.decoding = 'async'; image.alt = '';
-    image.src = safeImage(item.stream_icon) || './assets/media-placeholder.svg';
+    if (!assignImageSource(image, item.stream_icon)) image.src = './assets/media-placeholder.svg';
     image.addEventListener('error', () => {
       image.src = item.evo_show_kind ? './assets/fallback-shows.png' : './assets/media-placeholder.svg';
     }, { once: true });
@@ -1285,8 +1309,16 @@ async function hydrateMovieDetails(item) {
     if (!elements.modal.open || state.selected !== item) return;
     elements.modalTitle.textContent = item.name || 'Sem título';
     elements.modalSynopsis.textContent = synopsisFrom(item);
-    const image = safeImage(item.stream_icon);
-    if (image) elements.modalImage.src = image;
+    let featureImage = firstHomeImage(details.backdrop_path, details.backdrop);
+    if (!featureImage) {
+      featureImage = await api.homeFeatureArtwork(state.auth, state.session, 'movie', item.stream_id).catch(() => '');
+      if (!elements.modal.open || state.selected !== item) return;
+    }
+    const posterImage = firstHomeImage(details.stream_icon, details.movie_image, details.cover_big, item.stream_icon);
+    if (posterImage) assignImageSource(elements.modalImage, posterImage);
+    if (featureImage && featureImage !== posterImage && assignImageSource(elements.modalBackdrop, featureImage)) {
+      elements.modalBackdrop.hidden = false;
+    }
     const trailer = trailerFrom(item);
     elements.trailer.dataset.url = trailer;
     elements.trailer.disabled = !trailer;
@@ -1297,6 +1329,14 @@ async function hydrateMovieDetails(item) {
     elements.modalSynopsis.textContent = synopsisFrom(item);
     elements.trailer.title = 'Trailer não informado';
   }
+}
+
+async function hydrateShowDetails(item) {
+  const featureImage = firstHomeImage(item.backdrop_path, item.backdrop, item.featureImageUrl, item.home_feature_image_url);
+  const posterImage = firstHomeImage(item.stream_icon, item.cover, item.poster);
+  if (!elements.modal.open || state.selected !== item) return;
+  if (posterImage) assignImageSource(elements.modalImage, posterImage);
+  if (featureImage && featureImage !== posterImage && assignImageSource(elements.modalBackdrop, featureImage)) elements.modalBackdrop.hidden = false;
 }
 
 function openItem(item) {
@@ -1344,6 +1384,10 @@ function openItem(item) {
     elements.showParts.append(button);
   });
   elements.modalImage.src = safeImage(item.stream_icon) || './assets/media-placeholder.svg';
+  clearModalBackdrop();
+  const initialFeatureImage = firstHomeImage(item.backdrop_path, item.backdrop, item.featureImageUrl, item.home_feature_image_url);
+  if (initialFeatureImage && initialFeatureImage !== safeImage(item.stream_icon)
+    && assignImageSource(elements.modalBackdrop, initialFeatureImage)) elements.modalBackdrop.hidden = false;
   elements.playerMessage.textContent = '';
   const hasTrailer = item.kind !== 'show' && Boolean(trailerFrom(item));
   elements.trailer.dataset.url = hasTrailer ? trailerFrom(item) : '';
@@ -1358,6 +1402,7 @@ function openItem(item) {
   elements.play.textContent = parts.length ? 'Reproduzir faixa 1' : 'Reproduzir';
   elements.modal.showModal();
   if (item.kind === 'movie') void hydrateMovieDetails(item);
+  else if (item.kind === 'show') void hydrateShowDetails(item);
 }
 
 async function playCustomShowPart(index) {
@@ -1522,6 +1567,7 @@ function openLiveChannel(item, navigation = null) {
   elements.modalSynopsis.textContent = '';
   elements.modalSynopsis.hidden = true;
   elements.modalImage.src = safeImage(item.stream_icon) || './assets/media-placeholder.svg';
+  clearModalBackdrop();
   elements.playerMessage.textContent = '';
   elements.trailer.dataset.url = '';
   elements.trailer.hidden = true;
@@ -1587,6 +1633,7 @@ async function openSeries(series) {
   elements.seriesTitle.textContent = series.name || 'Série';
   elements.seriesCover.src = safeImage(series.cover) || './assets/media-placeholder.svg';
   elements.seriesCover.classList.toggle('hidden', !safeImage(series.cover));
+  elements.seriesBackdrop.hidden = true; elements.seriesBackdrop.removeAttribute('src');
   elements.seriesPlot.textContent = synopsisFrom(series);
   elements.seriesLoading.hidden = false;
   elements.seriesLoading.textContent = 'Carregando temporadas...';
@@ -1611,6 +1658,22 @@ async function openSeries(series) {
       }))
       : await episodesForSeries(state.seriesCatalog, series, idToken, state.session, state.adultView);
     if (!elements.seriesDialog.open || state.activeSeries !== series) return;
+    const seriesInfo = episodes.evoSeriesInfo || {};
+    const seriesData = episodes.evoSeriesData || {};
+    const seriesName = String(seriesInfo.name || seriesInfo.title || seriesData.name || series.name || '').trim();
+    const seriesPoster = firstHomeImage(seriesInfo.cover_big, seriesInfo.cover, seriesData.cover_big, seriesData.cover, series.cover);
+    const seriesFeature = firstHomeImage(seriesInfo.backdrop_path, seriesInfo.backdrop, seriesData.backdrop_path, seriesData.backdrop);
+    if (seriesName) { series.name = seriesName; elements.seriesTitle.textContent = seriesName; }
+    if (seriesPoster) { series.cover = seriesPoster; assignImageSource(elements.seriesCover, seriesPoster); elements.seriesCover.classList.remove('hidden'); }
+    const seriesSynopsis = synopsisText(seriesInfo) || synopsisText(seriesData) || synopsisFrom(series);
+    if (seriesSynopsis) { series.plot = seriesSynopsis; elements.seriesPlot.textContent = seriesSynopsis; }
+    if (seriesFeature && seriesFeature !== seriesPoster && assignImageSource(elements.seriesBackdrop, seriesFeature)) elements.seriesBackdrop.hidden = false;
+    else if (!seriesFeature && /^\d{1,20}$/.test(String(series.series_id || ''))) {
+      void api.homeFeatureArtwork(state.auth, state.session, 'series', series.series_id).then(imageUrl => {
+        if (elements.seriesDialog.open && state.activeSeries === series && imageUrl && imageUrl !== seriesPoster
+          && assignImageSource(elements.seriesBackdrop, imageUrl)) elements.seriesBackdrop.hidden = false;
+      }).catch(() => {});
+    }
     state.activeSeriesEpisodes = episodes;
     renderSeriesDetails();
   } catch (error) {
@@ -2933,6 +2996,7 @@ function openHomeItem(item) {
     elements.modalSynopsis.hidden = false;
     elements.modalSynopsis.textContent = item.information || item.synopsis || '';
     elements.modalImage.src = firstHomeImage(item.featureImageUrl, item.poster) || './assets/media-placeholder.svg';
+    clearModalBackdrop();
     elements.video.hidden = true; elements.play.hidden = true; elements.trailer.hidden = true;
     elements.playerMessage.textContent = '';
     if (!elements.modal.open) elements.modal.showModal();
@@ -2956,7 +3020,7 @@ function createHomeCard(item, index) {
   card.setAttribute('aria-label', `Abrir ${item.title || 'conte\u00fado'}`);
   const poster = document.createElement('span'); poster.className = 'home-card-poster';
   const image = document.createElement('img'); image.alt = ''; image.loading = 'lazy'; image.decoding = 'async';
-  image.src = firstHomeImage(item.poster) || './assets/media-placeholder.svg';
+  if (!assignImageSource(image, firstHomeImage(item.poster))) image.src = './assets/media-placeholder.svg';
   image.addEventListener('error', () => { image.src = './assets/media-placeholder.svg'; }, { once: true });
   const play = document.createElement('span'); play.className = 'poster-play'; poster.append(image, play);
   if (!item.continueWatching && item.kind !== 'news') {
@@ -3118,6 +3182,10 @@ function preloadHomeImage(url) {
   if (!url) return Promise.resolve(false);
   return new Promise(resolve => {
     const image = new Image();
+    try {
+      const parsed = new URL(url);
+      if (parsed.origin === MEDIA_BACKEND_URL && parsed.pathname.startsWith('/asset/')) image.crossOrigin = 'anonymous';
+    } catch { return resolve(false); }
     const timer = window.setTimeout(() => resolve(false), 15_000);
     const finish = loaded => { window.clearTimeout(timer); resolve(loaded); };
     image.addEventListener('load', () => finish(true), { once: true });
