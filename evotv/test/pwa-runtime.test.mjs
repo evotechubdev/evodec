@@ -19,6 +19,11 @@ test('PWA consumes the unified backend and never the retired app backend', async
   assert.doesNotMatch(files[0], /debugMediaPlayback|LINK HTTP COMPLETO|LINK HTTPS FINAL/);
 });
 
+test('PWA does not globally isolate cross-origin artwork', async () => {
+  const [app, worker] = await Promise.all([source('app.js'), source('sw.js')]);
+  assert.doesNotMatch(`${app}\n${worker}`, /Cross-Origin-Embedder-Policy|Cross-Origin-Opener-Policy|set-isolation-policy|isolateNavigation/);
+});
+
 test('PWA cache version and application version stay in lockstep', async () => {
   const [auth, worker] = await Promise.all([source('auth-api.js'), source('sw.js')]);
   const version = /APP_PWA_VERSION = '([^']+)'/.exec(auth)?.[1];

@@ -1,10 +1,8 @@
 // Marte-06: mininovelas próprias reproduzidas no PWA com ticket web e sem a ponte IPTV.
 // Mantém a reprodução de filmes, séries, canais e shows pelo EVOTV Link Bridge 1.12.1.
-const CACHE = 'Marte-06c4eb47c5d8c83b8320662aeef796d6ecf9bc8941c39ade493fad4d41dbbc2df8';
+const CACHE = 'Marte-06074625534c60c1efc8babd092db4ba5a7b7a773c803eabd1b271cb4cf751258a';
 // Reload the cached app shell when the live player overlay changes.
 // Refresh the shell for backend-shared profile photos.
-const ISOLATION_CACHE = 'evotv-cross-origin-isolation-v1';
-const ISOLATION_POLICY_URL = new URL('./.cross-origin-isolation-policy', self.location.href).href;
 const APP_SHELL = [
   './',
   './index.html',
@@ -28,41 +26,12 @@ const APP_SHELL = [
   './assets/icon-512.png',
 ];
 
-async function isolationPolicy() {
-  const cache = await caches.open(ISOLATION_CACHE);
-  const stored = await cache.match(ISOLATION_POLICY_URL);
-  return stored ? stored.text() : 'credentialless';
-}
-
-async function isolateNavigation(response) {
-  if (!response || response.type === 'opaque' || response.status === 0) return response;
-  const policy = await isolationPolicy();
-  const headers = new Headers(response.headers);
-  headers.set('Cross-Origin-Opener-Policy', 'same-origin');
-  headers.set('Cross-Origin-Embedder-Policy', policy);
-  headers.set('Permissions-Policy', 'cross-origin-isolated=(self "https://evotv-media-relay.evotechubdev.workers.dev")');
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
-}
-
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE && key !== ISOLATION_CACHE).map((key) => caches.delete(key)))).then(() => self.clients.claim()));
-});
-
-self.addEventListener('message', (event) => {
-  if (event.data?.type !== 'evotv:set-isolation-policy') return;
-  const policy = event.data.policy;
-  if (!['credentialless', 'require-corp'].includes(policy)) return;
-  event.waitUntil(caches.open(ISOLATION_CACHE)
-    .then((cache) => cache.put(ISOLATION_POLICY_URL, new Response(policy)))
-    .then(() => event.ports[0]?.postMessage({ ok: true, policy })));
+  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)))).then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', (event) => {
@@ -77,10 +46,10 @@ self.addEventListener('fetch', (event) => {
           const responseCopy = response.clone();
           void caches.open(CACHE).then(cache => cache.put(event.request, responseCopy)).catch(() => {});
         }
-        return isolateNavigation(response);
+        return response;
       } catch {
         const fallback = cached || await caches.match(new URL('./index.html', self.registration.scope).href);
-        return isolateNavigation(fallback);
+        return fallback;
       }
     }
     if (cached) return cached;
