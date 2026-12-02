@@ -2690,7 +2690,10 @@ async function selectProfileWithPin(profile, pin, rememberPin, fromVault = false
     await persistAuthOnDevice();
     state.pendingProfile = 0; elements.profilePin.value = '';
     if (elements.profilePinDialog.open) elements.profilePinDialog.close();
-    updateSessionUi(); showScreen('app'); void enterHomeView(); startSessionWatcher();
+    updateSessionUi();
+    const homeReady = await enterHomeView();
+    if (!homeReady || !state.session) throw new Error('N\u00e3o foi poss\u00edvel preparar a Home deste perfil. Tente novamente.');
+    showScreen('app'); startSessionWatcher();
     if (bridgeSetupError) notice(`Perfil aberto. A configuração automática da ponte não foi concluída: ${readableError(bridgeSetupError)}`);
     void prefetchProviderMovieSeries(state.auth, state.session);
   } catch (error) {
@@ -3000,11 +3003,17 @@ function renderHome() {
   const active = rows.find(row => row.key === state.homeTab) || rows[0];
   const items = active?.items || [];
   if (!items.includes(state.homeSelection)) state.homeSelection = items[0] || null;
-  const root = document.createElement('div'); root.className = 'home-dashboard';
+  const root = document.createElement('div');
+  root.className = `home-dashboard${active.key === 'continueWatching' ? ' is-continue-watching' : ''}`;
   const tabs = document.createElement('nav'); tabs.className = 'home-tabs'; tabs.setAttribute('aria-label', 'Se\u00e7\u00f5es da Home');
-  for (const row of rows) {
+  for (const [rowIndex, row] of rows.entries()) {
+    if (rowIndex > 0) {
+      const separator = document.createElement('span'); separator.className = 'home-tab-separator';
+      separator.setAttribute('aria-hidden', 'true'); separator.textContent = '|'; tabs.append(separator);
+    }
     const tab = document.createElement('button'); tab.type = 'button'; tab.className = `home-tab${row.key === active.key ? ' active' : ''}`;
-    tab.textContent = row.title; tab.setAttribute('aria-pressed', String(row.key === active.key));
+    tab.textContent = String(rowIndex + 1); tab.title = row.title; tab.setAttribute('aria-label', row.title);
+    tab.setAttribute('aria-pressed', String(row.key === active.key));
     tab.addEventListener('click', () => { state.homeTab = row.key; state.homeSelection = row.items[0] || null; renderHome(); });
     tabs.append(tab);
   }
@@ -3013,7 +3022,7 @@ function renderHome() {
   const row = document.createElement('section'); row.className = 'home-row';
   const heading = document.createElement('h2'); heading.textContent = active.title;
   const track = document.createElement('div'); track.className = 'home-row-track';
-  if (items.length) track.append(...items.slice(0, 12).map(createHomeCard));
+  if (items.length) track.append(...items.slice(0, 5).map(createHomeCard));
   else {
     const empty = document.createElement('p'); empty.className = 'home-empty';
     empty.textContent = active.key === 'newItems' ? 'As novidades aparecer\u00e3o aqui.' : 'Os conte\u00fados desta se\u00e7\u00e3o aparecer\u00e3o aqui conforme forem assistidos.';
@@ -3179,7 +3188,7 @@ async function enterHomeView() {
       item.backdrop = firstHomeImage(details.backdrop_path, details.backdrop, item.backdrop);
     }));
     if (generation !== state.homeLoadGeneration || state.activeSection !== 'home' || !state.session) return;
-    const newItems = (Array.isArray(news.items) ? news.items : []).slice(0, 12).map(item => ({
+    const newItems = (Array.isArray(news.items) ? news.items : []).slice(0, 5).map(item => ({
       id: `news-${String(item.id || '')}`, kind: 'news', title: String(item.title || ''),
       poster: firstHomeImage(item.cardImage), featureImageUrl: firstHomeImage(item.featureImage),
       synopsis: String(item.synopsis || ''), information: String(item.information || ''),
@@ -3200,13 +3209,14 @@ async function enterHomeView() {
     if (featured && ['movie', 'series'].includes(featured.kind)) {
       let artworkTimer = 0;
       const firstItems = firstRow.slice(0, 5);
-      const artworkRequest = Promise.allSettled(firstItems.map(item => hydrateHomeFeatureArtwork(item, generation)));
+      await Promise.allSettled(firstItems.map(item => hydrateHomeFeatureArtwork(item, generation)));
+      if (generation !== state.homeLoadGeneration || state.activeSection !== 'home' || !state.session) return;
       const imageRequest = Promise.allSettled(firstItems.flatMap(item => [
         item.poster,
         item.tmdbFeatureImageUrl,
         item.backdrop,
       ]).filter(Boolean).map(preloadHomeImage));
-      await Promise.race([Promise.all([artworkRequest, imageRequest]), new Promise(resolve => { artworkTimer = window.setTimeout(resolve, 7_000); })]);
+      await Promise.race([imageRequest, new Promise(resolve => { artworkTimer = window.setTimeout(resolve, 15_000); })]);
       window.clearTimeout(artworkTimer);
       if (generation !== state.homeLoadGeneration || state.activeSection !== 'home' || !state.session) return;
     }
@@ -3223,10 +3233,12 @@ async function enterHomeView() {
       .then(() => {
         if (generation === state.homeLoadGeneration && state.activeSection === 'home' && state.session) renderHome();
       });
+    return true;
   } catch (error) {
     if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return;
     elements.status.textContent = `N\u00e3o foi poss\u00edvel carregar a Home (${readableError(error)}).`;
     elements.status.parentElement.hidden = false; elements.status.classList.add('error');
+    return false;
   }
 }
 

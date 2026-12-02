@@ -492,6 +492,7 @@ body.catalog-page .catalog-grid {
 body.catalog-page .catalog-grid.home-mode { display: block; overflow-y: auto; padding: 5px 6px 36px 0; }
 .home-dashboard { display: grid; gap: 20px; min-width: 0; }
 .home-tabs { display: flex; gap: 8px; overflow-x: auto; padding: 1px 1px 3px; scrollbar-width: thin; }
+.home-tab-separator { align-self: center; color: #3e4652; font-size: 12px; }
 .home-tab {
   min-height: 34px;
   flex: 0 0 auto;
@@ -541,6 +542,69 @@ body.catalog-page .catalog-grid.home-mode { display: block; overflow-y: auto; pa
 .home-card-copy strong { color: #f3f5f8; font-size: 11px; }
 .home-card-copy small { color: #6f7783; font-size: 9px; }
 .home-empty { min-width: min(580px, calc(100vw - 150px)); margin: 0; padding: 32px; border: 1px dashed #323844; border-radius: 12px; color: #747d8a; background: #101319; text-align: center; }
+
+@media (min-width: 701px) {
+  .home-dashboard.is-continue-watching {
+    position: relative;
+    height: max(590px, calc(100dvh - 142px));
+    min-height: 590px;
+    overflow: hidden;
+    border: 1px solid var(--pc-line);
+    border-radius: 18px;
+    background: #080b10;
+  }
+  .home-dashboard.is-continue-watching > .home-tabs {
+    position: absolute;
+    z-index: 5;
+    top: 18px;
+    left: 22px;
+    right: 22px;
+  }
+  .home-dashboard.is-continue-watching > .home-hero {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    min-height: 100%;
+    display: block;
+    border: 0;
+    border-radius: 0;
+  }
+  .home-dashboard.is-continue-watching .home-hero-artwork { position: absolute; inset: 0; min-height: 100%; }
+  .home-dashboard.is-continue-watching .home-hero-artwork::after {
+    background: linear-gradient(90deg, rgba(6,9,14,.92) 0%, rgba(6,9,14,.64) 42%, rgba(6,9,14,.08) 78%),
+      linear-gradient(0deg, #080b10 0%, transparent 48%);
+  }
+  .home-dashboard.is-continue-watching .home-hero-artwork img { object-position: center top; }
+  .home-dashboard.is-continue-watching .home-hero-copy {
+    position: absolute;
+    z-index: 2;
+    left: 0;
+    top: 70px;
+    bottom: 205px;
+    width: min(58%, 760px);
+    justify-content: center;
+    padding: 28px clamp(30px, 5vw, 72px);
+  }
+  .home-dashboard.is-continue-watching .home-hero-copy h2 { font-size: clamp(38px, 5vw, 72px); }
+  .home-dashboard.is-continue-watching .home-hero-synopsis {
+    max-width: 700px;
+    font-size: clamp(14px, 1.15vw, 18px);
+    line-height: 1.65;
+    -webkit-line-clamp: 6;
+  }
+  .home-dashboard.is-continue-watching > .home-row {
+    position: absolute;
+    z-index: 4;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 52px 28px 18px;
+    background: linear-gradient(0deg, rgba(8,11,16,.98) 0%, rgba(8,11,16,.86) 58%, transparent 100%);
+  }
+  .home-dashboard.is-continue-watching > .home-row > h2 { margin-bottom: 8px; }
+  .home-dashboard.is-continue-watching .home-row-track { grid-auto-columns: minmax(100px, 128px); padding-bottom: 3px; }
+  .home-dashboard.is-continue-watching .home-card-copy { display: none; }
+}
 body.catalog-page .catalog-card {
   min-width: 0;
   display: block;

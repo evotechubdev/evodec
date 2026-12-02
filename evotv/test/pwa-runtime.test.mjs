@@ -32,3 +32,15 @@ test('standalone live screen accepts only the fixed Cloudflare relay', async () 
   assert.match(screen, /url\.origin !== MEDIA_PROXY_ORIGIN/);
   assert.match(screen, /url\.pathname\.startsWith\('\/open-stream\/'\)/);
 });
+
+test('PWA prepares the initial Home before revealing the selected profile', async () => {
+  const [app, styles] = await Promise.all([source('app.js'), source('styles.css')]);
+  assert.match(app, /updateSessionUi\(\);\s*const homeReady = await enterHomeView\(\);[\s\S]*?showScreen\('app'\)/);
+  assert.doesNotMatch(app, /showScreen\('app'\);\s*void enterHomeView\(\)/);
+  assert.match(app, /await Promise\.allSettled\(firstItems\.map\(item => hydrateHomeFeatureArtwork\(item, generation\)\)\);[\s\S]*?item\.tmdbFeatureImageUrl[\s\S]*?map\(preloadHomeImage\)/);
+  assert.match(app, /items\.slice\(0, 5\)\.map\(createHomeCard\)/);
+  assert.match(app, /news\.items\) \? news\.items : \[\]\)\.slice\(0, 5\)/);
+  assert.match(app, /active\.key === 'continueWatching' \? ' is-continue-watching' : ''/);
+  assert.match(styles, /\.home-dashboard\.is-continue-watching[\s\S]*?height:\s*max\(590px, calc\(100dvh - 142px\)\)/);
+  assert.match(styles, /\.home-dashboard\.is-continue-watching > \.home-row[\s\S]*?position:\s*absolute[\s\S]*?bottom:\s*0/);
+});
