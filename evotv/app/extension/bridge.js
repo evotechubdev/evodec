@@ -22,12 +22,24 @@ window.addEventListener('message', event => {
     const requestId = String(event.data.requestId || '');
     if (/^[a-zA-Z0-9-]{8,80}$/.test(requestId)) {
       const runtime = extensionRuntime();
-      window.postMessage({
-        type: readyType,
-        requestId,
-        runtimeAvailable: Boolean(runtime),
-        extensionVersion: runtime?.getManifest?.().version || '',
-      }, location.origin);
+      if (!runtime) {
+        window.postMessage({ type: readyType, requestId, runtimeAvailable: false, extensionVersion: '' }, location.origin);
+      } else {
+        runtime.sendMessage({ type: 'evotv-extension-health' }).then(response => {
+          window.postMessage({
+            type: readyType,
+            requestId,
+            runtimeAvailable: response?.ok === true,
+            extensionVersion: runtime.getManifest?.().version || '',
+            error: response?.ok === true ? '' : String(response?.error || 'PLAYER_ASSET_UNAVAILABLE'),
+          }, location.origin);
+        }).catch(() => {
+          window.postMessage({
+            type: readyType, requestId, runtimeAvailable: false,
+            extensionVersion: runtime.getManifest?.().version || '', error: 'PLAYER_ASSET_UNAVAILABLE',
+          }, location.origin);
+        });
+      }
     }
     return;
   }

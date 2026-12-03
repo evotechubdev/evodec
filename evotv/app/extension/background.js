@@ -12,6 +12,7 @@ const forwardedResponseHeaders = [
   'accept-ranges', 'cache-control', 'content-disposition', 'content-length',
   'content-range', 'content-type', 'etag', 'last-modified',
 ];
+const requiredPlayerAssets = ['player.html', 'player.css', 'player.js', 'vendor/mpegts.js'];
 
 function validMediaId(value) {
   const id = String(value || '').trim();
@@ -167,7 +168,19 @@ function playerToken() {
   return crypto.randomUUID().replace(/-/g, '');
 }
 
+async function assertPlayerAssetsAvailable() {
+  try {
+    const responses = await Promise.all(requiredPlayerAssets.map(asset => (
+      fetch(chrome.runtime.getURL(asset), { cache: 'no-store' })
+    )));
+    if (responses.some(response => !response.ok)) throw new Error('PLAYER_ASSET_UNAVAILABLE');
+  } catch {
+    throw new Error('PLAYER_ASSET_UNAVAILABLE');
+  }
+}
+
 async function prepareMediaPlayer(result) {
+  await assertPlayerAssetsAvailable();
   const token = playerToken();
   await chrome.storage.session.set({
     [`player:${token}`]: {
@@ -263,6 +276,12 @@ self.addEventListener('fetch', event => {
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.type === 'evotv-extension-health') {
+    assertPlayerAssetsAvailable()
+      .then(() => sendResponse({ ok: true }))
+      .catch(error => sendResponse({ ok: false, error: String(error?.message || 'PLAYER_ASSET_UNAVAILABLE') }));
+    return true;
+  }
   if (message?.type === 'evotv-playback-key') {
     EvotvPlaybackGrant.ensureKey()
       .then(result => sendResponse({ ok: true, publicKey: result.publicKey }))

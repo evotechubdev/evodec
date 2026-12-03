@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "EVOTV Link Bridge",
-  "version": "1.12.1",
+  "version": "1.12.2",
   "description": "Reproduz filmes, canais, episódios e shows do EVOTV com ativação automática pelo perfil.",
   "permissions": ["storage", "webRequest"],
   "host_permissions": [

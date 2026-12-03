@@ -1,6 +1,6 @@
 export const FIREBASE_API_KEY = 'AIzaSyDbSMFXN6pmkqfhtBm3no2bXoAbyT_FoAo';
 export const APP_PWA_VERSION = 'Marte-06';
-export const APP_PWA_VERSION_CODE = '69cabafdefeef83925af4c94f26e59ef4867e740a7de4538f6e28895f342f2d2';
+export const APP_PWA_VERSION_CODE = '8dcf6c72a5a769a85e207d8e1fd164ce98fb9821b18f994e2e4f34c16360abbe';
 export const APP_PWA_CACHE_ID = `${APP_PWA_VERSION}${APP_PWA_VERSION_CODE}`;
 const FIREBASE_AUTH_URL = `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FIREBASE_API_KEY}`;
 const FIREBASE_REFRESH_URL = `https://securetoken.googleapis.com/v1/token?key=${FIREBASE_API_KEY}`;
@@ -105,6 +105,42 @@ export class EvoAuthApi {
 
   homeData(auth, session) {
     return this.backend('/api/home/data', auth, { headers: sessionHeaders(session) });
+  }
+
+  homeRating(auth, session, kind, id) {
+    const type = String(kind || '').trim().toLowerCase();
+    const mediaId = String(id || '').trim();
+    if (!['movie', 'series'].includes(type) || !/^\d{1,20}$/.test(mediaId)) {
+      throw new EvoApiError('Conteúdo inválido para avaliação.');
+    }
+    return this.backend(`/api/home/rating/${encodeURIComponent(type)}/${encodeURIComponent(mediaId)}`, auth, {
+      headers: sessionHeaders(session),
+    });
+  }
+
+  voteHome(auth, session, type, id, rating, media = {}) {
+    const kind = String(type || '').trim().toLowerCase();
+    const mediaId = String(id || '').trim();
+    const value = Number(rating);
+    if (!['movie', 'series'].includes(kind) || !/^\d{1,20}$/.test(mediaId)
+      || !Number.isInteger(value) || value < 1 || value > 5) {
+      throw new EvoApiError('Avaliação inválida.');
+    }
+    return this.backend('/api/home/vote', auth, {
+      method: 'POST',
+      headers: sessionHeaders(session),
+      body: JSON.stringify({
+        type: kind,
+        id: mediaId,
+        rating: value,
+        media: {
+          kind,
+          id: mediaId,
+          title: String(media?.title || '').slice(0, 160),
+          poster: String(media?.poster || '').slice(0, 512),
+        },
+      }),
+    });
   }
 
   playbackContinue(auth, session) {

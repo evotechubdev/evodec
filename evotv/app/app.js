@@ -108,6 +108,25 @@ extensionPlayerFrame.title = 'EVOTV Player';
 extensionPlayerFrame.allow = 'autoplay; fullscreen; picture-in-picture';
 extensionPlayerFrame.hidden = true;
 $('#trailer-player').insertAdjacentElement('afterend', extensionPlayerFrame);
+function createRatingUi(prefix, buttonClass, label) {
+  const button = document.createElement('button');
+  button.id = `rate-${prefix}`; button.className = buttonClass; button.type = 'button';
+  button.textContent = `🏆 ${label}`; button.hidden = true;
+  button.setAttribute('aria-expanded', 'false'); button.setAttribute('aria-controls', `${prefix}-rating-panel`);
+  const panel = document.createElement('div'); panel.id = `${prefix}-rating-panel`; panel.className = 'rating-panel'; panel.hidden = true;
+  const options = document.createElement('div'); options.id = `${prefix}-rating-options`; options.className = 'rating-options';
+  options.setAttribute('role', 'group'); options.setAttribute('aria-label', 'Escolha a quantidade de taças');
+  const status = document.createElement('p'); status.id = `${prefix}-rating-status`; status.className = 'media-rating-status';
+  status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
+  panel.append(options, status);
+  return { button, panel, options, status };
+}
+const mediaRatingUi = createRatingUi('media', 'detail-action', 'Avaliar');
+$('#trailer-media').insertAdjacentElement('afterend', mediaRatingUi.button);
+$('.media-detail-actions').insertAdjacentElement('afterend', mediaRatingUi.panel);
+const seriesRatingUi = createRatingUi('series', 'series-detail-button secondary', 'Avaliar a série');
+$('#favorite-series').insertAdjacentElement('afterend', seriesRatingUi.button);
+$('.series-detail-actions').insertAdjacentElement('afterend', seriesRatingUi.panel);
 const mediaBackdropImage = document.createElement('img');
 mediaBackdropImage.id = 'media-backdrop'; mediaBackdropImage.className = 'media-backdrop';
 mediaBackdropImage.alt = ''; mediaBackdropImage.setAttribute('aria-hidden', 'true'); mediaBackdropImage.hidden = true;
@@ -145,6 +164,7 @@ const elements = {
   grid: $('#catalog-grid'), status: $('#app-status'), sentinel: $('#load-sentinel'),
   seriesDialog: $('#series-dialog'), seriesCover: $('#series-cover'), seriesTitle: $('#series-title'),
   seriesPlot: $('#series-plot'), seriesBackdrop: seriesBackdropImage, seriesLoading: $('#series-loading'), seasonTabs: $('#season-tabs'), episodeList: $('#episode-list'),
+  rateSeries: seriesRatingUi.button, seriesRatingPanel: seriesRatingUi.panel, seriesRatingOptions: seriesRatingUi.options, seriesRatingStatus: seriesRatingUi.status,
   liveChoiceList: $('#live-choice-list'),
   showParts: null,
   closeSeries: $('#close-series'), favoriteSeries: $('#favorite-series'), favoriteEpisodesFilter: $('#favorite-episodes-filter'),
@@ -153,6 +173,7 @@ const elements = {
   mediaKind: $('#media-kind'), playerSurface: $('.media-player-surface'), playerToolbar: $('#media-player-toolbar'),
   volumeButton: $('#media-volume-button'), volumeSlider: $('#media-volume'), maximizeScreen: $('#maximize-media-screen'),
   play: $('#play-media'), trailer: $('#trailer-media'), openLiveScreen: $('#open-live-screen'), close: $('#close-modal'),
+  rateMedia: mediaRatingUi.button, mediaRatingPanel: mediaRatingUi.panel, mediaRatingOptions: mediaRatingUi.options, mediaRatingStatus: mediaRatingUi.status,
   previousLiveChannel: $('#previous-live-channel'), nextLiveChannel: $('#next-live-channel'),
   miniLiveDock: $('#live-mini-dock'), viewButtons: $$('[data-view]'),
 };
@@ -217,6 +238,7 @@ function readableError(error) {
   if (code === 'PWA_EXTENSION_REQUIRED') return 'A extensão EVOTV Link Bridge é obrigatória para acessar este PWA. Instale ou recarregue a extensão e tente novamente.';
   if (code === 'PWA_EXTENSION_UPDATE_REQUIRED') return 'A extensão EVOTV Link Bridge instalada não corresponde à versão exigida. Atualize a extensão e tente novamente.';
   if (code === 'PWA_EXTENSION_VERSION_UNAVAILABLE') return 'A versão obrigatória da extensão não foi configurada corretamente no Firebase.';
+  if (code === 'PLAYER_ASSET_UNAVAILABLE') return 'A pasta local da extensão EVOTV foi movida ou não está mais acessível. Remova a extensão antiga, carregue novamente a pasta extension no disco E e reabra o PWA.';
   if (code === 'PROVIDER_CREDENTIALS_REQUIRED') return 'A ponte automática ainda não foi ativada. Entre novamente e selecione um perfil no PWA.';
   if (code === 'PROVIDER_CREDENTIALS_EXPIRED') return 'A autorização automática da ponte expirou. Selecione o perfil novamente.';
   if (['PLAYBACK_GRANT_INVALID', 'PLAYBACK_KEY_INVALID', 'PLAYBACK_KEY_MISSING', 'PLAYBACK_GRANT_MISSING'].includes(code)) return 'A extensão não conseguiu validar a autorização automática. Recarregue a extensão e selecione o perfil novamente.';
@@ -239,6 +261,175 @@ function readableError(error) {
   if (code === 'MOVIE_ROUTE_CHANGED') return 'A rota deste filme mudou e precisa ser atualizada no catálogo.';
   if (code === 'SERVICE_NOT_CONFIGURED') return 'O backend do app ainda não concluiu a configuração de mídia.';
   return String(error?.message || error || 'Não foi possível concluir a operação.').replace(/\bIPTV\b/gi, 'TV');
+}
+
+let ratingRequestSequence = 0;
+
+function ratingView(kind) {
+  return kind === 'series'
+    ? { button: elements.rateSeries, panel: elements.seriesRatingPanel, options: elements.seriesRatingOptions, status: elements.seriesRatingStatus }
+    : { button: elements.rateMedia, panel: elements.mediaRatingPanel, options: elements.mediaRatingOptions, status: elements.mediaRatingStatus };
+}
+
+function ratingMedia(kind) {
+  const item = kind === 'series' ? state.activeSeries : state.selected;
+  const id = String(kind === 'series'
+    ? (item?.series_id ?? item?.id ?? '')
+    : (item?.stream_id ?? item?.vod_id ?? item?.id ?? ''));
+  if (!item || !['movie', 'series'].includes(kind) || !/^\d{1,20}$/.test(id)) return null;
+  return {
+    kind,
+    id,
+    title: String(item.name || item.title || (kind === 'series' ? 'Série' : 'Filme')).slice(0, 160),
+    poster: firstHomeImage(item.cover, item.stream_icon, item.poster).slice(0, 512),
+  };
+}
+
+function resetRatingUi(kind, showButton = false) {
+  const view = ratingView(kind);
+  view.panel.dataset.requestId = '';
+  view.panel.hidden = true;
+  view.options.replaceChildren();
+  view.status.textContent = '';
+  view.button.disabled = false;
+  view.button.hidden = !showButton;
+  view.button.setAttribute('aria-expanded', 'false');
+}
+
+function ratingTrophyIcon(selected = false) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+  svg.classList.add('rating-trophy-icon');
+  const paths = [
+    ['M7 3h10v4a5 5 0 0 1-10 0V3Z', selected ? '#f5bd45' : 'none'],
+    ['M7 5H4v2a4 4 0 0 0 4 4M17 5h3v2a4 4 0 0 1-4 4', 'none'],
+    ['M12 12v6M8 21h8M9 18h6', 'none'],
+  ];
+  for (const [data, fill] of paths) {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', data); path.setAttribute('fill', fill);
+    path.setAttribute('stroke', selected ? '#f5bd45' : '#7f8793');
+    path.setAttribute('stroke-width', '1.7'); path.setAttribute('stroke-linecap', 'round'); path.setAttribute('stroke-linejoin', 'round');
+    svg.append(path);
+  }
+  return svg;
+}
+
+function renderRatingOptions(kind, selectedRating) {
+  const view = ratingView(kind);
+  view.options.replaceChildren(...Array.from({ length: 5 }, (_unused, index) => {
+    const rating = index + 1;
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = `rating-choice${rating <= selectedRating ? ' selected' : ''}`;
+    button.dataset.rating = String(rating); button.title = `Avaliar com ${rating} ${rating === 1 ? 'taça' : 'taças'}`;
+    button.setAttribute('aria-label', button.title); button.setAttribute('aria-pressed', String(rating === selectedRating));
+    button.append(ratingTrophyIcon(rating <= selectedRating));
+    button.addEventListener('click', () => { void saveRating(kind, rating); });
+    return button;
+  }));
+}
+
+function formatRatingSummary(votes, average) {
+  const count = Math.max(0, Number(votes) || 0);
+  if (!count) return 'Esta mídia ainda não recebeu votos.';
+  return `Média de ${(Number(average) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} taças · ${count.toLocaleString('pt-BR')} ${count === 1 ? 'voto' : 'votos'}`;
+}
+
+async function loadHomeRating(media) {
+  try {
+    return await api.homeRating(state.auth, state.session, media.kind, media.id);
+  } catch (error) {
+    const missingRoute = Number(error?.status) === 404 || error?.code === 'ROUTE_NOT_FOUND'
+      || /rota não encontrada/i.test(String(error?.message || ''));
+    if (!missingRoute) throw error;
+    const data = await api.homeData(state.auth, state.session);
+    const entries = ['movies', 'series', 'topRatedMovies', 'topRatedSeries']
+      .flatMap(key => Array.isArray(data?.[key]) ? data[key] : []);
+    const item = entries.find(entry => entry.kind === media.kind && String(entry.id) === media.id);
+    const ratingVotes = Number(item?.ratingVotes) || 0;
+    const ratingStars = Number(item?.ratingStars) || 0;
+    return { myRating: Number(item?.myRating) || 0, ratingVotes, ratingAverage: ratingVotes ? ratingStars / ratingVotes : 0 };
+  }
+}
+
+async function toggleRating(kind) {
+  const view = ratingView(kind);
+  const media = ratingMedia(kind);
+  if (!media || !state.session) return;
+  if (!view.panel.hidden) {
+    view.panel.dataset.requestId = '';
+    view.panel.hidden = true; view.button.setAttribute('aria-expanded', 'false');
+    return;
+  }
+  const requestId = String(++ratingRequestSequence);
+  view.panel.dataset.requestId = requestId; view.panel.hidden = false;
+  view.button.disabled = true; view.button.setAttribute('aria-expanded', 'true');
+  view.options.replaceChildren(); view.status.textContent = 'Carregando avaliações...';
+  try {
+    const result = await loadHomeRating(media);
+    if (view.panel.dataset.requestId !== requestId || ratingMedia(kind)?.id !== media.id) return;
+    const selected = Number(result?.myRating) || 0;
+    const votes = Number(result?.ratingVotes) || 0;
+    const average = Number(result?.ratingAverage) || 0;
+    renderRatingOptions(kind, selected);
+    view.status.textContent = `${formatRatingSummary(votes, average)}${selected ? ` · Sua avaliação: ${selected} ${selected === 1 ? 'taça' : 'taças'}.` : ''}`;
+    view.options.querySelector('button')?.focus({ preventScroll: true });
+  } catch (error) {
+    if (view.panel.dataset.requestId === requestId) view.status.textContent = readableError(error);
+  } finally {
+    if (view.panel.dataset.requestId === requestId) view.button.disabled = false;
+  }
+}
+
+function applyHomeRating(kind, id, entry, myRating) {
+  if (!state.homeData) return;
+  let updatedItem = null;
+  for (const key of ['movies', 'series', 'topRatedMovies', 'topRatedSeries', 'topRated', 'continueWatching']) {
+    for (const item of state.homeData[key] || []) {
+      const itemId = String(item.homeId || item.id || '');
+      if (item.kind !== kind || itemId !== id) continue;
+      Object.assign(item, entry, { myRating });
+      if (!Number(item.ratingStars) && Number(item.ratingVotes) && Number(entry.ratingAverage)) {
+        item.ratingStars = Number(entry.ratingAverage) * Number(item.ratingVotes);
+      }
+      updatedItem ||= item;
+    }
+  }
+  const ratedKey = kind === 'series' ? 'topRatedSeries' : 'topRatedMovies';
+  const ratedItems = state.homeData[ratedKey] || [];
+  if (updatedItem && !ratedItems.some(item => String(item.id) === id)) ratedItems.push(updatedItem);
+  state.homeData.topRatedMovies = sortHomeBestRated(state.homeData.topRatedMovies || []);
+  state.homeData.topRatedSeries = sortHomeBestRated(state.homeData.topRatedSeries || []);
+  state.homeData.topRated = sortHomeBestRated([...(state.homeData.movies || []), ...(state.homeData.series || [])]);
+  if (state.activeSection === 'home') renderHome();
+}
+
+async function saveRating(kind, rating) {
+  const view = ratingView(kind);
+  const media = ratingMedia(kind);
+  if (!media || view.panel.hidden || !state.session) return;
+  const requestId = String(++ratingRequestSequence);
+  view.panel.dataset.requestId = requestId;
+  view.options.querySelectorAll('button').forEach(button => { button.disabled = true; });
+  view.button.disabled = true; view.status.textContent = 'Salvando sua avaliação...';
+  try {
+    const result = await api.voteHome(state.auth, state.session, media.kind, media.id, rating, media);
+    if (view.panel.dataset.requestId !== requestId || ratingMedia(kind)?.id !== media.id) return;
+    const entry = result?.entry || {};
+    const selected = Number(result?.myRating) || rating;
+    const votes = Number(entry.ratingVotes) || 0;
+    const average = Number(entry.ratingAverage) || (votes ? (Number(entry.ratingStars) || 0) / votes : 0);
+    renderRatingOptions(kind, selected);
+    view.status.textContent = `${formatRatingSummary(votes, average)} · Sua avaliação: ${selected} ${selected === 1 ? 'taça' : 'taças'}.`;
+    applyHomeRating(media.kind, media.id, entry, selected);
+  } catch (error) {
+    if (view.panel.dataset.requestId === requestId) view.status.textContent = readableError(error);
+  } finally {
+    if (view.panel.dataset.requestId === requestId) {
+      view.button.disabled = false;
+      view.options.querySelectorAll('button').forEach(button => { button.disabled = false; });
+    }
+  }
 }
 
 function setBusy(value) {
@@ -1381,6 +1572,7 @@ function openItem(item) {
   if (item.kind === 'live') { openLiveChannel(item); return; }
   if (item.kind === 'series') { void openSeries(item); return; }
   stopPlayback(); state.selected = item; state.liveChannelNavigation = null; state.liveNavigationPending = false; syncLiveChannelNavigation();
+  resetRatingUi('media', item.kind === 'movie' && Boolean(ratingMedia('movie')));
   state.candidateIndex = 0; state.moviePlaybackRetries = 0; state.selectedShowPartIndex = 0;
   elements.video.classList.remove('live-controls-no-seek');
   elements.video.disablePictureInPicture = true;
@@ -1585,6 +1777,7 @@ function openLiveChannel(item, navigation = null) {
   }
   if (elements.seriesDialog.open) closeSeriesDetails();
   state.selected = { ...item, kind: 'live' };
+  resetRatingUi('media');
   state.candidateIndex = 0;
   const requestedNavigation = navigation
     && navigation.generation === state.page.generation
@@ -1660,6 +1853,7 @@ async function openSeries(series) {
   elements.video.disablePictureInPicture = true;
   state.selected = null;
   state.activeSeries = series;
+  resetRatingUi('series', Boolean(ratingMedia('series')));
   state.activeSeriesEpisodes = [];
   state.seriesSeason = '';
   state.favoriteEpisodesOnly = false;
@@ -1861,6 +2055,7 @@ function openSeriesEpisode(episode) {
 
 function closeSeriesDetails() {
   if (elements.seriesDialog.open) elements.seriesDialog.close();
+  resetRatingUi('series');
   state.activeSeries = null;
   state.activeSeriesEpisodes = [];
   state.seriesSeason = '';
@@ -2440,12 +2635,13 @@ async function linkBridgeStatus(signal) {
     const response = await linkBridgeMessage('evotv-link-bridge-ready', requestId, {
       type: 'evotv-link-bridge-probe', requestId,
     }, signal, LINK_BRIDGE_PROBE_TIMEOUT_MS);
+    if (response?.error === 'PLAYER_ASSET_UNAVAILABLE') throw new Error('PLAYER_ASSET_UNAVAILABLE');
     if (response.runtimeAvailable !== true) return { runtimeAvailable: false, extensionVersion: '' };
     const extensionVersion = String(response.extensionVersion || '').trim();
     return { runtimeAvailable: true, extensionVersion };
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
-    if (String(error?.message || '') === 'EXTENSION_CONTEXT_INVALID') throw error;
+    if (['EXTENSION_CONTEXT_INVALID', 'PLAYER_ASSET_UNAVAILABLE'].includes(String(error?.message || ''))) throw error;
     return { runtimeAvailable: false, extensionVersion: '' };
   }
 }
@@ -3025,6 +3221,7 @@ function openHomeItem(item) {
   if (item.kind === 'news') {
     stopPlayback();
     state.selected = null;
+    resetRatingUi('media');
     elements.mediaKind.textContent = 'NOVIDADE';
     elements.modalTitle.textContent = item.title || 'Novidade EVOTV';
     elements.modalMeta.textContent = 'EVOTV';
@@ -3853,6 +4050,7 @@ elements.favoriteSeries.addEventListener('click', () => {
   toggleFavorite({ ...state.activeSeries, kind: 'series' });
   syncSeriesFavoriteControls();
 });
+elements.rateSeries.addEventListener('click', () => { void toggleRating('series'); });
 elements.favoriteEpisodesFilter.addEventListener('click', () => {
   state.favoriteEpisodesOnly = !state.favoriteEpisodesOnly;
   syncSeriesFavoriteControls();
@@ -3877,6 +4075,7 @@ elements.play.addEventListener('click', () => {
   }
   void tryCandidate();
 });
+elements.rateMedia.addEventListener('click', () => { void toggleRating('movie'); });
 elements.trailer.addEventListener('click', () => {
   const url = elements.trailer.dataset.url;
   if (!url) return;
@@ -3938,6 +4137,7 @@ elements.modal.addEventListener('close', () => {
     return;
   }
   stopPlayback();
+  resetRatingUi('media');
   state.selected = null;
   state.liveChannelNavigation = null;
   syncLiveChannelNavigation();

@@ -887,6 +887,15 @@ body.catalog-page #play-media {
 .detail-action.has-trailer:disabled { border-color: #087fff; color: #fff; background: linear-gradient(135deg, #168fff, #0759d8); opacity: 1; }
 .detail-action.has-trailer:hover { border-color: #55adff; background: linear-gradient(135deg, #35a2ff, #0870f5); }
 .detail-action:disabled { cursor: default; opacity: .42; }
+.rating-panel { width: min(100%, 360px); margin-top: 10px; padding: 9px; border: 1px solid rgba(255,255,255,.1); border-radius: 11px; background: rgba(7,12,19,.82); }
+.rating-panel[hidden] { display: none; }
+.rating-options { display: flex; align-items: center; gap: 5px; }
+.rating-choice { width: 39px; height: 39px; display: grid; place-items: center; padding: 0; border: 1px solid transparent; border-radius: 8px; background: transparent; cursor: pointer; transition: background .16s, transform .16s, border-color .16s; }
+.rating-choice .rating-trophy-icon { width: 24px; height: 24px; }
+.rating-choice:hover, .rating-choice:focus-visible, .rating-choice.selected { transform: translateY(-1px); border-color: rgba(245,189,69,.28); background: rgba(245,189,69,.11); outline: none; }
+.rating-choice:disabled { opacity: .55; cursor: wait; }
+.rating-trophy-icon { display: block; }
+.media-rating-status, .series-header .media-rating-status { display: block; max-width: none; margin: 8px 0 0; overflow: visible; color: #c4d3e4; font-size: 11px; line-height: 1.45; -webkit-line-clamp: unset; }
 .premium-download span { color: #ffc54d; }
 .premium-download small { margin-left: 5px; color: #ffc54d; font-size: 8px; letter-spacing: .08em; }
 .media-player-surface { grid-column: 1 / -1; width: calc(100% + 56px); margin: 3px -28px -28px; background: #000; }

@@ -5,7 +5,7 @@ const PLATFORM_LABELS = { android: 'Android', windows: 'Windows', 'browser-exten
 const DEFAULT_EXTENSION_DOWNLOAD = {
   platform: 'browser-extension',
   title: 'EVOTV Link Bridge para navegador',
-  version: '1.12.1',
+  version: '1.12.2',
   description: 'EVOTV Link Bridge para Google Chrome e Microsoft Edge. Baixe o pacote e siga as instruções de instalação.',
   downloadUrl: './app/public/extensao-de-compartilhamento.zip',
   imageUrl: '',
