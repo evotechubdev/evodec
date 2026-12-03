@@ -40,26 +40,6 @@ const ALL_CATEGORY = 'all';
 const LIVE_FAVORITES_CATEGORY = 'evo_channel_list';
 const LIVE_MAINTENANCE_CATEGORY = 'evo_live_maintenance';
 const EXTRA_FAVORITES_CATEGORY = 'evo_extra_favorites';
-const OTHER_SERIES_CATALOG = [
-  {
-    id: 'adventures-of-superman-stamp-day', name: 'Adventures of Superman', categoryId: 'public-domain',
-    synopsis: 'Especial de 1954 produzido para uma campanha do Tesouro dos Estados Unidos. A página do arquivo identifica este episódio como domínio público nos EUA.',
-    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Stamp_Day_For_Superman.webm',
-    episodes: [{ id: 'superman-stamp-day-1954', name: 'Stamp Day for Superman', number: 1, season: '1', url: 'https://upload.wikimedia.org/wikipedia/commons/f/fd/Stamp_Day_For_Superman.webm' }],
-  },
-  {
-    id: 'super-circus-1954', name: 'Super Circus', categoryId: 'public-domain',
-    synopsis: 'Episódio de 1954 do programa infantil Super Circus. O arquivo está em OGV e a classificação de domínio público indicada vale para os EUA.',
-    sourceUrl: 'https://commons.wikimedia.org/wiki/File:1954_Episode_of_the_TV_series_%22Super_Circus%22.ogv',
-    episodes: [{ id: 'super-circus-1954-episode', name: 'Episódio de 1954', number: 1, season: '1', url: 'https://upload.wikimedia.org/wikipedia/commons/2/2f/1954_Episode_of_the_TV_series_%22Super_Circus%22.ogv' }],
-  },
-  {
-    id: 'coke-time-1953', name: 'Coke Time with Eddie Fisher', categoryId: 'public-domain',
-    synopsis: 'Episódio de 29 de abril de 1953 do programa de TV Coke Time. O arquivo está em OGV e a classificação de domínio público indicada vale para os EUA.',
-    sourceUrl: 'https://commons.wikimedia.org/wiki/File:CokeTime1953Upgraded.ogv',
-    episodes: [{ id: 'coke-time-1953-episode', name: 'Episódio de 29 de abril de 1953', number: 1, season: '1', url: 'https://upload.wikimedia.org/wikipedia/commons/5/5f/CokeTime1953Upgraded.ogv' }],
-  },
-];
 const EXTRA_GAMES_FALLBACK = [
   { id: 'nfsu2', title: 'Need for Speed Underground 2', description: 'Versão recompilada para navegador com WebAssembly e WebGPU, modo carreira, free roam e partidas online.', targetUrl: 'https://nfsu2.xyz/#play', imageFile: 'nfsu2-cover-hd.png', musicTitle: 'Get Low', musicArtist: 'Lil Jon & The East Side Boyz com Ying Yang Twins', musicFile: 'get-low.mp3' },
   { id: 'bt3', title: 'Dragon Ball Z: Budokai Tenkaichi 3', description: 'Dragon Ball Z: Budokai Tenkaichi 3 é um jogo eletrônico para PlayStation 2 e Wii em 3D, dos gêneros ação e luta, desenvolvido pela Spike e publicado pela Atari. Foi lançado em 2007.', targetUrl: 'https://dragonballbt3.online/', imageFile: 'bt3-cover-hd.png', musicTitle: 'Temos a Força', musicArtist: '', musicFile: 'temos-a-forca.m4a' },
@@ -159,7 +139,7 @@ const elements = {
   accountMenuPhoto: $('#account-menu-photo'), accountMenuPhotoFallback: $('.account-menu-photo-fallback'),
   accountMenuProfileName: $('#account-menu-profile-name'), accountMenuType: $('#account-menu-type'), sidebarProfileName: $('#sidebar-profile-name'), paymentSystem: $('#payment-system'),
   switchProfile: $('#switch-profile'), logout: $('#logout-button'), accountType: $('#account-type'),
-  adultNav: $('#adult-nav'), extrasNav: $('#extras-nav'), extraTypes: $('#extra-types'), mininovelasNav: $('#vertical-mininovelas-nav'), otherSeriesNav: $('#other-series-nav'), gamesNav: $('#games-nav'),
+  adultNav: $('#adult-nav'), extrasNav: $('#extras-nav'), extraTypes: $('#extra-types'), mininovelasNav: $('#vertical-mininovelas-nav'), gamesNav: $('#games-nav'),
   homeNav: $('#home-nav'), channelsNav: $('#channels-nav'), moviesNav: $('#movies-nav'), seriesNav: $('#series-nav'), showsNav: $('#shows-nav'), heading: $('#catalog-heading'),
   notice: $('#app-notice'), search: $('#catalog-search'), searchLabel: $('.pc-search-box'), category: $('#category-filter'), categoryStrip: $('#category-strip'),
   grid: $('#catalog-grid'), status: $('#app-status'), sentinel: $('#load-sentinel'),
@@ -168,12 +148,12 @@ const elements = {
   rateSeries: seriesRatingUi.button, seriesRatingPanel: seriesRatingUi.panel, seriesRatingOptions: seriesRatingUi.options, seriesRatingStatus: seriesRatingUi.status,
   liveChoiceList: $('#live-choice-list'),
   showParts: null,
-  closeSeries: $('#close-series'), favoriteSeries: $('#favorite-series'), favoriteEpisodesFilter: $('#favorite-episodes-filter'),
+  closeSeries: $('#close-series'), favoriteSeries: $('#favorite-series'), favoriteEpisodesFilter: $('#favorite-episodes-filter'), seriesTrailer: $('#series-trailer'),
   modal: $('#media-modal'), modalTitle: $('#media-title'), modalMeta: $('#media-meta'),
   modalImage: $('#media-image'), modalBackdrop: mediaBackdropImage, modalSynopsis: $('#media-synopsis'), video: $('#media-player'), trailerPlayer: $('#trailer-player'), extensionPlayer: extensionPlayerFrame, playerMessage: $('#player-message'),
   mediaKind: $('#media-kind'), playerSurface: $('.media-player-surface'), playerToolbar: $('#media-player-toolbar'),
   volumeButton: $('#media-volume-button'), volumeSlider: $('#media-volume'), maximizeScreen: $('#maximize-media-screen'),
-  play: $('#play-media'), trailer: $('#trailer-media'), openLiveScreen: $('#open-live-screen'), close: $('#close-modal'),
+  mediaActions: $('.media-detail-actions'), play: $('#play-media'), trailer: $('#trailer-media'), openLiveScreen: $('#open-live-screen'), close: $('#close-modal'),
   rateMedia: mediaRatingUi.button, mediaRatingPanel: mediaRatingUi.panel, mediaRatingOptions: mediaRatingUi.options, mediaRatingStatus: mediaRatingUi.status,
   previousLiveChannel: $('#previous-live-channel'), nextLiveChannel: $('#next-live-channel'),
   miniLiveDock: $('#live-mini-dock'), viewButtons: $$('[data-view]'),
@@ -637,7 +617,7 @@ function loadFavorites() {
   try {
     const parsed = JSON.parse(localStorage.getItem(key));
     if (parsed?.version === 1 && Array.isArray(parsed.items)) {
-      state.favorites = new Set(parsed.items.map(String).filter(value => /^(?:\d{1,20}|series:[a-z0-9-]{2,128}|(?:adult-)?episode:[a-z0-9-]{2,160})$/i.test(value)).slice(0, 1000));
+      state.favorites = new Set(parsed.items.map(String).filter(value => /^(?:\d{1,20}|series:[a-z0-9-]{2,128}|(?:adult-)?episode:[a-z0-9._-]{1,160})$/i.test(value)).slice(0, 1000));
     }
   } catch { /* favoritos são opcionais */ }
 }
@@ -649,15 +629,15 @@ function saveFavorites() {
 }
 
 function toggleFavorite(item) {
-  const id = item?.episode_id != null
-    ? `${state.adultView ? 'adult-' : ''}episode:${item.episode_id}`
+  const episode = item?.favoriteKind === 'episode' || item?.episode_id != null;
+  const id = episode
+    ? episodeFavoriteKey(item)
     : item?.kind === 'series' ? `series:${item.series_id}` : String(item?.stream_id || '');
-  if (!/^(?:\d{1,20}|series:[a-z0-9-]{2,128}|(?:adult-)?episode:[a-z0-9-]{2,160})$/i.test(id)) return;
+  if (!/^(?:\d{1,20}|series:[a-z0-9-]{2,128}|(?:adult-)?episode:[a-z0-9._-]{1,160})$/i.test(id)) return;
   if (state.favorites.has(id)) state.favorites.delete(id); else state.favorites.add(id);
   saveFavorites();
   if (elements.category.value === FAVORITES_CATEGORY
     || (state.activeSection === 'extras' && elements.category.value === EXTRA_FAVORITES_CATEGORY)
-    || (state.activeSection === 'other-series' && elements.category.value === EXTRA_FAVORITES_CATEGORY)
     || (state.activeSection === 'shows' && elements.category.value === SHOW_FAVORITES_CATEGORY)) applyFilters();
   else renderGrid();
 }
@@ -731,8 +711,19 @@ function moveLiveFavorite(id, offset) {
   else elements.grid.insertBefore(firstCard, secondCard);
 }
 
+function episodeFavoriteId(episode = {}) {
+  const id = String(episode.episode_id ?? episode.id ?? episode.stream_id ?? '').trim();
+  return /^[a-z0-9._-]{1,160}$/i.test(id) ? id : '';
+}
+
+function episodeFavoriteKey(episode = {}) {
+  const id = episodeFavoriteId(episode);
+  return id ? `${state.adultView ? 'adult-' : ''}episode:${id}` : '';
+}
+
 function isEpisodeFavorite(episode) {
-  return state.favorites.has(`${state.adultView ? 'adult-' : ''}episode:${episode.episode_id}`);
+  const key = episodeFavoriteKey(episode);
+  return Boolean(key && state.favorites.has(key));
 }
 
 function decodedMediaText(value) {
@@ -830,14 +821,6 @@ function mediaCandidates(item) {
   if (item.kind === 'live') return /^\d{1,20}$/.test(String(item.stream_id || '')) ? [`live:${item.stream_id}`] : [];
   if (item.kind === 'show') return /^\d{1,20}$/.test(String(item.stream_id || '')) ? [`show:${item.stream_id}`] : [];
   if (item.evo_extra_episode) return /^[a-z0-9-]{3,160}$/i.test(String(item.id || '')) ? [`extra:${item.id}`] : [];
-  if (item.evo_public_episode) {
-    try {
-      const url = new URL(String(item.url || ''));
-      return url.protocol === 'https:' && url.hostname === 'upload.wikimedia.org'
-        && !url.username && !url.password && !url.search && !url.hash
-        && /\.(?:webm|ogv)$/i.test(url.pathname) ? [url.href] : [];
-    } catch { return []; }
-  }
   const id = String(item.stream_id ?? item.vod_id ?? item.id ?? '');
   if (!/^\d{1,20}$/.test(id)) return [];
   if (item.kind === 'series') {
@@ -848,24 +831,6 @@ function mediaCandidates(item) {
 }
 
 function renderCategoryFilters() {
-  if (state.activeSection === 'other-series') {
-    const categories = [
-      { category_id: 'all', category_name: 'Todas' },
-      { category_id: EXTRA_FAVORITES_CATEGORY, category_name: 'Favoritas' },
-      { category_id: 'public-domain', category_name: 'Domínio público' },
-    ];
-    elements.category.replaceChildren(...categories.map(category => {
-      const option = document.createElement('option'); option.value = category.category_id; option.textContent = category.category_name; return option;
-    }));
-    elements.category.value = 'all';
-    elements.categoryStrip.replaceChildren(...categories.map(category => {
-      const button = document.createElement('button'); button.type = 'button'; button.className = 'pc-category-button';
-      button.dataset.category = category.category_id; button.textContent = category.category_name;
-      button.addEventListener('click', () => { elements.category.value = button.dataset.category; applyFilters(); });
-      return button;
-    }));
-    return;
-  }
   if (state.activeSection === 'extras') {
     const categories = [
       { category_id: EXTRA_FAVORITES_CATEGORY, category_name: 'Favoritos' },
@@ -1081,7 +1046,7 @@ async function loadCatalogPage(generation = state.page.generation, firstPage = f
     if (section === 'shows') {
       page = showsCatalogPage(params);
     }
-    else if (section === 'extras' || section === 'other-series' || section === 'games') page = await extraCatalogPage(params, section);
+    else if (section === 'extras' || section === 'games') page = await extraCatalogPage(params, section);
     else {
       const idToken = await api.currentToken(auth);
       page = section === 'series' ? await seriesCatalogPage(idToken, params)
@@ -1161,38 +1126,15 @@ async function extraCatalogPage(params, section) {
       hasMore: catalog.hasMore === true,
     };
   }
-  const catalogItems = section === 'other-series'
-    ? OTHER_SERIES_CATALOG.map(series => ({
-      ...series,
-      kind: 'series',
-      evo_public_series: true,
-      category_id: String(series.categoryId || 'public-domain'),
-      series_id: String(series.id),
-      stream_id: String(series.id),
-      stream_icon: series.imageUrl || '',
-      cover: series.imageUrl || '',
-      plot: series.synopsis || '',
-      category_name: 'Outras Séries',
-      mappedEpisodeCount: Number(series.episodes?.length || 0),
-    }))
-    : (state.extraCatalog?.games || []).map(game => ({
-      ...game,
-      kind: 'game',
-      name: game.title,
-      stream_icon: `./assets/${game.imageFile || ''}`,
-      category_name: 'Games',
-    }));
+  const catalogItems = (state.extraCatalog?.games || []).map(game => ({
+    ...game,
+    kind: 'game',
+    name: game.title,
+    stream_icon: `./assets/${game.imageFile || ''}`,
+    category_name: 'Games',
+  }));
   const query = normalized(params.query);
-  const filtered = catalogItems.filter(item => {
-    if (section === 'extras' || section === 'other-series') {
-      const favorite = state.favorites.has(`series:${item.series_id}`);
-      const categoryMatch = params.category === EXTRA_FAVORITES_CATEGORY ? favorite
-        : params.category === 'all' ? true
-          : String(item.category_id || '') === String(params.category || 'reelshort');
-      return categoryMatch && (!query || normalized(`${item.name} ${item.description || item.plot || ''}`).includes(query));
-    }
-    return !query || normalized(`${item.name} ${item.description || ''}`).includes(query);
-  });
+  const filtered = catalogItems.filter(item => !query || normalized(`${item.name} ${item.description || ''}`).includes(query));
   const items = filtered.slice(params.offset, params.offset + params.limit);
   return { items, total: filtered.length, offset: params.offset, limit: params.limit, hasMore: params.offset + items.length < filtered.length };
 }
@@ -1575,6 +1517,7 @@ function openItem(item) {
   if (item.kind === 'live') { openLiveChannel(item); return; }
   if (item.kind === 'series') { void openSeries(item); return; }
   stopPlayback(); state.selected = item; state.liveChannelNavigation = null; state.liveNavigationPending = false; syncLiveChannelNavigation();
+  elements.mediaActions.hidden = false;
   resetRatingUi('media', item.kind === 'movie' && Boolean(ratingMedia('movie')));
   state.candidateIndex = 0; state.moviePlaybackRetries = 0; state.selectedShowPartIndex = 0;
   elements.video.classList.remove('live-controls-no-seek');
@@ -1779,6 +1722,7 @@ function openLiveChannel(item, navigation = null) {
     stopPlayback();
   }
   if (elements.seriesDialog.open) closeSeriesDetails();
+  elements.mediaActions.hidden = false;
   state.selected = { ...item, kind: 'live' };
   resetRatingUi('media');
   state.candidateIndex = 0;
@@ -1848,8 +1792,16 @@ function syncSeriesFavoriteControls() {
   elements.favoriteEpisodesFilter.setAttribute('aria-pressed', String(state.favoriteEpisodesOnly));
 }
 
+function updateSeriesTrailerButton(...sources) {
+  const url = sources.map(source => trailerFrom(source)).find(Boolean) || '';
+  elements.seriesTrailer.dataset.url = url;
+  elements.seriesTrailer.disabled = !url;
+  elements.seriesTrailer.classList.toggle('trailer-available', Boolean(url));
+  elements.seriesTrailer.title = url ? 'Assistir ao trailer da série' : 'Trailer indisponível para esta série';
+}
+
 async function openSeries(series) {
-  if (!state.session || (!state.seriesCatalog && !series.evo_extra_series && !series.evo_public_series && !series.evo_home_series)) return;
+  if (!state.session || (!state.seriesCatalog && !series.evo_extra_series && !series.evo_home_series)) return;
   stopPlayback();
   elements.video.controls = true;
   elements.video.classList.remove('live-controls-no-seek');
@@ -1871,17 +1823,12 @@ async function openSeries(series) {
   elements.seasonTabs.replaceChildren();
   elements.episodeList.replaceChildren();
   syncSeriesFavoriteControls();
+  updateSeriesTrailerButton(series);
   elements.seriesDialog.showModal();
 
   try {
     const idToken = await api.currentToken(state.auth);
-    const episodes = series.evo_public_series
-      ? (series.episodes || []).map(episode => ({
-        ...episode, episode_id: episode.id, title: episode.name, episode_num: episode.number,
-        season: episode.season || '1', series_id: series.series_id,
-        evo_public_episode: true,
-      }))
-      : series.evo_extra_series
+    const episodes = series.evo_extra_series
       ? (await api.extraSeriesEpisodes(state.auth, state.session, series.series_id)).episodes.map(episode => ({
         ...episode, episode_id: episode.id, title: episode.name, episode_num: episode.number,
         season: episode.season || '1', series_id: series.series_id, container_extension: episode.extension || 'm3u8',
@@ -1889,7 +1836,11 @@ async function openSeries(series) {
       }))
       : await episodesForSeries(state.seriesCatalog, series, idToken, state.session, state.adultView);
     if (!elements.seriesDialog.open || state.activeSeries !== series) return;
-    episodes.forEach(episode => normalizeMediaPayload(episode));
+    episodes.forEach(episode => {
+      normalizeMediaPayload(episode);
+      const episodeId = episodeFavoriteId(episode);
+      if (episodeId) episode.episode_id = episodeId;
+    });
     const seriesInfo = normalizeMediaPayload(episodes.evoSeriesInfo || {});
     const seriesData = normalizeMediaPayload(episodes.evoSeriesData || {});
     const seriesName = String(seriesInfo.name || seriesInfo.title || seriesData.name || series.name || '').trim();
@@ -1899,6 +1850,7 @@ async function openSeries(series) {
     if (seriesPoster) { series.cover = seriesPoster; assignImageSource(elements.seriesCover, seriesPoster); elements.seriesCover.classList.remove('hidden'); }
     const seriesSynopsis = synopsisText(seriesInfo) || synopsisText(seriesData) || synopsisFrom(series);
     if (seriesSynopsis) { series.plot = seriesSynopsis; elements.seriesPlot.textContent = seriesSynopsis; }
+    updateSeriesTrailerButton(seriesInfo, seriesData, series);
     if (seriesFeature && seriesFeature !== seriesPoster && assignImageSource(elements.seriesBackdrop, seriesFeature)) elements.seriesBackdrop.hidden = false;
     else if (!seriesFeature && /^\d{1,20}$/.test(String(series.series_id || ''))) {
       void api.homeFeatureArtwork(state.auth, state.session, 'series', series.series_id).then(imageUrl => {
@@ -2001,7 +1953,7 @@ function renderEpisodes(season = state.seriesSeason) {
     favorite.setAttribute('aria-label', active ? 'Desfavoritar episódio' : 'Favoritar episódio');
     favorite.setAttribute('aria-pressed', String(active));
     favorite.addEventListener('click', () => {
-      toggleFavorite({ ...episode, episode_id: episode.episode_id });
+      toggleFavorite({ ...episode, favoriteKind: 'episode', episode_id: episodeFavoriteId(episode) });
       syncSeriesFavoriteControls();
       renderEpisodes(state.seriesSeason);
     });
@@ -2043,15 +1995,15 @@ function openSeriesEpisode(episode) {
   elements.modalSynopsis.textContent = synopsisFrom(series);
   elements.modalImage.src = safeImage(series.cover) || './assets/media-placeholder.svg';
   elements.playerMessage.textContent = '';
-  elements.trailer.dataset.url = trailerFrom(series);
-  elements.trailer.hidden = false;
-  elements.trailer.disabled = !elements.trailer.dataset.url;
-  elements.trailer.classList.toggle('has-trailer', Boolean(elements.trailer.dataset.url));
+  elements.mediaActions.hidden = true;
+  elements.trailer.dataset.url = '';
+  elements.trailer.hidden = true;
+  elements.trailer.disabled = true;
+  elements.trailer.classList.remove('has-trailer');
   elements.video.removeAttribute('src');
   elements.video.load();
   elements.video.hidden = true;
-  elements.play.hidden = false;
-  elements.play.textContent = `Reproduzir episódio ${episode.episode_num}`;
+  elements.play.hidden = true;
   elements.modal.showModal();
   void tryCandidate();
 }
@@ -2063,6 +2015,7 @@ function closeSeriesDetails() {
   state.activeSeriesEpisodes = [];
   state.seriesSeason = '';
   state.favoriteEpisodesOnly = false;
+  updateSeriesTrailerButton();
 }
 
 function stopPlayback() {
@@ -2097,7 +2050,7 @@ function stopPlayback() {
 }
 
 function progressMediaFor(item = state.selected) {
-  if (!item || item.evo_extra_episode || item.evo_public_episode || item.evo_extra_series || item.evo_public_series) return null;
+  if (!item || item.evo_extra_episode || item.evo_extra_series) return null;
   const selectedKind = String(item.kind || '');
   const kind = selectedKind === 'series' ? 'series' : ['movie', 'show'].includes(selectedKind) ? 'movie' : '';
   if (!kind) return null;
@@ -2553,7 +2506,6 @@ async function mediaTicket(source, signal, download = false, contentItem = state
       download,
     );
   }
-  if (contentItem?.evo_public_episode && mediaCandidates(contentItem).includes(String(source))) return String(source);
   const liveMatch = /^live:(\d{1,20})$/.exec(String(source));
   const movieMatch = /^movie:(\d{1,20})$/.exec(String(source));
   const seriesMatch = /^series:(\d{1,20}):(\d{1,20})$/.exec(String(source));
@@ -2825,8 +2777,7 @@ async function tryCandidate() {
     elements.playerSurface.classList.toggle('vertical-extra-screen', verticalExtra);
     elements.playerToolbar.hidden = false;
     state.ticketController = null; elements.playerMessage.textContent = ''; elements.playerMessage.classList.add('visually-hidden');
-    if (state.selected.evo_public_episode) elements.video.removeAttribute('crossorigin');
-    else elements.video.crossOrigin = 'anonymous';
+    elements.video.crossOrigin = 'anonymous';
     elements.video.hidden = false;
     if (state.selected.kind === 'live') {
       elements.video.controls = true;
@@ -3781,7 +3732,7 @@ async function enterShowsView() {
 }
 
 async function enterExtraView(section) {
-  if (!state.session || !['extras', 'other-series', 'games'].includes(section)) return;
+  if (!state.session || !['extras', 'games'].includes(section)) return;
   setHomeLayout(false); elements.homeNav.classList.remove('active');
   window.clearTimeout(extraLoadingTimer);
   extraLoadingTimer = 0;
@@ -3795,12 +3746,11 @@ async function enterExtraView(section) {
   elements.extrasNav.setAttribute('aria-expanded', 'true');
   elements.extraTypes.hidden = false;
   elements.mininovelasNav.classList.toggle('active', section === 'extras');
-  elements.otherSeriesNav.classList.toggle('active', section === 'other-series');
   elements.gamesNav.classList.toggle('active', section === 'games');
   for (const nav of [elements.channelsNav, elements.moviesNav, elements.seriesNav, elements.showsNav, elements.adultNav]) nav.classList.remove('active');
-  elements.heading.textContent = section === 'extras' ? 'Mininovelas Verticais' : section === 'other-series' ? 'Outras Séries' : 'Games';
-  elements.searchLabel.setAttribute('aria-label', section === 'extras' ? 'Buscar mininovelas verticais' : section === 'other-series' ? 'Buscar outras séries' : 'Buscar games');
-  elements.search.placeholder = section === 'extras' ? 'Buscar mininovelas...' : section === 'other-series' ? 'Buscar outras séries...' : 'Buscar games...';
+  elements.heading.textContent = section === 'extras' ? 'Mininovelas Verticais' : 'Games';
+  elements.searchLabel.setAttribute('aria-label', section === 'extras' ? 'Buscar mininovelas verticais' : 'Buscar games');
+  elements.search.placeholder = section === 'extras' ? 'Buscar mininovelas...' : 'Buscar games...';
   elements.search.value = '';
   elements.searchLabel.classList.toggle('hidden', section === 'games');
   elements.categoryStrip.classList.toggle('hidden', section === 'games');
@@ -4091,7 +4041,6 @@ elements.extrasNav.addEventListener('click', () => {
   elements.extraTypes.hidden = expanded;
 });
 elements.mininovelasNav.addEventListener('click', () => { void enterExtraView('extras'); });
-elements.otherSeriesNav.addEventListener('click', () => { void enterExtraView('other-series'); });
 elements.gamesNav.addEventListener('click', () => { void enterExtraView('games'); });
 elements.adultNav.addEventListener('click', () => { void openAdultSection(); });
 elements.closeSeries.addEventListener('click', closeSeriesDetails);
@@ -4109,6 +4058,10 @@ elements.favoriteEpisodesFilter.addEventListener('click', () => {
   state.favoriteEpisodesOnly = !state.favoriteEpisodesOnly;
   syncSeriesFavoriteControls();
   renderEpisodes(state.seriesSeason);
+});
+elements.seriesTrailer.addEventListener('click', () => {
+  const url = elements.seriesTrailer.dataset.url;
+  if (url) window.open(url, '_blank', 'noopener,noreferrer');
 });
 $$('.future-section').forEach(button => button.addEventListener('click', () => notice(`${button.dataset.future} já está estruturado e será ativado quando o catálogo correspondente for adicionado.`)));
 

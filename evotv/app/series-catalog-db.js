@@ -23,6 +23,7 @@ export async function episodesForSeries(_catalog, series, idToken, session, adul
       const episodes = Object.entries(data.episodes).flatMap(([season, items]) => Array.isArray(items)
         ? items.map((episode, index) => ({
           ...episode,
+          episode_id: String(episode?.id || episode?.stream_id || ''),
           stream_id: String(episode?.id || episode?.stream_id || ''),
           id: String(episode?.id || episode?.stream_id || ''),
           series_id: seriesId,
