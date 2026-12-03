@@ -1800,6 +1800,49 @@ function updateSeriesTrailerButton(...sources) {
   elements.seriesTrailer.title = url ? 'Assistir ao trailer da série' : 'Trailer indisponível para esta série';
 }
 
+function episodeArtworkKey(episode = {}) {
+  const season = Number(episode.season);
+  const number = Number(episode.episode_num);
+  return Number.isInteger(season) && season >= 0 && Number.isInteger(number) && number > 0
+    ? `${season}:${number}` : '';
+}
+
+function episodeImageFrom(episode = {}) {
+  return firstHomeImage(
+    episode.evoEpisodeImage,
+    episode.info?.movie_image,
+    episode.movie_image,
+    episode.info?.still_path,
+    episode.still_path,
+    episode.thumbnail,
+    episode.imageUrl,
+  );
+}
+
+async function hydrateEpisodeArtwork(series, episodes) {
+  const seriesId = String(series?.series_id || '');
+  if (!/^\d{1,20}$/.test(seriesId)) return;
+  const missing = episodes.filter(episode => !episodeImageFrom(episode) && !episode.episodeArtworkRequested);
+  const requested = missing.map(episode => {
+    const key = episodeArtworkKey(episode);
+    if (!key) return null;
+    const [season, number] = key.split(':').map(Number);
+    episode.episodeArtworkRequested = true;
+    return { season, episode: number };
+  }).filter(Boolean);
+  if (!requested.length) return;
+  try {
+    const imageUrls = await api.seriesEpisodeArtwork(state.auth, state.session, seriesId, requested);
+    for (const episode of missing) {
+      const imageUrl = imageUrls[episodeArtworkKey(episode)];
+      if (imageUrl) episode.evoEpisodeImage = imageUrl;
+    }
+    if (elements.seriesDialog.open && state.activeSeries === series && state.activeSeriesEpisodes === episodes) {
+      renderEpisodes(state.seriesSeason);
+    }
+  } catch { /* a capa geral da série permanece como fallback visual */ }
+}
+
 async function openSeries(series) {
   if (!state.session || (!state.seriesCatalog && !series.evo_extra_series && !series.evo_home_series)) return;
   stopPlayback();
@@ -1860,6 +1903,7 @@ async function openSeries(series) {
     }
     state.activeSeriesEpisodes = episodes;
     renderSeriesDetails();
+    void hydrateEpisodeArtwork(series, episodes);
   } catch (error) {
     if (!elements.seriesDialog.open || state.activeSeries !== series) return;
     elements.seriesLoading.hidden = false;

@@ -174,6 +174,25 @@ export class EvoAuthApi {
       && !imageUrl.includes('..') ? imageUrl : '';
   }
 
+  async seriesEpisodeArtwork(auth, session, seriesId, episodes) {
+    const id = String(seriesId || '').trim();
+    const requested = (Array.isArray(episodes) ? episodes : []).map(item => ({
+      season: Number(item?.season),
+      episode: Number(item?.episode),
+    })).filter(item => Number.isInteger(item.season) && item.season >= 0 && item.season <= 100
+      && Number.isInteger(item.episode) && item.episode >= 1 && item.episode <= 1000).slice(0, 200);
+    if (!/^\d{1,20}$/.test(id) || !requested.length) return {};
+    const data = await this.backend('/api/home/episode-artwork', auth, {
+      method: 'POST',
+      headers: sessionHeaders(session),
+      body: JSON.stringify({ seriesId: id, episodes: requested }),
+    });
+    const images = data?.imageUrls && typeof data.imageUrls === 'object' ? data.imageUrls : {};
+    return Object.fromEntries(Object.entries(images).filter(([key, imageUrl]) => /^\d{1,3}:\d{1,4}$/.test(key)
+      && /^https:\/\/image\.tmdb\.org\/t\/p\/(?:original|w\d+)\/[\w./-]+\.(?:jpe?g|png|webp)$/i.test(String(imageUrl || ''))
+      && !String(imageUrl).includes('..')));
+  }
+
   async selectProfile(auth, profile, pin, playbackPublicKey = '') {
     const body = { profile, force: true, pin };
     if (playbackPublicKey) {
