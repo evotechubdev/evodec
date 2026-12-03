@@ -441,6 +441,10 @@ function setBusy(value) {
 function showProfileLoading() { elements.profileLoadingOverlay.hidden = false; }
 function hideProfileLoading() { elements.profileLoadingOverlay.hidden = true; }
 
+async function waitForProfileLoadingPaint() {
+  await new Promise(resolve => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve)));
+}
+
 function notice(message) {
   window.clearTimeout(state.noticeTimer);
   elements.notice.textContent = message;
@@ -2939,6 +2943,12 @@ function showProfilePinDialog(profile, message = '', rememberedPin = '') {
   elements.profilePinTitle.textContent = `Entrar em ${profileName(profile)}`; elements.profilePinDialog.showModal(); elements.profilePin.focus();
 }
 
+function resumeProfilePinDialog(message = '') {
+  elements.profilePinError.textContent = message;
+  if (!elements.profilePinDialog.open) elements.profilePinDialog.showModal();
+  elements.profilePin.focus();
+}
+
 async function requestProfilePin(profile) {
   if (state.busy) return;
   state.pendingProfile = profile; setBusy(true); elements.profileError.textContent = 'Abrindo perfil protegido…';
@@ -3000,7 +3010,7 @@ async function selectProfileWithPin(profile, pin, rememberPin, fromVault = false
     if (fromVault) {
       await deleteProfilePin(state.auth.login, profile).catch(() => {});
       showProfilePinDialog(profile, 'O PIN salvo não é mais válido. Digite o PIN atual.');
-    } else elements.profilePinError.textContent = readableError(error);
+    } else resumeProfilePinDialog(readableError(error));
   } finally { hideProfileLoading(); elements.profileError.textContent = ''; setBusy(false); }
 }
 
@@ -3193,11 +3203,30 @@ function homeRows(data = state.homeData || {}) {
   ];
 }
 
-function homeRatingLabel(item) {
+function createHomeHeroMetrics(item) {
+  const metrics = document.createElement('div'); metrics.className = 'home-hero-metrics';
+  if (item.kind === 'news') {
+    const news = document.createElement('span'); news.textContent = 'Conhe\u00e7a as novidades da plataforma';
+    metrics.append(news);
+    return metrics;
+  }
+  const plays = item.continueWatching
+    ? Math.max(1, Number(item.plays) || 0)
+    : Math.max(0, Number(item.plays) || 0);
+  const kind = item.kind === 'series' ? 'S\u00c9RIE' : 'FILME';
+  const watched = document.createElement('span'); watched.className = 'home-hero-watched-metric';
+  watched.textContent = `${item.continueWatching ? `${kind} \u00b7 ` : ''}${plays.toLocaleString('pt-BR')} ${plays === 1 ? 'reprodu\u00e7\u00e3o' : 'reprodu\u00e7\u00f5es'}`;
   const votes = Math.max(0, Number(item.ratingVotes) || 0);
-  if (!votes) return 'Ainda sem avalia\u00e7\u00f5es';
-  const average = (Number(item.ratingStars) || 0) / votes;
-  return `${average.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} / 5 \u00b7 ${votes.toLocaleString('pt-BR')} ${votes === 1 ? 'avalia\u00e7\u00e3o' : 'avalia\u00e7\u00f5es'}`;
+  const average = votes ? (Number(item.ratingStars) || 0) / votes : 0;
+  const filledTrophies = votes ? Math.max(1, Math.min(5, Math.round(Number(item.ratingTrophies) || average))) : 0;
+  const rating = document.createElement('span'); rating.className = 'home-hero-rating-metric';
+  rating.setAttribute('aria-label', votes
+    ? `M\u00e9dia de ${average.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} em ${votes.toLocaleString('pt-BR')} ${votes === 1 ? 'avalia\u00e7\u00e3o' : 'avalia\u00e7\u00f5es'}`
+    : 'M\u00eddia ainda sem avalia\u00e7\u00f5es');
+  for (let trophy = 1; trophy <= 5; trophy += 1) rating.append(ratingTrophyIcon(trophy <= filledTrophies));
+  rating.append(document.createTextNode(` \u00b7 ${votes.toLocaleString('pt-BR')} ${votes === 1 ? 'avalia\u00e7\u00e3o' : 'avalia\u00e7\u00f5es'}`));
+  metrics.append(watched, rating);
+  return metrics;
 }
 
 function homeCatalogItem(item) {
@@ -3282,14 +3311,14 @@ function createHomeHero(item, rank) {
   artwork.append(image);
   const copy = document.createElement('div'); copy.className = 'home-hero-copy';
   const kicker = document.createElement('p'); kicker.className = 'home-hero-kicker';
-  kicker.textContent = item.kind === 'news' ? 'NOVIDADE EVOTV' : `${item.kind === 'series' ? 'S\u00c9RIE' : 'FILME'} \u00b7 RANK ${rank}`;
+  kicker.textContent = item.kind === 'news' ? 'NOVIDADE EVOTV'
+    : item.continueWatching ? 'CONTINUE ASSISTINDO'
+      : `${item.kind === 'series' ? 'S\u00c9RIE' : 'FILME'} \u00b7 RANK ${rank}`;
   const title = document.createElement('h2'); title.textContent = item.title || 'EVOTV';
   const synopsis = document.createElement('p'); synopsis.className = 'home-hero-synopsis';
   const summary = item.synopsis || item.information || 'Sinopse n\u00e3o informada para este conte\u00fado.';
   synopsis.textContent = item.continueEpisodeLabel ? `${item.continueEpisodeLabel} \u2014 ${summary}` : summary;
-  const metrics = document.createElement('p'); metrics.className = 'home-hero-metrics';
-  metrics.textContent = item.kind === 'news' ? 'Conhe\u00e7a as novidades da plataforma'
-    : `${Math.max(0, Number(item.plays) || 0).toLocaleString('pt-BR')} reprodu\u00e7\u00f5es \u00b7 ${homeRatingLabel(item)}`;
+  const metrics = createHomeHeroMetrics(item);
   const button = document.createElement('button'); button.type = 'button'; button.className = 'home-hero-play';
   button.textContent = item.kind === 'news' ? 'Mais informa\u00e7\u00f5es' : item.continueWatching ? '\u25b6 Continuar assistindo' : '\u25b6 Reproduzir';
   button.addEventListener('click', () => openHomeItem(item));
@@ -3305,7 +3334,8 @@ function renderHome() {
   const items = active?.items || [];
   if (!items.includes(state.homeSelection)) state.homeSelection = items[0] || null;
   const root = document.createElement('div');
-  root.className = `home-dashboard${active.key === 'continueWatching' ? ' is-continue-watching' : ''}`;
+  const featureShowcase = ['continueWatching', 'newItems'].includes(active.key);
+  root.className = `home-dashboard${featureShowcase ? ' is-feature-showcase' : ''}${active.key === 'continueWatching' ? ' is-continue-watching' : ''}${active.key === 'newItems' ? ' is-news-showcase' : ''}`;
   const tabs = document.createElement('nav'); tabs.className = 'home-tabs'; tabs.setAttribute('aria-label', 'Se\u00e7\u00f5es da Home');
   for (const [rowIndex, row] of rows.entries()) {
     if (rowIndex > 0) {
@@ -3319,7 +3349,7 @@ function renderHome() {
     tabs.append(tab);
   }
   root.append(tabs);
-  if (state.homeSelection) root.append(createHomeHero(state.homeSelection, Math.max(1, items.indexOf(state.homeSelection) + 1)));
+  const hero = state.homeSelection ? createHomeHero(state.homeSelection, Math.max(1, items.indexOf(state.homeSelection) + 1)) : null;
   const row = document.createElement('section'); row.className = 'home-row';
   const heading = document.createElement('h2'); heading.textContent = active.title;
   const track = document.createElement('div'); track.className = 'home-row-track';
@@ -3329,7 +3359,14 @@ function renderHome() {
     empty.textContent = active.key === 'newItems' ? 'As novidades aparecer\u00e3o aqui.' : 'Os conte\u00fados desta se\u00e7\u00e3o aparecer\u00e3o aqui conforme forem assistidos.';
     track.append(empty);
   }
-  row.append(heading, track); root.append(row);
+  row.append(heading, track);
+  if (featureShowcase) {
+    if (hero) root.append(hero);
+    root.append(row);
+  } else {
+    root.append(row);
+    if (hero) root.append(hero);
+  }
   elements.grid.replaceChildren(root);
   elements.grid.classList.add('home-mode'); elements.grid.classList.remove('list-view', 'game-mode');
   stopHomeCarousel();
@@ -3922,10 +3959,24 @@ elements.loginForm.addEventListener('submit', async (event) => {
 elements.loginLogoButton.addEventListener('click', () => { void openContactsDialog(); });
 
 elements.profilePinForm.addEventListener('submit', async (event) => {
-  event.preventDefault(); if (state.busy || !state.auth || !state.pendingProfile) return;
+  event.preventDefault();
+  showProfileLoading();
+  const profile = state.pendingProfile;
   const pin = elements.profilePin.value;
-  if (pin.length < 4 || pin.length > 128) { elements.profilePinError.textContent = 'Digite o PIN deste perfil (4 a 128 caracteres).'; return; }
-  void selectProfileWithPin(state.pendingProfile, pin, elements.rememberProfilePin.checked);
+  const rememberPin = elements.rememberProfilePin.checked;
+  if (elements.profilePinDialog.open) elements.profilePinDialog.close();
+  await waitForProfileLoadingPaint();
+  if (state.busy || !state.auth || !profile) {
+    hideProfileLoading();
+    if (state.auth && profile) resumeProfilePinDialog();
+    return;
+  }
+  if (pin.length < 4 || pin.length > 128) {
+    hideProfileLoading();
+    resumeProfilePinDialog('Digite o PIN deste perfil (4 a 128 caracteres).');
+    return;
+  }
+  void selectProfileWithPin(profile, pin, rememberPin);
 });
 
 elements.rememberLogin.addEventListener('change', () => {
