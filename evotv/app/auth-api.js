@@ -137,7 +137,10 @@ export class EvoAuthApi {
           kind,
           id: mediaId,
           title: String(media?.title || '').slice(0, 160),
-          poster: String(media?.poster || '').slice(0, 512),
+          // The PC client does not attach an episode/provider cover when the
+          // vote represents a whole series. Keep the web payload identical so
+          // the backend resolves the series by its provider ID.
+          poster: kind === 'series' ? '' : String(media?.poster || '').slice(0, 512),
         },
       }),
     });
