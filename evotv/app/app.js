@@ -3311,8 +3311,9 @@ function createHomeHero(item, rank) {
   artwork.append(image);
   const copy = document.createElement('div'); copy.className = 'home-hero-copy';
   const kicker = document.createElement('p'); kicker.className = 'home-hero-kicker';
+  if (item.continueWatching) kicker.classList.add('is-section-title');
   kicker.textContent = item.kind === 'news' ? 'NOVIDADE EVOTV'
-    : item.continueWatching ? 'CONTINUE ASSISTINDO'
+    : item.continueWatching ? 'Continue Assistindo'
       : `${item.kind === 'series' ? 'S\u00c9RIE' : 'FILME'} \u00b7 RANK ${rank}`;
   const title = document.createElement('h2'); title.textContent = item.title || 'EVOTV';
   const synopsis = document.createElement('p'); synopsis.className = 'home-hero-synopsis';

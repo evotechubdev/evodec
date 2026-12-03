@@ -504,21 +504,28 @@ body.catalog-page .catalog-grid.home-mode { display: block; overflow-y: auto; pa
 @keyframes profile-logo-pulse { 0%,100% { transform: scale(.96); opacity: .76; } 50% { transform: scale(1.045); opacity: 1; } }
 @keyframes profile-dot-flow { 0%,100% { transform: translateX(-13px) scale(.55); opacity: .18; } 45%,65% { transform: translateX(13px) scale(1); opacity: 1; } }
 .home-dashboard { display: grid; gap: 20px; min-width: 0; }
-.home-tabs { display: flex; gap: 8px; overflow-x: auto; padding: 1px 1px 3px; scrollbar-width: thin; }
-.home-tab-separator { align-self: center; color: #3e4652; font-size: 12px; }
+.home-tabs { width: max-content; min-width: 0; display: flex; align-items: center; justify-self: end; gap: 7px; overflow-x: auto; padding: 1px clamp(8px, 1.2vw, 18px) 3px 1px; scrollbar-width: thin; }
+.home-tab-separator { align-self: center; color: #737f91; font-size: 13px; user-select: none; }
 .home-tab {
-  min-height: 34px;
-  flex: 0 0 auto;
-  padding: 0 14px;
-  border: 1px solid var(--pc-line);
-  border-radius: 18px;
-  color: #888e98;
-  background: rgba(19, 21, 26, .8);
-  font-size: 10px;
-  font-weight: 800;
+  width: 32px;
+  min-width: 32px;
+  min-height: 31px;
+  flex: 0 0 32px;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid rgba(255,255,255,.09);
+  border-radius: 9px;
+  color: #929aa8;
+  background: linear-gradient(180deg, #151922, #101318);
+  font-size: 12px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color .18s, border-color .18s, background .18s, transform .18s;
 }
-.home-tab:hover, .home-tab:focus-visible { outline: none; color: #fff; border-color: rgba(0, 145, 255, .55); }
-.home-tab.active { color: #fff; border-color: rgba(0, 145, 255, .65); background: rgba(0, 145, 255, .17); }
+.home-tab:hover, .home-tab:focus-visible { outline: none; color: #eef7ff; border-color: rgba(37,216,255,.35); transform: translateY(-1px); }
+.home-tab.active { color: #fff; border-color: rgba(37,216,255,.5); background: linear-gradient(120deg, rgba(0,109,255,.2), rgba(37,216,255,.08)); box-shadow: inset 0 0 0 1px rgba(37,216,255,.08); }
 .home-hero {
   position: relative;
   min-height: 330px;
@@ -547,7 +554,8 @@ body.catalog-page .catalog-grid.home-mode { display: block; overflow-y: auto; pa
 .home-hero-play { min-height: 38px; padding: 0 18px; border: 1px solid #078bff; border-radius: 9px; color: #fff; background: linear-gradient(135deg, #168fff, #0759d8); font-size: 11px; font-weight: 850; }
 .home-hero-play:hover, .home-hero-play:focus-visible { outline: none; filter: brightness(1.12); box-shadow: 0 8px 25px rgba(0, 99, 255, .25); }
 .home-row { min-width: 0; }
-.home-row > h2 { margin: 0 0 11px; font-size: 17px; letter-spacing: -.025em; }
+.home-hero-kicker.is-section-title,
+.home-row > h2 { margin: 0 0 11px; color: #fff; font-size: 17px; font-weight: 800; line-height: 1.2; letter-spacing: -.025em; }
 .home-row-track { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(132px, 165px); gap: 13px; overflow-x: auto; padding: 2px 2px 13px; scroll-snap-type: x proximity; scrollbar-width: thin; scrollbar-color: #52627b #151922; }
 .home-media-card { min-width: 0; scroll-snap-align: start; cursor: pointer; }
 .home-media-card:focus-visible { outline: none; }
@@ -574,9 +582,9 @@ body.catalog-page .catalog-grid.home-mode { display: block; overflow-y: auto; pa
   .home-dashboard.is-feature-showcase > .home-tabs {
     position: absolute;
     z-index: 5;
-    top: 18px;
-    left: 22px;
-    right: 22px;
+    top: 0;
+    left: auto;
+    right: 0;
   }
   .home-dashboard.is-feature-showcase > .home-hero {
     position: absolute;
@@ -1204,8 +1212,8 @@ body.catalog-page .input-shell input { height: 42px; }
 
 @media (max-width: 700px) {
   .home-dashboard { gap: 14px; }
-  .home-tabs { gap: 6px; }
-  .home-tab { min-height: 31px; padding: 0 11px; font-size: 9px; }
+  .home-tabs { gap: 4px; padding-right: 4px; }
+  .home-tab { width: 28px; min-width: 28px; min-height: 28px; flex-basis: 28px; padding: 0; font-size: 11px; }
   .home-hero { min-height: 0; grid-template-columns: 1fr; }
   .home-hero-artwork { min-height: 210px; max-height: 42vh; }
   .home-hero-artwork::after { background: linear-gradient(0deg, #0d1118 0%, transparent 48%); }
