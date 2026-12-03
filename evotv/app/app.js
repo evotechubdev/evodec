@@ -384,27 +384,14 @@ async function toggleRating(kind) {
   }
 }
 
-function applyHomeRating(kind, id, entry, myRating) {
-  if (!state.homeData) return;
-  let updatedItem = null;
-  for (const key of ['movies', 'series', 'topRatedMovies', 'topRatedSeries', 'topRated', 'continueWatching']) {
-    for (const item of state.homeData[key] || []) {
-      const itemId = String(item.homeId || item.id || '');
-      if (item.kind !== kind || itemId !== id) continue;
-      Object.assign(item, entry, { myRating });
-      if (!Number(item.ratingStars) && Number(item.ratingVotes) && Number(entry.ratingAverage)) {
-        item.ratingStars = Number(entry.ratingAverage) * Number(item.ratingVotes);
-      }
-      updatedItem ||= item;
-    }
-  }
-  const ratedKey = kind === 'series' ? 'topRatedSeries' : 'topRatedMovies';
-  const ratedItems = state.homeData[ratedKey] || [];
-  if (updatedItem && !ratedItems.some(item => String(item.id) === id)) ratedItems.push(updatedItem);
-  state.homeData.topRatedMovies = sortHomeBestRated(state.homeData.topRatedMovies || []);
-  state.homeData.topRatedSeries = sortHomeBestRated(state.homeData.topRatedSeries || []);
-  state.homeData.topRated = sortHomeBestRated([...(state.homeData.movies || []), ...(state.homeData.series || [])]);
-  if (state.activeSection === 'home') renderHome();
+async function refreshHomeFromServer(tab = state.homeTab) {
+  if (state.activeSection !== 'home' || !state.session) return;
+  await enterHomeView();
+  const rows = homeRows();
+  if (state.activeSection !== 'home' || !rows.some(row => row.key === tab)) return;
+  state.homeTab = tab;
+  state.homeSelection = rows.find(row => row.key === tab)?.items?.[0] || null;
+  renderHome();
 }
 
 async function saveRating(kind, rating) {
@@ -424,7 +411,9 @@ async function saveRating(kind, rating) {
     const average = Number(entry.ratingAverage) || (votes ? (Number(entry.ratingStars) || 0) / votes : 0);
     renderRatingOptions(kind, selected);
     view.status.textContent = `${formatRatingSummary(votes, average)} · Sua avaliação: ${selected} ${selected === 1 ? 'taça' : 'taças'}.`;
-    applyHomeRating(media.kind, media.id, entry, selected);
+    // Re-read the aggregate from the backend so every device/profile sees the
+    // Firebase value instead of a locally mutated Home snapshot.
+    void refreshHomeFromServer(state.homeTab).catch(() => {});
   } catch (error) {
     if (view.panel.dataset.requestId === requestId) view.status.textContent = readableError(error);
   } finally {

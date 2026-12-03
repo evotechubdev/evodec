@@ -118,39 +118,14 @@ export class PlaybackProgress {
   }
 
   async syncRemote() {
-    if (!this.remote?.sync || !this.storageKey) return false;
-    const generation = this.remoteGeneration;
-    try {
-      const local = this.all();
-      const sentPending = new Map(this.pendingRemote);
-      const response = await this.remote.sync(this.toEntries(local));
-      if (generation !== this.remoteGeneration || !this.storageKey) return false;
-      const items = { ...(response?.items && typeof response.items === 'object' ? response.items : {}) };
-      for (const [key, item] of sentPending) {
-        if (this.pendingRemote.get(key) === item && cleanNumber(items[key]?.updatedAt) >= cleanNumber(item.updatedAt)) {
-          this.pendingRemote.delete(key);
-          this.pendingPlayed.delete(key);
-        }
-      }
-      for (const [key, item] of Object.entries(this.all())) {
-        if (cleanNumber(item?.updatedAt) > cleanNumber(items[key]?.updatedAt)) {
-          items[key] = item;
-          if (item?.syncPending) this.pendingRemote.set(key, item);
-        }
-      }
-      this.storage.setItem(this.storageKey, JSON.stringify({ version: 2, items }));
-      return true;
-    } catch {
-      const items = this.all();
-      for (const [key, item] of Object.entries(items)) {
-        if (!this.validEntry(key, item)) continue;
-        const pending = { ...item, syncPending: true };
-        items[key] = pending;
-        this.pendingRemote.set(key, pending);
-      }
-      try { this.storage.setItem(this.storageKey, JSON.stringify({ version: 2, items })); } catch {}
-      return false;
-    }
+    if (!this.storageKey) return false;
+    // Home/Continue Watching is loaded from the backend. An old browser
+    // snapshot must never be uploaded when a profile is opened or used as a
+    // fallback for another device.
+    this.pendingRemote.clear();
+    this.pendingPlayed.clear();
+    try { this.storage.removeItem(this.storageKey); } catch {}
+    return true;
   }
 
   async flushRemote() {

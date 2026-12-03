@@ -1,6 +1,6 @@
 export const FIREBASE_API_KEY = 'AIzaSyDbSMFXN6pmkqfhtBm3no2bXoAbyT_FoAo';
 export const APP_PWA_VERSION = 'Marte-06';
-export const APP_PWA_VERSION_CODE = 'c2c34cb561719d29725a85e0841ba2a4ee8b1c78ed4d760c9b1ce48a3fcd7c1f';
+export const APP_PWA_VERSION_CODE = '77f745d7ede52f8655ff771c304d98021f2b3fb76ffe44c8d2c5703db3d45234';
 export const APP_PWA_CACHE_ID = `${APP_PWA_VERSION}${APP_PWA_VERSION_CODE}`;
 const FIREBASE_AUTH_URL = `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FIREBASE_API_KEY}`;
 const FIREBASE_REFRESH_URL = `https://securetoken.googleapis.com/v1/token?key=${FIREBASE_API_KEY}`;
@@ -324,6 +324,7 @@ export class EvoAuthApi {
     try {
       response = await fetchWithTimeout(`${APP_BACKEND_URL}${path}`, {
         ...init,
+        cache: 'no-store',
         headers: backendHeaders(token, init.headers),
       });
     } catch (error) {
