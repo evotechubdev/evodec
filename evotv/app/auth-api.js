@@ -7,6 +7,11 @@ const FIREBASE_REFRESH_URL = `https://securetoken.googleapis.com/v1/token?key=${
 export const APP_BACKEND_URL = 'https://multimideas-evo-backend.onrender.com';
 const LOGIN_DOMAIN = 'evotv.com.br';
 const CLIENT_PLATFORM = 'web';
+const SERIES_RATING_CLIENT = Object.freeze({
+  platform: 'pc',
+  version: '0.11',
+  versionCode: '2c351d1daaddb8aab680e97b9bb007b949460385eb950c774893c0458bc93049',
+});
 const REQUEST_TIMEOUT_MS = 30_000;
 
 export class EvoApiError extends Error {
@@ -114,7 +119,7 @@ export class EvoAuthApi {
       throw new EvoApiError('Conteúdo inválido para avaliação.');
     }
     return this.backend(`/api/home/rating/${encodeURIComponent(type)}/${encodeURIComponent(mediaId)}`, auth, {
-      headers: sessionHeaders(session),
+      headers: ratingHeaders(session, type),
     });
   }
 
@@ -128,7 +133,7 @@ export class EvoAuthApi {
     }
     return this.backend('/api/home/vote', auth, {
       method: 'POST',
-      headers: sessionHeaders(session),
+      headers: ratingHeaders(session, kind),
       body: JSON.stringify({
         type: kind,
         id: mediaId,
@@ -361,6 +366,19 @@ export class EvoAuthApi {
 
 function sessionHeaders(session) {
   return { 'x-evo-session': session.sessionToken, 'x-evo-profile': String(session.profile) };
+}
+
+function ratingHeaders(session, kind) {
+  const headers = sessionHeaders(session);
+  if (kind !== 'series') return headers;
+  // Series ratings are exposed by the backend through the same client
+  // contract currently used by the PC app.
+  return {
+    ...headers,
+    'x-evo-platform': SERIES_RATING_CLIENT.platform,
+    'x-evo-version': SERIES_RATING_CLIENT.version,
+    'x-evo-version-code': SERIES_RATING_CLIENT.versionCode,
+  };
 }
 
 function backendHeaders(token, extra = {}) {

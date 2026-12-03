@@ -338,20 +338,27 @@ function formatRatingSummary(votes, average) {
   return `Média de ${(Number(average) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} taças · ${count.toLocaleString('pt-BR')} ${count === 1 ? 'voto' : 'votos'}`;
 }
 
+async function loadHomeRatingFromData(media) {
+  const data = await api.homeData(state.auth, state.session);
+  const keys = media.kind === 'series' ? ['series', 'topRatedSeries'] : ['movies', 'topRatedMovies'];
+  const entries = keys.flatMap(key => Array.isArray(data?.[key]) ? data[key] : []);
+  const item = entries.find(entry => String(entry.id) === media.id);
+  const ratingVotes = Number(item?.ratingVotes) || 0;
+  const ratingStars = Number(item?.ratingStars) || 0;
+  return { myRating: Number(item?.myRating) || 0, ratingVotes, ratingAverage: ratingVotes ? ratingStars / ratingVotes : 0 };
+}
+
 async function loadHomeRating(media) {
+  // The backend can return the aggregate for series through Home even when
+  // the individual /rating/series/:id resource does not exist yet.
+  if (media.kind === 'series') return loadHomeRatingFromData(media);
   try {
     return await api.homeRating(state.auth, state.session, media.kind, media.id);
   } catch (error) {
     const missingRoute = Number(error?.status) === 404 || error?.code === 'ROUTE_NOT_FOUND'
       || /rota não encontrada/i.test(String(error?.message || ''));
     if (!missingRoute) throw error;
-    const data = await api.homeData(state.auth, state.session);
-    const entries = ['movies', 'series', 'topRatedMovies', 'topRatedSeries']
-      .flatMap(key => Array.isArray(data?.[key]) ? data[key] : []);
-    const item = entries.find(entry => entry.kind === media.kind && String(entry.id) === media.id);
-    const ratingVotes = Number(item?.ratingVotes) || 0;
-    const ratingStars = Number(item?.ratingStars) || 0;
-    return { myRating: Number(item?.myRating) || 0, ratingVotes, ratingAverage: ratingVotes ? ratingStars / ratingVotes : 0 };
+    return loadHomeRatingFromData(media);
   }
 }
 
