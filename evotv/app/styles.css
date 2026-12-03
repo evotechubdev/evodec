@@ -556,7 +556,6 @@ body.catalog-page .catalog-grid.home-mode { display: block; overflow-y: auto; pa
 .home-hero-play { min-height: 38px; padding: 0 18px; border: 1px solid #078bff; border-radius: 9px; color: #fff; background: linear-gradient(135deg, #168fff, #0759d8); font-size: 11px; font-weight: 850; }
 .home-hero-play:hover, .home-hero-play:focus-visible { outline: none; filter: brightness(1.12); box-shadow: 0 8px 25px rgba(0, 99, 255, .25); }
 .home-row { min-width: 0; }
-.home-hero-kicker.is-section-title { margin: 0 0 11px; color: #fff; font-size: 17px; font-weight: 800; line-height: 1.2; letter-spacing: -.025em; }
 .home-row-track { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(132px, 165px); gap: 13px; overflow-x: auto; padding: 2px 2px 13px; scroll-snap-type: x proximity; scrollbar-width: thin; scrollbar-color: #52627b #151922; }
 .home-media-card { min-width: 0; scroll-snap-align: start; cursor: pointer; }
 .home-media-card:focus-visible { outline: none; }

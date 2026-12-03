@@ -274,8 +274,10 @@ function ratingView(kind) {
 
 function ratingMedia(kind) {
   const item = kind === 'series' ? state.activeSeries : state.selected;
+  // Match the PC app: use the provider series_id and exclude extra series.
+  if (kind === 'series' && item?.evo_extra_series) return null;
   const id = String(kind === 'series'
-    ? (item?.series_id ?? item?.id ?? '')
+    ? (item?.series_id ?? '')
     : (item?.stream_id ?? item?.vod_id ?? item?.id ?? ''));
   if (!item || !['movie', 'series'].includes(kind) || !/^\d{1,20}$/.test(id)) return null;
   return {
@@ -3311,11 +3313,12 @@ function createHomeHero(item, rank) {
   image.addEventListener('error', () => { image.src = './assets/media-placeholder.svg'; }, { once: true });
   artwork.append(image);
   const copy = document.createElement('div'); copy.className = 'home-hero-copy';
-  const kicker = document.createElement('p'); kicker.className = 'home-hero-kicker';
-  if (item.continueWatching) kicker.classList.add('is-section-title');
-  kicker.textContent = item.kind === 'news' ? 'NOVIDADE EVOTV'
-    : item.continueWatching ? 'Continue Assistindo'
+  let kicker = null;
+  if (!item.continueWatching) {
+    kicker = document.createElement('p'); kicker.className = 'home-hero-kicker';
+    kicker.textContent = item.kind === 'news' ? 'NOVIDADE EVOTV'
       : `${item.kind === 'series' ? 'S\u00c9RIE' : 'FILME'} \u00b7 RANK ${rank}`;
+  }
   const title = document.createElement('h2'); title.textContent = item.title || 'EVOTV';
   const synopsis = document.createElement('p'); synopsis.className = 'home-hero-synopsis';
   const summary = item.synopsis || item.information || 'Sinopse n\u00e3o informada para este conte\u00fado.';
@@ -3324,7 +3327,8 @@ function createHomeHero(item, rank) {
   const button = document.createElement('button'); button.type = 'button'; button.className = 'home-hero-play';
   button.textContent = item.kind === 'news' ? 'Mais informa\u00e7\u00f5es' : item.continueWatching ? '\u25b6 Continuar assistindo' : '\u25b6 Reproduzir';
   button.addEventListener('click', () => openHomeItem(item));
-  copy.append(kicker, title, metrics, synopsis, button); hero.append(artwork, copy);
+  if (kicker) copy.append(kicker);
+  copy.append(title, metrics, synopsis, button); hero.append(artwork, copy);
   return hero;
 }
 
