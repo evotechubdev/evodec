@@ -22,6 +22,7 @@ import {
 } from './device-vault.js';
 
 const PAGE_SIZE = 32;
+const HOME_CARD_LIMIT = 5;
 const MEDIA_BACKEND_URL = APP_BACKEND_URL;
 const MEDIA_PROXY_ORIGIN = 'https://evotv-media-relay.evotechubdev.workers.dev';
 const TICKET_TIMEOUT_MS = 45_000;
@@ -3337,6 +3338,8 @@ function renderHome() {
   const root = document.createElement('div');
   const featureShowcase = ['continueWatching', 'newItems'].includes(active.key);
   root.className = `home-dashboard${featureShowcase ? ' is-feature-showcase' : ''}${active.key === 'continueWatching' ? ' is-continue-watching' : ''}${active.key === 'newItems' ? ' is-news-showcase' : ''}`;
+  const sectionNavigation = document.createElement('div'); sectionNavigation.className = 'home-section-navigation';
+  const sectionTitle = document.createElement('p'); sectionTitle.className = 'home-section-title'; sectionTitle.textContent = active.title;
   const tabs = document.createElement('nav'); tabs.className = 'home-tabs'; tabs.setAttribute('aria-label', 'Se\u00e7\u00f5es da Home');
   for (const [rowIndex, row] of rows.entries()) {
     if (rowIndex > 0) {
@@ -3349,18 +3352,17 @@ function renderHome() {
     tab.addEventListener('click', () => { state.homeTab = row.key; state.homeSelection = row.items[0] || null; renderHome(); });
     tabs.append(tab);
   }
-  root.append(tabs);
+  sectionNavigation.append(sectionTitle, tabs); root.append(sectionNavigation);
   const hero = state.homeSelection ? createHomeHero(state.homeSelection, Math.max(1, items.indexOf(state.homeSelection) + 1)) : null;
   const row = document.createElement('section'); row.className = 'home-row';
-  const heading = document.createElement('h2'); heading.textContent = active.title;
   const track = document.createElement('div'); track.className = 'home-row-track';
-  if (items.length) track.append(...items.slice(0, 5).map(createHomeCard));
+  if (items.length) track.append(...items.slice(0, HOME_CARD_LIMIT).map(createHomeCard));
   else {
     const empty = document.createElement('p'); empty.className = 'home-empty';
     empty.textContent = active.key === 'newItems' ? 'As novidades aparecer\u00e3o aqui.' : 'Os conte\u00fados desta se\u00e7\u00e3o aparecer\u00e3o aqui conforme forem assistidos.';
     track.append(empty);
   }
-  row.append(heading, track);
+  row.append(track);
   if (featureShowcase) {
     if (hero) root.append(hero);
     root.append(row);
@@ -3376,7 +3378,7 @@ function renderHome() {
       if (state.activeSection !== 'home' || document.hidden) return;
       const currentItems = homeRows().find(candidate => candidate.key === state.homeTab)?.items || [];
       if (!currentItems.length) return;
-      const next = (currentItems.indexOf(state.homeSelection) + 1) % Math.min(currentItems.length, 5);
+      const next = (currentItems.indexOf(state.homeSelection) + 1) % Math.min(currentItems.length, HOME_CARD_LIMIT);
       state.homeSelection = currentItems[next]; renderHome();
     }, 15_000);
   }
@@ -3511,7 +3513,7 @@ async function enterHomeView() {
     const topRatedMovies = sortHomeBestRated(mapHomeCatalog(moviesRaw, 'movie', metrics.topRatedMovies || []));
     const topRatedSeries = sortHomeBestRated(mapHomeCatalog(seriesRaw, 'series', metrics.topRatedSeries || []));
     const catalogByKey = new Map([...movieCatalog, ...seriesCatalog].map(item => [`${item.kind}:${item.id}`, item]));
-    const continueWatching = (Array.isArray(continuing.items) ? continuing.items : []).slice(0, 5).map(raw => {
+    const continueWatching = (Array.isArray(continuing.items) ? continuing.items : []).slice(0, HOME_CARD_LIMIT).map(raw => {
       const kind = raw.kind === 'series' ? 'series' : 'movie';
       const homeId = String(raw.homeId || raw.id || '');
       const catalog = catalogByKey.get(`${kind}:${homeId}`) || {};
@@ -3566,14 +3568,14 @@ async function enterHomeView() {
       }
     }
     if (generation !== state.homeLoadGeneration || state.activeSection !== 'home' || !state.session) return;
-    const newItems = (Array.isArray(news.items) ? news.items : []).slice(0, 5).map(item => ({
+    const newItems = (Array.isArray(news.items) ? news.items : []).slice(0, HOME_CARD_LIMIT).map(item => ({
       id: `news-${String(item.id || '')}`, kind: 'news', title: String(item.title || ''),
       poster: firstHomeImage(item.cardImage), featureImageUrl: firstHomeImage(item.featureImage),
       synopsis: String(item.synopsis || ''), information: String(item.information || ''),
     })).filter(item => item.title && item.poster);
     const firstRow = continueWatching.length ? continueWatching : movies;
     if (!continueWatching.length) {
-      await Promise.allSettled(firstRow.slice(0, 5).map(item => hydrateHomeItemFromIptv(item, idToken, generation)));
+      await Promise.allSettled(firstRow.slice(0, HOME_CARD_LIMIT).map(item => hydrateHomeItemFromIptv(item, idToken, generation)));
     }
     if (generation !== state.homeLoadGeneration || state.activeSection !== 'home' || !state.session) return;
     state.homeData = {
@@ -3586,7 +3588,7 @@ async function enterHomeView() {
     state.homeSelection = featured || null;
     if (featured && ['movie', 'series'].includes(featured.kind)) {
       let artworkTimer = 0;
-      const firstItems = firstRow.slice(0, 5);
+      const firstItems = firstRow.slice(0, HOME_CARD_LIMIT);
       await Promise.allSettled(firstItems.map(item => hydrateHomeFeatureArtwork(item, generation)));
       if (generation !== state.homeLoadGeneration || state.activeSection !== 'home' || !state.session) return;
       const imageRequest = Promise.allSettled(firstItems.flatMap(item => [
@@ -3601,8 +3603,8 @@ async function enterHomeView() {
     elements.status.textContent = ''; elements.status.parentElement.hidden = true;
     renderHome();
     const backgroundRows = [movies, series, sortHomeBestRated([...topRatedMovies, ...topRatedSeries])];
-    const backgroundItems = [...new Map(backgroundRows.flatMap(items => items.slice(0, 5))
-      .filter(item => !firstRow.slice(0, 5).some(primary => primary.kind === item.kind && primary.id === item.id))
+    const backgroundItems = [...new Map(backgroundRows.flatMap(items => items.slice(0, HOME_CARD_LIMIT))
+      .filter(item => !firstRow.slice(0, HOME_CARD_LIMIT).some(primary => primary.kind === item.kind && primary.id === item.id))
       .map(item => [`${item.kind}:${item.id}`, item])).values()];
     void Promise.allSettled(backgroundItems.map(item => hydrateHomeItemFromIptv(item, idToken, generation)))
       .then(() => Promise.allSettled(backgroundItems.map(item => hydrateHomeFeatureArtwork(item, generation))))
