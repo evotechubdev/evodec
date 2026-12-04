@@ -1810,12 +1810,14 @@ function episodeArtworkKey(episode = {}) {
 function episodeImageFrom(episode = {}) {
   return firstHomeImage(
     episode.evoEpisodeImage,
-    episode.info?.movie_image,
-    episode.movie_image,
-    episode.info?.still_path,
-    episode.still_path,
-    episode.thumbnail,
-    episode.imageUrl,
+    ...(episode.episodeProviderImageFailed ? [] : [
+      episode.info?.movie_image,
+      episode.movie_image,
+      episode.info?.still_path,
+      episode.still_path,
+      episode.thumbnail,
+      episode.imageUrl,
+    ]),
   );
 }
 
@@ -1837,7 +1839,8 @@ async function hydrateEpisodeArtwork(series, episodes) {
       const imageUrl = imageUrls[episodeArtworkKey(episode)];
       if (imageUrl) episode.evoEpisodeImage = imageUrl;
     }
-    if (elements.seriesDialog.open && state.activeSeries === series && state.activeSeriesEpisodes === episodes) {
+    if (elements.seriesDialog.open && state.activeSeries === series
+      && missing.some(episode => state.activeSeriesEpisodes.includes(episode))) {
       renderEpisodes(state.seriesSeason);
     }
   } catch { /* a capa geral da série permanece como fallback visual */ }
@@ -1959,20 +1962,47 @@ function renderEpisodes(season = state.seriesSeason) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'episode-button';
+    const thumbnail = document.createElement('span');
+    thumbnail.className = 'episode-thumbnail';
+    const image = document.createElement('img');
+    image.alt = '';
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    const episodeImage = episodeImageFrom(episode);
+    const fallbackImage = firstHomeImage(state.activeSeries?.cover);
+    const displayImage = episodeImage || fallbackImage;
+    thumbnail.classList.toggle('is-fallback', !episodeImage);
+    if (displayImage) assignImageSource(image, displayImage);
+    else image.src = './assets/media-placeholder.svg';
+    image.addEventListener('error', () => {
+      if (episodeImage && episodeImage !== episode.evoEpisodeImage) {
+        episode.episodeProviderImageFailed = true;
+        void hydrateEpisodeArtwork(state.activeSeries, [episode]);
+      }
+      if (fallbackImage && image.src !== fallbackImage) {
+        thumbnail.classList.add('is-fallback');
+        image.src = fallbackImage;
+      } else image.src = './assets/media-placeholder.svg';
+    }, { once: true });
     const badge = document.createElement('span');
     badge.className = 'episode-number';
     badge.textContent = `E${number.padStart(2, '0')}`;
+    thumbnail.append(image, badge);
     const info = document.createElement('span');
     info.className = 'episode-info';
     const heading = document.createElement('strong');
     heading.textContent = episode.title || `Episódio ${number}`;
     const meta = document.createElement('small');
-    meta.textContent = `Temporada ${state.seriesSeason}`;
+    const duration = String(episode.info?.duration || episode.duration || '').trim();
+    meta.textContent = `Temporada ${state.seriesSeason}${duration ? ` · ${duration}` : ''}`;
+    const description = document.createElement('span');
+    description.className = 'episode-description';
+    description.textContent = synopsisText(episode) || 'Toque para reproduzir este episódio.';
     const play = document.createElement('span');
     play.className = 'episode-play';
     play.setAttribute('aria-hidden', 'true');
-    info.append(heading, meta);
-    button.append(badge, info, play);
+    info.append(heading, meta, description);
+    button.append(thumbnail, info, play);
     button.setAttribute('aria-label', `Reproduzir temporada ${state.seriesSeason}, episódio ${number}: ${heading.textContent}`);
     button.addEventListener('click', () => openSeriesEpisode(episode));
 
