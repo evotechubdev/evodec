@@ -76,7 +76,14 @@
           </nav>
         </div>
       </nav>
-      <button id="adult-nav" class="pc-nav-item adult-nav" type="button"><strong aria-hidden="true">18+</strong><span>Adulto 18+</span><i class="adult-chevron" aria-hidden="true">⌄</i></button>
+      <div class="extra-menu-group adult-menu-group">
+        <button id="adult-nav" class="pc-nav-item adult-nav" type="button" aria-expanded="false" aria-controls="adult-types"><strong aria-hidden="true">18+</strong><span>Adulto 18+</span><i class="adult-chevron" aria-hidden="true">⌄</i></button>
+        <nav id="adult-types" class="extra-types adult-types" aria-label="Adulto 18+" hidden>
+          <button id="adult-channels-nav" class="extra-subitem adult-subitem" type="button">Canais Adultos</button>
+          <button id="adult-series-nav" class="extra-subitem adult-subitem" type="button">Séries Adulto</button>
+          <button id="adult-movies-nav" class="extra-subitem adult-subitem" type="button">Filmes Adulto</button>
+        </nav>
+      </div>
     </aside>
 
     <section class="pc-content-area">

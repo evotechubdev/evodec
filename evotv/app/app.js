@@ -66,7 +66,7 @@ let publicContactsRequest = null;
 const state = {
   catalog: null, catalogLoad: null, catalogWarmup: null, categories: [], filtered: [],
   page: { offset: 0, hasMore: false, loading: false, generation: 0 }, searchTimer: 0,
-  activeSection: 'home', seriesCatalog: null, liveCatalog: null, showCatalog: null, extraCatalog: null, activeSeries: null, activeSeriesEpisodes: [], seriesSeason: '', favoriteEpisodesOnly: false,
+  activeSection: 'home', seriesCatalog: null, liveCatalog: null, showCatalog: null, extraCatalog: null, adultExtraCatalog: null, activeSeries: null, activeSeriesEpisodes: [], seriesSeason: '', favoriteEpisodesOnly: false,
   selected: null, candidateIndex: 0, moviePlaybackRetries: 0, ticketController: null, mpegtsPlayer: null, hlsPlayer: null, playbackAttempt: 0, screenPlaybackUrl: '',
   progressTracker: null, extensionProgressToken: '',
   liveChannelNavigation: null, liveNavigationPending: false, mediaControlsHideTimer: 0,
@@ -139,7 +139,8 @@ const elements = {
   accountMenuPhoto: $('#account-menu-photo'), accountMenuPhotoFallback: $('.account-menu-photo-fallback'),
   accountMenuProfileName: $('#account-menu-profile-name'), accountMenuType: $('#account-menu-type'), sidebarProfileName: $('#sidebar-profile-name'), paymentSystem: $('#payment-system'),
   switchProfile: $('#switch-profile'), logout: $('#logout-button'), accountType: $('#account-type'),
-  adultNav: $('#adult-nav'), extrasNav: $('#extras-nav'), extraTypes: $('#extra-types'), mininovelasNav: $('#vertical-mininovelas-nav'), gamesNav: $('#games-nav'),
+  adultNav: $('#adult-nav'), adultTypes: $('#adult-types'), adultChannelsNav: $('#adult-channels-nav'), adultSeriesNav: $('#adult-series-nav'), adultMoviesNav: $('#adult-movies-nav'),
+  extrasNav: $('#extras-nav'), extraTypes: $('#extra-types'), mininovelasNav: $('#vertical-mininovelas-nav'), gamesNav: $('#games-nav'),
   homeNav: $('#home-nav'), channelsNav: $('#channels-nav'), moviesNav: $('#movies-nav'), seriesNav: $('#series-nav'), showsNav: $('#shows-nav'), heading: $('#catalog-heading'),
   notice: $('#app-notice'), search: $('#catalog-search'), searchLabel: $('.pc-search-box'), category: $('#category-filter'), categoryStrip: $('#category-strip'),
   grid: $('#catalog-grid'), status: $('#app-status'), sentinel: $('#load-sentinel'),
@@ -913,10 +914,17 @@ function renderCategoryFilters() {
   if (state.activeSection === 'series') {
     if (!state.seriesCatalog) return;
     const source = state.seriesCatalog.categories.filter(category => isAdultCategory(category) === state.adultView);
+    const adultExtras = state.adultView
+      ? (state.adultExtraCatalog?.categories || []).map(category => ({
+        category_id: String(category.id),
+        category_name: `${category.name} (${Math.max(0, Number(category.total) || 0)})`,
+      }))
+      : [];
     const categories = [
       { category_id: RECENT_CATEGORY, category_name: 'Recém Adicionadas' },
       { category_id: ALL_CATEGORY, category_name: state.adultView ? 'Todas as séries adultas' : 'Todas as séries' },
       { category_id: FAVORITES_CATEGORY, category_name: state.adultView ? 'Favoritas adultas' : 'Favoritas' },
+      ...adultExtras,
       ...source,
     ];
     elements.category.replaceChildren(...categories.map(category => {
@@ -1052,7 +1060,10 @@ async function loadCatalogPage(generation = state.page.generation, firstPage = f
   state.page.loading = true; renderGrid();
   try {
     let page;
-    if (section === 'shows') {
+    const adultExtraCategory = section === 'series' && state.adultView
+      && (state.adultExtraCatalog?.categories || []).some(item => String(item.id) === params.category);
+    if (adultExtraCategory) page = await extraCatalogPage(params, 'adult-extras');
+    else if (section === 'shows') {
       page = showsCatalogPage(params);
     }
     else if (section === 'extras' || section === 'games') page = await extraCatalogPage(params, section);
@@ -1093,15 +1104,17 @@ async function loadCatalogPage(generation = state.page.generation, firstPage = f
 }
 
 async function extraCatalogPage(params, section) {
-  if (section === 'extras') {
+  if (section === 'extras' || section === 'adult-extras') {
     const favorites = params.category === EXTRA_FAVORITES_CATEGORY
-      ? [...state.favorites].filter(value => /^series:[a-z0-9][a-z0-9-]{1,126}[a-z0-9]$/.test(value)).map(value => value.slice('series:'.length))
+      ? [...state.favorites].filter(value => new RegExp(`^${section === 'adult-extras' ? 'adult-' : ''}series:[a-z0-9][a-z0-9-]{1,126}[a-z0-9]$`).test(value))
+        .map(value => value.slice(`${section === 'adult-extras' ? 'adult-' : ''}series:`.length))
       : null;
     const catalog = await api.extraCatalog(state.auth, state.session, {
       category: params.category,
       page: Math.floor(params.offset / params.limit) + 1,
       limit: params.limit,
       query: params.query,
+      adult: section === 'adult-extras',
       ...(favorites ? { ids: favorites } : {}),
     });
     const series = (Array.isArray(catalog.series) ? catalog.series : []).map(item => ({
@@ -1118,14 +1131,15 @@ async function extraCatalogPage(params, section) {
       mappedEpisodeCount: Number(item.totalEpisodes || 0),
     }));
     if (Array.isArray(catalog.categories)) {
-      state.extraCatalog = {
-        ...(state.extraCatalog || {}),
+      const target = section === 'adult-extras' ? 'adultExtraCatalog' : 'extraCatalog';
+      state[target] = {
+        ...(state[target] || {}),
         categories: catalog.categories.map(category => ({
           id: String(category.id || category.category_id || ''),
           name: String(category.name || category.category_name || ''),
           total: Math.max(0, Number(category.total) || 0),
         })).filter(category => category.id && category.name),
-        games: state.extraCatalog?.games || EXTRA_GAMES_FALLBACK,
+        ...(section === 'extras' ? { games: state.extraCatalog?.games || EXTRA_GAMES_FALLBACK } : {}),
       };
     }
     return {
@@ -3063,6 +3077,7 @@ function updateSessionUi() {
   elements.paymentSystem.hidden = !principal;
   const hiddenAdults = !state.session?.adultVisible || state.session?.parental?.adultMode === 'hidden';
   elements.adultNav.hidden = hiddenAdults;
+  if (hiddenAdults) setAdultMenuExpanded(false);
 }
 
 function startSessionWatcher(delay = 0) {
@@ -3710,6 +3725,7 @@ async function enterMovieView(adult = false) {
   setHomeLayout(false); elements.homeNav.classList.remove('active');
   state.activeSection = 'movies';
   state.adultView = adult;
+  selectAdultSubmenu(adult ? 'movies' : '');
   beginSectionNavigation();
   elements.moviesNav.classList.toggle('active', !adult); elements.seriesNav.classList.remove('active'); elements.showsNav.classList.remove('active'); elements.channelsNav.classList.remove('active'); elements.adultNav.classList.toggle('active', adult);
   elements.heading.textContent = adult ? 'Filmes Adulto' : 'Filmes';
@@ -3729,13 +3745,15 @@ async function enterMovieView(adult = false) {
   if (state.activeSection !== 'movies' || !state.session) return;
   renderCategoryFilters(); applyFilters();
 }
-async function enterSeriesView() {
+async function enterSeriesView(adult = false) {
   if (!state.session) return;
   collapseExtraMenu();
   setHomeLayout(false); elements.homeNav.classList.remove('active');
   state.activeSection = 'series';
+  state.adultView = adult;
+  selectAdultSubmenu(adult ? 'series' : '');
   beginSectionNavigation();
-  elements.moviesNav.classList.remove('active'); elements.seriesNav.classList.add('active'); elements.showsNav.classList.remove('active'); elements.channelsNav.classList.remove('active'); elements.adultNav.classList.toggle('active', state.adultView);
+  elements.moviesNav.classList.remove('active'); elements.seriesNav.classList.toggle('active', !adult); elements.showsNav.classList.remove('active'); elements.channelsNav.classList.remove('active'); elements.adultNav.classList.toggle('active', state.adultView);
   elements.heading.textContent = state.adultView ? 'Séries Adulto' : 'Séries';
   elements.searchLabel.setAttribute('aria-label', state.adultView ? 'Buscar séries adultas' : 'Buscar séries');
   elements.search.placeholder = state.adultView ? 'Buscar séries adultas...' : 'Buscar séries...'; elements.search.value = '';
@@ -3745,8 +3763,20 @@ async function enterSeriesView() {
     if (state.activeSection !== 'series' || !state.session) return;
     const idToken = await api.currentToken(state.auth);
     if (!state.seriesCatalog || state.seriesCatalog.adult !== state.adultView) {
-      const catalog = await seriesCatalogPage(idToken, { offset: 0, limit: 1, query: '', category: ALL_CATEGORY, adult: state.adultView, favoriteIds: state.favorites });
+      const [catalog, adultExtras] = await Promise.all([
+        seriesCatalogPage(idToken, { offset: 0, limit: 1, query: '', category: ALL_CATEGORY, adult: state.adultView, favoriteIds: state.favorites }),
+        state.adultView
+          ? api.extraCatalog(state.auth, state.session, { category: 'hotshort', page: 1, limit: 1, query: '', adult: true })
+          : Promise.resolve(null),
+      ]);
       state.seriesCatalog = { adult: state.adultView, categories: catalog.categories || [], segments: [], patterns: [] };
+      state.adultExtraCatalog = adultExtras ? {
+        categories: (adultExtras.categories || []).map(category => ({
+          id: String(category.id || category.category_id || ''),
+          name: String(category.name || category.category_name || ''),
+          total: Math.max(0, Number(category.total) || 0),
+        })).filter(category => category.id && category.name),
+      } : null;
     }
     if (state.activeSection !== 'series' || !state.session) return;
     elements.status.textContent = '';
@@ -3761,13 +3791,15 @@ async function enterSeriesView() {
   }
 }
 
-async function enterLiveView() {
+async function enterLiveView(adult = false) {
   if (!state.session) return;
   collapseExtraMenu();
   setHomeLayout(false); elements.homeNav.classList.remove('active');
   state.activeSection = 'live';
+  state.adultView = adult;
+  selectAdultSubmenu(adult ? 'channels' : '');
   beginSectionNavigation();
-  elements.channelsNav.classList.add('active');
+  elements.channelsNav.classList.toggle('active', !adult);
   elements.moviesNav.classList.remove('active'); elements.seriesNav.classList.remove('active'); elements.showsNav.classList.remove('active');
   elements.adultNav.classList.toggle('active', state.adultView);
   elements.heading.textContent = state.adultView ? 'Canais Adulto' : 'Canais';
@@ -3921,6 +3953,20 @@ function collapseExtraMenu() {
   elements.grid.classList.remove('game-mode');
 }
 
+function setAdultMenuExpanded(expanded) {
+  const visible = expanded === true && !elements.adultNav.hidden;
+  elements.adultNav.setAttribute('aria-expanded', String(visible));
+  elements.adultTypes.hidden = !visible;
+}
+
+function selectAdultSubmenu(section = '') {
+  const active = state.adultView && section;
+  elements.adultChannelsNav.classList.toggle('active', active === 'channels');
+  elements.adultSeriesNav.classList.toggle('active', active === 'series');
+  elements.adultMoviesNav.classList.toggle('active', active === 'movies');
+  if (!active) setAdultMenuExpanded(false);
+}
+
 function renderProfileSettings() {
   elements.profileSettingsList.replaceChildren(...state.profileSettings.profiles.map((profile) => {
     const row = document.createElement('div'); row.className = 'profile-settings-row'; row.dataset.profile = String(profile.profile);
@@ -3976,7 +4022,12 @@ async function openParentalSettings() {
 async function openAdultSection() {
   collapseExtraMenu();
   if (!state.session?.adultVisible || state.session?.parental?.adultMode === 'hidden') return notice('Conteúdo adulto oculto neste perfil.');
-  if (state.session.adultAllowed || state.session.parental?.adultMode === 'free') return enterMovieView(true);
+  if (state.session.adultAllowed || state.session.parental?.adultMode === 'free') {
+    const expanded = elements.adultNav.getAttribute('aria-expanded') === 'true';
+    setAdultMenuExpanded(!expanded);
+    if (!expanded && !state.adultView) await enterSeriesView(true);
+    return;
+  }
   if (state.busy) return;
   setBusy(true);
   try {
@@ -4083,7 +4134,7 @@ elements.parentalForm.addEventListener('submit', async (event) => {
       }
       Object.assign(parentalSession, unlocked);
       await persistAuthOnDevice();
-      elements.parentalDialog.close(); updateSessionUi(); enterMovieView(true); startSessionWatcher(); notice('Conteúdo adulto liberado.');
+      elements.parentalDialog.close(); updateSessionUi(); setAdultMenuExpanded(true); enterSeriesView(true); startSessionWatcher(); notice('Conteúdo adulto liberado.');
     } else {
       const profiles = $$('#parental-profiles select').map(select => ({ profile: Number(select.dataset.profile), adultMode: select.value }));
       stopSessionWatcher(); restartParentalWatcherOnError = true;
@@ -4147,9 +4198,9 @@ window.addEventListener('resize', () => {
   if (!elements.accountMenuPanel.hidden) positionAccountMenuPanel();
 });
 elements.homeNav.addEventListener('click', () => { void enterHomeView(); });
-elements.channelsNav.addEventListener('click', () => { void enterLiveView(); });
+elements.channelsNav.addEventListener('click', () => { void enterLiveView(false); });
 elements.moviesNav.addEventListener('click', () => enterMovieView(false));
-elements.seriesNav.addEventListener('click', () => { void enterSeriesView(); });
+elements.seriesNav.addEventListener('click', () => { void enterSeriesView(false); });
 elements.showsNav.addEventListener('click', () => { void enterShowsView(); });
 elements.extrasNav.addEventListener('click', () => {
   const expanded = elements.extrasNav.getAttribute('aria-expanded') === 'true';
@@ -4159,6 +4210,9 @@ elements.extrasNav.addEventListener('click', () => {
 elements.mininovelasNav.addEventListener('click', () => { void enterExtraView('extras'); });
 elements.gamesNav.addEventListener('click', () => { void enterExtraView('games'); });
 elements.adultNav.addEventListener('click', () => { void openAdultSection(); });
+elements.adultChannelsNav.addEventListener('click', () => { setAdultMenuExpanded(true); void enterLiveView(true); });
+elements.adultSeriesNav.addEventListener('click', () => { setAdultMenuExpanded(true); void enterSeriesView(true); });
+elements.adultMoviesNav.addEventListener('click', () => { setAdultMenuExpanded(true); void enterMovieView(true); });
 elements.closeSeries.addEventListener('click', closeSeriesDetails);
 elements.seriesDialog.addEventListener('cancel', (event) => { event.preventDefault(); closeSeriesDetails(); });
 elements.seriesDialog.addEventListener('click', (event) => {

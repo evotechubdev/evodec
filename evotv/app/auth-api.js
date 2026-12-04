@@ -1,7 +1,7 @@
 export const FIREBASE_API_KEY = 'AIzaSyDbSMFXN6pmkqfhtBm3no2bXoAbyT_FoAo';
 export const APP_PWA_VERSION = 'Marte-06';
 export const APP_PWA_VERSION_CODE = '77f745d7ede52f8655ff771c304d98021f2b3fb76ffe44c8d2c5703db3d45234';
-export const APP_PWA_CACHE_ID = 'Marte-068-synopsis-normalization';
+export const APP_PWA_CACHE_ID = 'Marte-069-hotshort-adult-series';
 const FIREBASE_AUTH_URL = `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FIREBASE_API_KEY}`;
 const FIREBASE_REFRESH_URL = `https://securetoken.googleapis.com/v1/token?key=${FIREBASE_API_KEY}`;
 export const APP_BACKEND_URL = 'https://multimideas-evo-backend.onrender.com';
@@ -72,6 +72,7 @@ export class EvoAuthApi {
       params.set('page', String(clamp(integer(options.page, 1), 1, 100000)));
       params.set('limit', String(clamp(integer(options.limit, 48), 1, 60)));
       params.set('query', text(options.query).slice(0, 100));
+      if (options.adult === true) params.set('adult', '1');
       if (Array.isArray(options.ids)) {
         params.set('ids', options.ids.map(text)
           .filter(value => /^[a-z0-9][a-z0-9-]{1,126}[a-z0-9]$/.test(value))
