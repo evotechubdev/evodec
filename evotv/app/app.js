@@ -1447,7 +1447,7 @@ async function fetchCatalogPage(path, idToken, params) {
       .filter(value => section === 'series' ? /^series:\d{1,20}$/.test(value) : /^\d{1,20}$/.test(value))
       .map(value => section === 'series' ? value.slice('series:'.length) : value);
   } else if (section === 'channels' && params.category === LIVE_FAVORITES_CATEGORY) {
-    if (params.liveFavoriteIds !== null) body.favorites = cleanLiveFavoriteIds(params.liveFavoriteIds);
+    body.favorites = cleanLiveFavoriteIds(params.liveFavoriteIds);
   }
   const data = await postBackendJson('/api/catalog', idToken, body);
   if (!Array.isArray(data.items)) throw new Error('Resposta de pagina do catalogo invalida.');

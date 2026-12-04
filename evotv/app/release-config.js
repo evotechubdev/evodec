@@ -1,6 +1,6 @@
 (() => {
   const version = 'Marte-07';
-  const versionCode = '9e8e86bf26280b953e38807c2637d95d1b207c284b6264048bcc3ae07c5f9f0e';
+  const versionCode = '42b1c3675de6ffd70dd581041c9bc33cfb9115ee79d172fd4fd4607ab6e92a16';
   globalThis.EVOTV_PWA_RELEASE = Object.freeze({
     version,
     versionCode,
