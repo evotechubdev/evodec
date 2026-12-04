@@ -3066,9 +3066,7 @@ function updateSessionUi() {
 }
 
 function startSessionWatcher(delay = 0) {
-  state.sessionWatcher?.abort();
-  window.clearTimeout(state.sessionWatcherRetry);
-  state.sessionWatcherRetry = 0;
+  stopSessionWatcher();
   if (!state.auth || !state.session) return;
   const auth = state.auth;
   const session = state.session;
@@ -3092,9 +3090,13 @@ function startSessionWatcher(delay = 0) {
   else connect();
 }
 
-function endLocalProfile() {
+function stopSessionWatcher() {
   state.sessionWatcher?.abort(); state.sessionWatcher = null;
   window.clearTimeout(state.sessionWatcherRetry); state.sessionWatcherRetry = 0;
+}
+
+function endLocalProfile() {
+  stopSessionWatcher();
   stopHomeCarousel(); state.homeLoadGeneration += 1; state.homeData = null; state.homeSelection = null;
   stopPlayback(); stopAllMiniLivePlayers(); stopAllOwnLiveScreens();
   void playbackProgress.flushRemote();
@@ -4069,18 +4071,31 @@ elements.parentalForm.addEventListener('submit', async (event) => {
     elements.parentalError.textContent = 'Defina um PIN de 4 a 8 números.'; return;
   }
   setBusy(true); elements.parentalError.textContent = '';
+  const parentalSession = state.session;
+  let restartParentalWatcherOnError = false;
   try {
     if (state.parentalMode === 'unlock') {
-      Object.assign(state.session, await api.unlockParental(state.auth, state.session, currentPin));
+      stopSessionWatcher(); restartParentalWatcherOnError = true;
+      const unlocked = await api.unlockParental(state.auth, parentalSession, currentPin);
+      if (state.session !== parentalSession) throw new Error('A sessão do perfil mudou. Digite o PIN novamente.');
+      if ((parentalSession.parental?.adultMode === 'free' || unlocked.parental?.adultMode === 'free') && unlocked.pinVerified !== true) {
+        throw new Error('Para proteger esta pasta com PIN, selecione “Pedir PIN” nas permissões deste perfil.');
+      }
+      Object.assign(parentalSession, unlocked);
       await persistAuthOnDevice();
       elements.parentalDialog.close(); updateSessionUi(); enterMovieView(true); startSessionWatcher(); notice('Conteúdo adulto liberado.');
     } else {
       const profiles = $$('#parental-profiles select').map(select => ({ profile: Number(select.dataset.profile), adultMode: select.value }));
-      await api.saveParental(state.auth, state.session, { profiles, expectedRevision: state.parentalSettings.revision, currentPin, newPin });
-      await persistAuthOnDevice();
+      stopSessionWatcher(); restartParentalWatcherOnError = true;
+      await api.saveParental(state.auth, parentalSession, { profiles, expectedRevision: state.parentalSettings.revision, currentPin, newPin });
+      if (state.session !== parentalSession) throw new Error('A sessão do perfil mudou. Reabra o controle parental.');
+      restartParentalWatcherOnError = false;
       elements.parentalDialog.close(); endLocalProfile(); renderProfiles(); elements.profileError.textContent = 'Permissões salvas. Escolha o perfil novamente.'; showScreen('profiles');
     }
-  } catch (error) { elements.parentalError.textContent = readableError(error); }
+  } catch (error) {
+    if (restartParentalWatcherOnError && state.session === parentalSession) startSessionWatcher(1_000);
+    elements.parentalError.textContent = readableError(error);
+  }
   finally { setBusy(false); elements.parentalSubmit.disabled = false; }
 });
 

@@ -1,7 +1,7 @@
 export const FIREBASE_API_KEY = 'AIzaSyDbSMFXN6pmkqfhtBm3no2bXoAbyT_FoAo';
 export const APP_PWA_VERSION = 'Marte-06';
 export const APP_PWA_VERSION_CODE = '77f745d7ede52f8655ff771c304d98021f2b3fb76ffe44c8d2c5703db3d45234';
-export const APP_PWA_CACHE_ID = `${APP_PWA_VERSION}${APP_PWA_VERSION_CODE}`;
+export const APP_PWA_CACHE_ID = 'Marte-068-synopsis-normalization';
 const FIREBASE_AUTH_URL = `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FIREBASE_API_KEY}`;
 const FIREBASE_REFRESH_URL = `https://securetoken.googleapis.com/v1/token?key=${FIREBASE_API_KEY}`;
 export const APP_BACKEND_URL = 'https://multimideas-evo-backend.onrender.com';
@@ -261,6 +261,7 @@ export class EvoAuthApi {
       parental: object(data.parental) || session.parental,
       adultAllowed: true,
       adultVisible: data.adultVisible !== false && data.parental?.adultVisible !== false,
+      pinVerified: data.pinVerified === true,
     };
   }
 
