@@ -1,7 +1,9 @@
-// Marte-06: mininovelas próprias reproduzidas no PWA com ticket web e sem a ponte IPTV.
+importScripts('./release-config.js');
+
+// Release atual: mininovelas próprias reproduzidas no PWA com ticket web e sem a ponte IPTV.
 // Mantém a reprodução de filmes, séries, canais e shows pelo EVOTV Link Bridge 1.12.2.
 // Atualiza o shell para o catálogo HOTSHORT protegido na pasta Adulto 18+.
-const CACHE = 'Marte-069-hotshort-adult-series';
+const CACHE = self.EVOTV_PWA_RELEASE.cacheId;
 // Reload the cached app shell when the live player overlay changes.
 // Refresh the shell for backend-shared profile photos.
 const APP_SHELL = [
@@ -10,6 +12,7 @@ const APP_SHELL = [
   './styles.css',
   './app.js',
   './auth-api.js',
+  './release-config.js',
   './playback-progress.js',
   './device-vault.js',
   './catalog-db.js',
@@ -32,7 +35,11 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)))).then(() => self.clients.claim()));
+  event.waitUntil(caches.keys()
+    .then((keys) => Promise.all(keys
+      .filter((key) => key !== CACHE && (/^Marte-/i.test(key) || /^evotv-/i.test(key)))
+      .map((key) => caches.delete(key))))
+    .then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', (event) => {

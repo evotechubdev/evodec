@@ -118,6 +118,7 @@ seriesBackdropImage.alt = ''; seriesBackdropImage.setAttribute('aria-hidden', 't
 $('#series-dialog .series-header').prepend(seriesBackdropImage);
 const elements = {
   loginScreen: $('#login-screen'), profileScreen: $('#profile-screen'), appScreen: $('#app-screen'),
+  loginVersion: $('#login-version'),
   profileLoadingOverlay: $('#profile-loading-overlay'),
   loginLogoButton: $('#login-logo-button'), contactsDialog: $('#contacts-dialog'), contactsStatus: $('#contacts-status'), contactLinks: $('#contact-links'),
   commercialContact: $('#commercial-contact'), commercialNumber: $('#commercial-number'), supportContact: $('#support-contact'), supportNumber: $('#support-number'),
@@ -159,6 +160,7 @@ const elements = {
   previousLiveChannel: $('#previous-live-channel'), nextLiveChannel: $('#next-live-channel'),
   miniLiveDock: $('#live-mini-dock'), viewButtons: $$('[data-view]'),
 };
+elements.loginVersion.textContent = `Versão: ${APP_PWA_VERSION}`;
 
 function showScreen(name) {
   elements.loginScreen.hidden = name !== 'login';
