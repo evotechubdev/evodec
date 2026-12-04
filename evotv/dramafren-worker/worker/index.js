@@ -62,6 +62,36 @@ function slugify(value) {
     .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 100);
 }
 
+function synopsisText(value) {
+  let text = String(value || '').trim();
+  const entities = {
+    amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
+    lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', mdash: '—', ndash: '–', hellip: '…',
+  };
+  // ReelShort may return HTML markup escaped once or twice inside special_desc.
+  for (let pass = 0; pass < 3; pass += 1) {
+    const decoded = text.replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (entity, code) => {
+      if (code[0] === '#') {
+        const hex = code[1]?.toLowerCase() === 'x';
+        const point = Number.parseInt(code.slice(hex ? 2 : 1), hex ? 16 : 10);
+        try { return Number.isFinite(point) ? String.fromCodePoint(point) : entity; } catch { return entity; }
+      }
+      return entities[code.toLowerCase()] ?? entity;
+    });
+    if (decoded === text) break;
+    text = decoded;
+  }
+  return text
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ')
+    .replace(/<\s*br\s*\/?\s*>|<\s*\/(?:p|div|li|h[1-6]|section|article)\s*>/gi, '\n')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/[\t\f\v ]+/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, 4000);
+}
+
 async function upstreamFetch(target, init, request, timeoutMs = UPSTREAM_TIMEOUT_MS) {
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -118,7 +148,7 @@ function metadataPayload(data, sourceUrl) {
     sourceUrl,
     name: name.slice(0, 180),
     imageUrl: safeImageUrl(data.book_pic),
-    synopsis: String(data.special_desc || '').trim().slice(0, 4000),
+    synopsis: synopsisText(data.special_desc),
     status: Number(data.update_status) === 1 ? 'Concluída' : 'Em andamento',
     dubbed: Number(data.is_dub) === 1,
     ...(portugueseAudio ? { audioLanguages: ['pt-BR'], defaultAudioLanguage: 'pt-BR' } : {}),
