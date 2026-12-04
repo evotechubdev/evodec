@@ -1064,6 +1064,7 @@ async function loadCatalogPage(generation = state.page.generation, firstPage = f
     let page;
     const adultExtraCategory = section === 'series' && state.adultView
       && (state.adultExtraCatalog?.categories || []).some(item => String(item.id) === params.category);
+    const allAdultSeries = section === 'series' && state.adultView && params.category === ALL_CATEGORY;
     if (adultExtraCategory) page = await extraCatalogPage(params, 'adult-extras');
     else if (section === 'shows') {
       page = showsCatalogPage(params);
@@ -1071,7 +1072,9 @@ async function loadCatalogPage(generation = state.page.generation, firstPage = f
     else if (section === 'extras' || section === 'games') page = await extraCatalogPage(params, section);
     else {
       const idToken = await api.currentToken(auth);
-      page = section === 'series' ? await seriesCatalogPage(idToken, params)
+      page = section === 'series' ? await (allAdultSeries
+        ? adultSeriesAllPage(idToken, params)
+        : seriesCatalogPage(idToken, params))
         : section === 'live' ? await liveCatalogPage(idToken, params)
           : await movieCatalogPage(idToken, params);
     }
@@ -1163,6 +1166,35 @@ async function extraCatalogPage(params, section) {
   const filtered = catalogItems.filter(item => !query || normalized(`${item.name} ${item.description || ''}`).includes(query));
   const items = filtered.slice(params.offset, params.offset + params.limit);
   return { items, total: filtered.length, offset: params.offset, limit: params.limit, hasMore: params.offset + items.length < filtered.length };
+}
+
+async function adultSeriesAllPage(idToken, params) {
+  const hotshort = await extraCatalogPage({
+    ...params,
+    category: 'hotshort',
+    offset: 0,
+    limit: 60,
+  }, 'adult-extras');
+  const hotshortCount = hotshort.items.length;
+  const providerLimit = Math.max(1, params.limit - hotshortCount);
+  const providerOffset = Math.max(0, params.offset - hotshortCount);
+  const provider = await seriesCatalogPage(idToken, {
+    ...params,
+    category: ALL_CATEGORY,
+    offset: providerOffset,
+    limit: providerLimit,
+  });
+  const items = params.offset === 0
+    ? [...hotshort.items, ...provider.items]
+    : provider.items;
+  return {
+    ...provider,
+    items,
+    total: (Number(provider.total) || 0) + (Number(hotshort.total) || 0),
+    offset: params.offset,
+    limit: params.limit,
+    hasMore: provider.hasMore === true,
+  };
 }
 
 function renderGamesCatalog(games) {
