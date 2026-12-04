@@ -755,8 +755,14 @@ function normalizeMediaPayload(value, key = '') {
 }
 
 function synopsisText(item = {}) {
-  return decodedMediaText(item.plot || item.description || item.overview || item.info?.plot || item.info?.description
+  const raw = decodedMediaText(item.plot || item.description || item.overview || item.info?.plot || item.info?.description
     || item.movie_data?.plot || item.movie_data?.description || '');
+  if (!raw) return '';
+  const template = document.createElement('template');
+  template.innerHTML = raw
+    .replace(/<\s*br\s*\/?\s*>|<\s*\/(?:p|div|li|h[1-6]|section|article)\s*>/gi, '\n');
+  return (template.content.textContent || '').replace(/[\t\f\v ]+/g, ' ')
+    .replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 function synopsisFrom(item = {}) {
