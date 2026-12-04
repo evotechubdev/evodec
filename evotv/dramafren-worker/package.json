@@ -1,0 +1,9 @@
+{
+  "name": "evotv-dramafren-relay",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node --check worker/index.js",
+    "test": "node --test test/*.test.mjs"
+  }
+}

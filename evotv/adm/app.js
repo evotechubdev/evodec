@@ -1,4 +1,4 @@
-import { importSeriesBatchViaRelay, relayHealth } from './dramafren-import.js?v=20261128-cloudflare1';
+import { importSeriesBatchViaRelay, relayHealth } from './dramafren-import.js?v=20261204-h264';
 
 const FIREBASE_API_KEY = 'AIzaSyDbSMFXN6pmkqfhtBm3no2bXoAbyT_FoAo';
 const LOGIN_DOMAIN = 'evotv.com.br';

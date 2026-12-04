@@ -4,6 +4,7 @@ dist/
 pages-dist/
 .npm-cache/
 .wrangler/cache/
+**/.wrangler/
 *.tsbuildinfo
 *.local
 .env

@@ -834,7 +834,10 @@ function renderCategoryFilters() {
   if (state.activeSection === 'extras') {
     const categories = [
       { category_id: EXTRA_FAVORITES_CATEGORY, category_name: 'Favoritos' },
-      ...(state.extraCatalog?.categories || []).map(category => ({ category_id: String(category.id), category_name: category.name })),
+      ...(state.extraCatalog?.categories || []).map(category => ({
+        category_id: String(category.id),
+        category_name: `${category.name} (${Math.max(0, Number(category.total) || 0)})`,
+      })),
     ];
     elements.category.replaceChildren(...categories.map(category => {
       const option = document.createElement('option'); option.value = category.category_id; option.textContent = category.category_name; return option;
@@ -1114,6 +1117,7 @@ async function extraCatalogPage(params, section) {
         categories: catalog.categories.map(category => ({
           id: String(category.id || category.category_id || ''),
           name: String(category.name || category.category_name || ''),
+          total: Math.max(0, Number(category.total) || 0),
         })).filter(category => category.id && category.name),
         games: state.extraCatalog?.games || EXTRA_GAMES_FALLBACK,
       };
@@ -3210,6 +3214,19 @@ function sortHomeMostWatched(items) {
     .sort((left, right) => right.plays - left.plays || right.addedAt - left.addedAt || Number(right.id) - Number(left.id));
 }
 
+function uniqueContinueWatching(items) {
+  const seenSeries = new Set();
+  return [...(Array.isArray(items) ? items : [])]
+    .sort((left, right) => Number(right?.updatedAt || 0) - Number(left?.updatedAt || 0))
+    .filter(item => {
+      if (item?.kind !== 'series') return true;
+      const seriesId = String(item.homeId || item.id || '');
+      if (!seriesId || seenSeries.has(seriesId)) return false;
+      seenSeries.add(seriesId);
+      return true;
+    });
+}
+
 function sortHomeBestRated(items) {
   const score = item => Number(item.ratingScore) || (item.ratingVotes > 0
     ? (Number(item.ratingStars || 0) + 60) / (Number(item.ratingVotes) + 20) : 0);
@@ -3518,7 +3535,7 @@ async function enterHomeView() {
       api.news(state.auth, state.session).catch(() => ({ items: [] })),
     ]);
     if (generation !== state.homeLoadGeneration || state.activeSection !== 'home' || !state.session) return;
-    const continuingRows = Array.isArray(continuing.items) ? continuing.items : [];
+    const continuingRows = uniqueContinueWatching(continuing.items);
     const movieMetricRows = [...(metrics.movies || []), ...(metrics.topRatedMovies || []),
       ...continuingRows.filter(item => item.kind !== 'series').map(item => ({ id: item.homeId || item.id }))];
     const seriesMetricRows = [...(metrics.series || []), ...(metrics.topRatedSeries || []),
@@ -3538,7 +3555,7 @@ async function enterHomeView() {
     const topRatedMovies = sortHomeBestRated(mapHomeCatalog(moviesRaw, 'movie', metrics.topRatedMovies || []));
     const topRatedSeries = sortHomeBestRated(mapHomeCatalog(seriesRaw, 'series', metrics.topRatedSeries || []));
     const catalogByKey = new Map([...movieCatalog, ...seriesCatalog].map(item => [`${item.kind}:${item.id}`, item]));
-    const continueWatching = (Array.isArray(continuing.items) ? continuing.items : []).slice(0, HOME_CARD_LIMIT).map(raw => {
+    const continueWatching = continuingRows.slice(0, HOME_CARD_LIMIT).map(raw => {
       const kind = raw.kind === 'series' ? 'series' : 'movie';
       const homeId = String(raw.homeId || raw.id || '');
       const catalog = catalogByKey.get(`${kind}:${homeId}`) || {};
@@ -3845,7 +3862,11 @@ async function enterExtraView(section) {
       if (state.auth !== auth) throw new Error('A sessão mudou durante o carregamento.');
       state.extraCatalog = {
         categories: Array.isArray(catalog.categories)
-          ? catalog.categories.map(category => ({ id: String(category.id || category.category_id || ''), name: String(category.name || category.category_name || '') })).filter(category => category.id && category.name)
+          ? catalog.categories.map(category => ({
+            id: String(category.id || category.category_id || ''),
+            name: String(category.name || category.category_name || ''),
+            total: Math.max(0, Number(category.total) || 0),
+          })).filter(category => category.id && category.name)
           : [],
         games: EXTRA_GAMES_FALLBACK,
       };

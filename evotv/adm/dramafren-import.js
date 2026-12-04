@@ -65,6 +65,9 @@ async function episodeSource(bookId, number, signal) {
   if (Number(data?.episode) !== number || data?.sourceProvider !== 'dramafren') {
     throw new Error('O relay devolveu dados de outro episódio.');
   }
+  if (String(data?.videoCodec || '').toLowerCase() !== 'h264') {
+    throw new Error('O relay não confirmou uma faixa de vídeo H.264 compatível com o PWA.');
+  }
   const playlist = new URL(String(data?.playlistUrl || ''));
   if (playlist.protocol !== 'https:' || playlist.hostname !== 'v-mps.crazymaplestudios.com'
     || !/\.m3u8$/i.test(playlist.pathname)) {
