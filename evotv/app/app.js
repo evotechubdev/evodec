@@ -3845,12 +3845,15 @@ async function enterLiveView(adult = false) {
   try {
     const idToken = await api.currentToken(state.auth);
     if (!state.liveCatalog || state.liveCatalog.adult !== state.adultView || selectedLiveFavorites() === null) {
+      const adultView = state.adultView;
       const catalog = await liveCatalogPage(idToken, {
-        offset: 0, limit: PAGE_SIZE, query: '', category: LIVE_FAVORITES_CATEGORY, adult: state.adultView,
+        offset: 0, limit: PAGE_SIZE, query: '',
+        category: adultView ? ALL_CATEGORY : LIVE_FAVORITES_CATEGORY,
+        adult: adultView,
         favoriteIds: state.favorites, liveFavoriteIds: selectedLiveFavorites(),
       });
-      state.liveCatalog = { adult: state.adultView, categories: catalog.categories || [] };
-      if (selectedLiveFavorites() === null) {
+      state.liveCatalog = { adult: adultView, categories: catalog.categories || [] };
+      if (!adultView && selectedLiveFavorites() === null) {
         setSelectedLiveFavorites(catalog.liveFavoriteIds || catalog.items.map(item => item.stream_id));
       }
     }
