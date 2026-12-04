@@ -44,19 +44,19 @@
     </section>
     <section id="reelshort-panel" class="panel module-content" hidden>
       <div class="editor-heading">
-        <div><h2>Importar Mininovelas</h2><p>Informe o streaming e cole de 1 a 20 links do DramaFren, um por linha. O catálogo será atualizado sem reinstalar os aplicativos.</p></div>
+        <div><h2>Importar Mininovelas</h2><p>Cole links do DramaFren ou do Kiss18. Um link de coleção do Kiss18 expande, deduplica e importa todos os títulos automaticamente em HOTSHORT.</p></div>
       </div>
       <div class="streaming-import-row">
         <label class="streaming-field">Streaming
           <input id="reelshort-streaming" list="streaming-options" maxlength="40" value="REELSHORT" placeholder="Ex.: REELSHORT" required>
-          <small>Esse nome será exibido no programa de PC e no aplicativo Android. Você poderá alterá-lo depois sem excluir o conteúdo.</small>
+          <small>Esse nome será exibido nas aplicações. Links do Kiss18 usam obrigatoriamente HOTSHORT e aparecem em Adulto 18+.</small>
         </label>
         <button id="import-reelshort" type="button">Importar Mininovelas</button>
       </div>
-      <datalist id="streaming-options"><option value="REELSHORT"></option></datalist>
+      <datalist id="streaming-options"><option value="REELSHORT"></option><option value="HOTSHORT"></option></datalist>
       <label class="reelshort-links">Links das mininovelas
-        <textarea id="reelshort-links" rows="10" maxlength="40960" placeholder="https://reelshort.dramafren.org/index.php?page=detail&amp;id=...&amp;lang=pt&#10;https://reelshort.dramafren.org/index.php?page=detail&amp;id=...&amp;lang=pt"></textarea>
-        <small>A consulta pública passa pelo Cloudflare em qualquer dispositivo. A autenticação é usada somente para publicar as séries completas no catálogo EVOTV.</small>
+        <textarea id="reelshort-links" rows="10" maxlength="40960" placeholder="https://kiss18.vip/collections&#10;https://kiss18.vip/title/ai-desire-system&#10;https://reelshort.dramafren.org/index.php?page=detail&amp;id=...&amp;lang=pt"></textarea>
+        <small>Aceita título, episódio ou coleção do Kiss18. A coleção completa é processada pelo backend e pode demorar; repetir o link ignora automaticamente os títulos já cadastrados.</small>
       </label>
       <div id="reelshort-import-info" class="import-info" aria-live="polite">
         <p id="reelshort-status" role="status">Nenhum link informado.</p>
@@ -105,6 +105,6 @@
       <img class="download-image-preview" data-download-preview alt="Prévia da aplicação">
     </article>
   </template>
-  <script type="module" src="app.js?v=20261204-synopsis-text"></script>
+  <script type="module" src="app.js?v=20261204-kiss18-hotshort"></script>
 </body>
 </html>

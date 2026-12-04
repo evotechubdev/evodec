@@ -4,6 +4,7 @@ const FIREBASE_API_KEY = 'AIzaSyDbSMFXN6pmkqfhtBm3no2bXoAbyT_FoAo';
 const LOGIN_DOMAIN = 'evotv.com.br';
 const BACKEND = 'https://multimideas-evo-backend.onrender.com';
 const RELAY_JOB_PREFIX = 'cloudflare:';
+const BACKEND_JOB_PREFIX = 'backend:';
 const MODULE_LOADERS = { 'home-news': loadNewsModule, 'extra-reelshort': loadReelShortModule, 'site-downloads': loadDownloadsModule };
 const $ = selector => document.querySelector(selector);
 let token = '';
@@ -39,11 +40,14 @@ for (const field of [$('#login'), $('#password')]) {
 clearCredentials();
 preventSilentCredentialAccess();
 window.addEventListener('pageshow', clearCredentials);
-window.addEventListener('pagehide', () => { void cancelActiveImport({ keepalive: true, quiet: true }); clearCredentials(); });
+window.addEventListener('pagehide', () => {
+  if (currentImportJob.startsWith(RELAY_JOB_PREFIX)) void cancelActiveImport({ keepalive: true, quiet: true });
+  clearCredentials();
+});
 
 function message(text = '', type = '') { const node = $('#status'); node.textContent = text; node.className = type; }
 function setReelShortImportBusy(busy) {
-  $('#import-reelshort').disabled = busy || !relayOnline;
+  $('#import-reelshort').disabled = busy;
 }
 function slug(value) { return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64); }
 function loginEmail(value) {
@@ -74,11 +78,19 @@ async function cancelActiveImport({ quiet = false } = {}) {
   const activeJob = currentImportJob;
   currentImportJob = '';
   if (!token || !hadActiveJob) return false;
-  if (!activeJob.startsWith(RELAY_JOB_PREFIX)) return false;
-  relayImportController?.abort();
-  relayImportController = null;
+  if (activeJob.startsWith(RELAY_JOB_PREFIX)) {
+    relayImportController?.abort();
+    relayImportController = null;
+  } else if (activeJob.startsWith(BACKEND_JOB_PREFIX)) {
+    await fetch(`${BACKEND}/api/admin/reelshort/import/cancel-active`, {
+      method: 'POST',
+      keepalive: true,
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: '{}',
+    }).catch(() => {});
+  } else return false;
   if (!quiet) {
-    $('#reelshort-status').textContent = 'Importação Cloudflare cancelada. Nenhuma série incompleta foi salva.';
+    $('#reelshort-status').textContent = 'Importação cancelada. As séries incompletas não foram salvas.';
     $('#reelshort-status').className = 'ignored';
     setReelShortImportBusy(false);
   }
@@ -186,6 +198,28 @@ function reelShortLinks() {
 function normalizedStreamingName(value) {
   return String(value || '').normalize('NFKC').replace(/\s+/g, ' ').trim().toLocaleUpperCase('pt-BR');
 }
+function isKiss18Link(value) {
+  try {
+    const url = new URL(String(value || '').trim());
+    return url.protocol === 'https:' && ['kiss18.vip', 'www.kiss18.vip'].includes(url.hostname);
+  } catch { return false; }
+}
+const importWait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+async function waitForBackendImport(jobId) {
+  const activeId = `${BACKEND_JOB_PREFIX}${jobId}`;
+  while (currentImportJob === activeId) {
+    const job = await request(`/api/admin/reelshort/import/${encodeURIComponent(jobId)}`);
+    if (job.status === 'complete') return job;
+    if (job.status === 'failed') throw new Error(job.error || 'A importação do Kiss18 falhou.');
+    if (job.status === 'cancelled') throw new DOMException('Importação cancelada.', 'AbortError');
+    const label = reelShortProgressLabel(job.progress || {});
+    $('#reelshort-status').textContent = job.status === 'saving'
+      ? `Salvando série ${Number(job.progress?.seriesIndex) || 0}/${Number(job.progress?.seriesTotal) || (job.imported?.length || 0)} no Firebase${job.progress?.name ? ` · ${job.progress.name}` : ''}…`
+      : (label ? `${label} · Kiss18` : 'Preparando o catálogo do Kiss18…');
+    await importWait(1_000);
+  }
+  throw new DOMException('Importação cancelada.', 'AbortError');
+}
 function normalizedCatalogText(value) {
   return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').trim();
 }
@@ -193,7 +227,10 @@ function updateReelShortCount() {
   const count = reelShortLinks().length;
   if (currentImportJob) return;
   const node = $('#reelshort-status');
-  node.textContent = count ? `${count} de 20 links informados.` : 'Nenhum link informado.';
+  const collection = reelShortLinks().some(link => /https:\/\/(?:www\.)?kiss18\.vip\/collections(?:\/|$)/i.test(link));
+  node.textContent = count
+    ? `${count} de 20 links informados.${collection ? ' A coleção será expandida e deduplicada automaticamente.' : ''}`
+    : 'Nenhum link informado.';
   node.className = count > 20 ? 'error' : '';
 }
 function updateReelShortCategoryFilter() {
@@ -283,7 +320,8 @@ function renderImportResult(job) {
     const line = document.createElement('p'); line.className = 'success';
     const unavailable = Number(item.unavailableEpisodes) || 0;
     const dramafren = Number(item.dramafrenEpisodes) || 0;
-    line.textContent = `✓ Importada: ${item.name}${item.streamingName ? ` · ${item.streamingName}` : ''} · ${item.totalEpisodes} episódios${dramafren ? ` · ${dramafren} via Dramafren` : ''}${unavailable ? ` · ${unavailable} episódio(s) sem fonte ignorado(s)` : ''}`;
+    const kiss18 = Number(item.kiss18Episodes) || 0;
+    line.textContent = `✓ Importada: ${item.name}${item.streamingName ? ` · ${item.streamingName}` : ''} · ${item.totalEpisodes} episódios${dramafren ? ` · ${dramafren} via Dramafren` : ''}${kiss18 ? ` · ${kiss18} via Kiss18` : ''}${unavailable ? ` · ${unavailable} episódio(s) sem fonte ignorado(s)` : ''}`;
     root.append(line);
   }
   for (const item of job.ignored || []) {
@@ -348,6 +386,7 @@ function reelShortProgressLabel(progress = {}) {
     else if (Number(progress.dramafrenStatus) === 403) label += ' · Dramafren: pausa após HTTP 403';
     else label += ' · Dramafren';
   }
+  if (progress.sourceProvider === 'kiss18') label += ' · Kiss18';
   if (progress.name) label += ` · ${progress.name}`;
   return label;
 }
@@ -361,6 +400,37 @@ async function loadReelShortModule() {
   renderReelShortCatalog(Array.isArray(data.series) ? data.series : []);
   updateReelShortCount();
   void refreshRelayStatus();
+}
+async function runKiss18Import(links) {
+  $('#reelshort-streaming').value = 'HOTSHORT';
+  $('#reelshort-results').replaceChildren();
+  $('#reelshort-status').className = '';
+  $('#reelshort-status').textContent = 'Enviando o catálogo do Kiss18 para processamento…';
+  const started = await request('/api/admin/reelshort/import', {
+    method: 'POST',
+    body: JSON.stringify({ links, streamingName: 'HOTSHORT' }),
+  });
+  if (!started.jobId) throw new Error('O backend não criou o trabalho de importação do Kiss18.');
+  currentImportJob = `${BACKEND_JOB_PREFIX}${started.jobId}`;
+  setReelShortImportBusy(true);
+  try {
+    const job = await waitForBackendImport(started.jobId);
+    if (currentImportJob !== `${BACKEND_JOB_PREFIX}${started.jobId}`) return;
+    renderImportResult(job);
+    const importedSeries = (job.imported || []).length;
+    const importedEpisodes = Number(job.importedEpisodes) || 0;
+    const ignored = (job.ignored || []).length;
+    const rejected = (job.rejected || []).length;
+    $('#reelshort-status').textContent = `Importação Kiss18 concluída: ${importedSeries} série${importedSeries === 1 ? '' : 's'} e ${importedEpisodes} episódio${importedEpisodes === 1 ? '' : 's'} em HOTSHORT; ${ignored} já existente(s) e ${rejected} com erro.`;
+    $('#reelshort-status').className = importedSeries ? 'success' : (rejected ? 'error' : 'ignored');
+    if (importedSeries) {
+      const catalog = await request('/api/admin/reelshort');
+      renderReelShortCatalog(catalog.series || []);
+    }
+  } finally {
+    if (currentImportJob === `${BACKEND_JOB_PREFIX}${started.jobId}`) currentImportJob = '';
+    setReelShortImportBusy(false);
+  }
 }
 function renderDownloads() {
   const root = $('#download-editors'); root.replaceChildren();
@@ -471,6 +541,22 @@ $('#import-reelshort').addEventListener('click', async () => {
   if (currentImportJob) return;
   const links = reelShortLinks();
   if (!links.length || links.length > 20) return alert('Informe de 1 a 20 links, um por linha.');
+  const kiss18Links = links.filter(isKiss18Link);
+  if (kiss18Links.length) {
+    if (kiss18Links.length !== links.length) return alert('Não misture links do Kiss18 e do DramaFren no mesmo lote.');
+    currentImportJob = `${BACKEND_JOB_PREFIX}starting`;
+    setReelShortImportBusy(true);
+    try { await runKiss18Import(links); }
+    catch (error) {
+      const cancelled = error?.name === 'AbortError';
+      $('#reelshort-status').className = cancelled ? 'ignored' : 'error';
+      $('#reelshort-status').textContent = cancelled ? 'Importação Kiss18 cancelada.' : error.message;
+    } finally {
+      if (currentImportJob === `${BACKEND_JOB_PREFIX}starting`) currentImportJob = '';
+      setReelShortImportBusy(false);
+    }
+    return;
+  }
   const streamingName = normalizedStreamingName($('#reelshort-streaming').value);
   if (!streamingName) return alert('Informe o streaming das mininovelas.');
   $('#reelshort-streaming').value = streamingName;
