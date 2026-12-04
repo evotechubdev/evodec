@@ -38,6 +38,24 @@ function inputBookId(rawUrl) {
   return id.toLowerCase();
 }
 
+function synopsisText(value) {
+  let text = String(value || '').trim();
+  if (!text || typeof document === 'undefined') return text;
+  const decoder = document.createElement('textarea');
+  for (let pass = 0; pass < 3; pass += 1) {
+    decoder.innerHTML = text;
+    const decoded = decoder.value;
+    if (decoded === text) break;
+    text = decoded;
+  }
+  const template = document.createElement('template');
+  template.innerHTML = text
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ')
+    .replace(/<\s*br\s*\/?\s*>|<\s*\/(?:p|div|li|h[1-6]|section|article)\s*>/gi, '\n');
+  return (template.content.textContent || '').replace(/[\t\f\v ]+/g, ' ')
+    .replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 4000);
+}
+
 function watchUrl(bookId, episode) {
   const url = new URL('https://reelshort.dramafren.org/index.php');
   url.search = new URLSearchParams({ page: 'watch', id: bookId, ep: String(episode), lang: 'pt' });
@@ -57,7 +75,7 @@ function validatedMetadata(data, expectedBookId) {
     || new Set(numbers).size !== numbers.length) {
     throw new Error('A lista de episódios recebida do relay é inválida.');
   }
-  return { ...data, id, bookId, chapters: numbers.map(number => ({ number })) };
+  return { ...data, id, bookId, synopsis: synopsisText(data.synopsis), chapters: numbers.map(number => ({ number })) };
 }
 
 async function episodeSource(bookId, number, signal) {
