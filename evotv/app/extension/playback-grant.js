@@ -113,6 +113,7 @@
       throw new Error('PLAYBACK_GRANT_INVALID');
     }
     await storage.set({
+      providerServer: server.href,
       providerLogin: String(payload.username),
       providerPassword: String(payload.password),
       providerProfile: profile,

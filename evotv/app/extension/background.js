@@ -37,9 +37,14 @@ function mediaContentType(mediaExtension) {
   })[mediaExtension] || 'application/octet-stream';
 }
 
-function initialMediaUrl(login, password, mediaKind, mediaId, mediaExtension) {
-  const url = new URL('http://p.xvply.net/');
-  url.pathname = `/${mediaKind}/${encodeURIComponent(login)}/${encodeURIComponent(password)}/${mediaId}.${mediaExtension}`;
+function initialMediaUrl(server, login, password, mediaKind, mediaId, mediaExtension) {
+  const url = new URL(String(server || ''));
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+    throw new Error('PROVIDER_SERVER_INVALID');
+  }
+  let basePath = url.pathname;
+  while (basePath.endsWith('/')) basePath = basePath.slice(0, -1);
+  url.pathname = basePath + '/' + mediaKind + '/' + encodeURIComponent(login) + '/' + encodeURIComponent(password) + '/' + mediaId + '.' + mediaExtension;
   return url;
 }
 
@@ -83,7 +88,7 @@ chrome.webRequest.onHeadersReceived.addListener(
       complete(details.url, { statusCode: details.statusCode, location });
     }
   },
-  { urls: ['http://p.xvply.net/*'], types: ['xmlhttprequest'] },
+  { urls: ['http://*/*', 'https://*/*'], types: ['xmlhttprequest'] },
   ['responseHeaders']
 );
 
@@ -92,7 +97,7 @@ chrome.webRequest.onBeforeRedirect.addListener(
     if (!pendingByUrl.has(details.url)) return;
     complete(details.url, { statusCode: details.statusCode, location: details.redirectUrl || '' });
   },
-  { urls: ['http://p.xvply.net/*'], types: ['xmlhttprequest'] }
+  { urls: ['http://*/*', 'https://*/*'], types: ['xmlhttprequest'] }
 );
 
 async function resolveMediaUrl(mediaKind, mediaId, requestedExtension, requestedProviderKind) {
@@ -104,11 +109,11 @@ async function resolveMediaUrl(mediaKind, mediaId, requestedExtension, requested
   const preferredExtension = providerKind === 'live' ? validMovieExtension(requestedExtension || 'ts')
     : validMovieExtension(requestedExtension);
   const session = await chrome.storage.session.get([
-    'providerLogin', 'providerPassword', 'providerCredentialsExpiresAt', 'providerCredentialSource',
+    'providerServer', 'providerLogin', 'providerPassword', 'providerCredentialsExpiresAt', 'providerCredentialSource',
   ]);
   if (session.providerCredentialSource !== 'backend-grant') {
     await chrome.storage.session.remove([
-      'providerLogin', 'providerPassword', 'providerProfile',
+      'providerServer', 'providerLogin', 'providerPassword', 'providerProfile',
       'providerCredentialsExpiresAt', 'providerCredentialSource',
     ]);
     throw new Error('PROVIDER_CREDENTIALS_REQUIRED');
@@ -116,18 +121,19 @@ async function resolveMediaUrl(mediaKind, mediaId, requestedExtension, requested
   if (session.providerCredentialSource === 'backend-grant'
     && Number(session.providerCredentialsExpiresAt || 0) <= Date.now()) {
     await chrome.storage.session.remove([
-      'providerLogin', 'providerPassword', 'providerProfile',
+      'providerServer', 'providerLogin', 'providerPassword', 'providerProfile',
       'providerCredentialsExpiresAt', 'providerCredentialSource',
     ]);
     throw new Error('PROVIDER_CREDENTIALS_EXPIRED');
   }
+  const server = String(session.providerServer || '').trim();
   const login = String(session.providerLogin || '').trim();
   const password = String(session.providerPassword || '');
-  if (!login || !password) throw new Error('PROVIDER_CREDENTIALS_REQUIRED');
+  if (!server || !login || !password) throw new Error('PROVIDER_CREDENTIALS_REQUIRED');
   const extensions = providerKind === 'live' ? [preferredExtension] : [...new Set([preferredExtension, 'mp4'])];
   let lastStatusCode = 0;
   for (const mediaExtension of extensions) {
-    const initial = initialMediaUrl(login, password, providerKind, id, mediaExtension);
+    const initial = initialMediaUrl(server, login, password, providerKind, id, mediaExtension);
     const response = await new Promise((resolve, reject) => {
       const abortController = new AbortController();
       const timeoutId = setTimeout(() => {
