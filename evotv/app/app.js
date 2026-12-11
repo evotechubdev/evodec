@@ -27,9 +27,12 @@ const MEDIA_BACKEND_URL = APP_BACKEND_URL;
 const MEDIA_PROXY_ORIGIN = 'https://evotv-media-relay.evotechubdev.workers.dev';
 const TICKET_TIMEOUT_MS = 45_000;
 const MOVIE_TICKET_TIMEOUT_MS = 60_000;
-const LINK_BRIDGE_PROBE_TIMEOUT_MS = 800;
-const LINK_BRIDGE_CONTROL_TIMEOUT_MS = 4_000;
+const APPLE_MOBILE_DEVICE = /iPhone|iPad|iPod/i.test(navigator.userAgent)
+  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const LINK_BRIDGE_PROBE_TIMEOUT_MS = APPLE_MOBILE_DEVICE ? 2_500 : 800;
+const LINK_BRIDGE_CONTROL_TIMEOUT_MS = APPLE_MOBILE_DEVICE ? 10_000 : 4_000;
 const LINK_BRIDGE_REQUEST_TIMEOUT_MS = 55_000;
+const LINK_BRIDGE_VARIANT = APPLE_MOBILE_DEVICE ? 'orion' : 'chrome';
 const APP_VERSION_MISMATCH_MESSAGE = 'Versão de cache diferente da versão publicada, faça limpeza de cache e cookies do seu navegador e teste novamente, se persistir o erro contate o suporte.';
 const SAVED_LOGIN_KEY = 'evo_app_login_v1';
 const MOVIE_RELEASES_CATEGORY = 'evo_movie_releases_2026';
@@ -188,7 +191,7 @@ async function validatePublishedAppVersion(auth) {
   const bridge = await linkBridgeStatus();
   if (!bridge.runtimeAvailable) {
     await clearRememberedAuth().catch(() => {});
-    throw new Error('PWA_EXTENSION_REQUIRED');
+    throw new Error(LINK_BRIDGE_VARIANT === 'orion' ? 'PWA_ORION_EXTENSION_REQUIRED' : 'PWA_EXTENSION_REQUIRED');
   }
   if (bridge.extensionVersion !== requiredExtensionVersion) {
     await clearRememberedAuth().catch(() => {});
@@ -220,6 +223,7 @@ function readableError(error) {
   const code = String(error?.message || error);
   if (code === 'EXTENSION_CONTEXT_INVALID') return 'A extensao foi recarregada, mas esta aba ainda usa a ponte antiga. Feche todas as janelas do PWA e abra o EVOTV novamente.';
   if (code === 'PWA_EXTENSION_REQUIRED') return 'A extensão EVOTV Link Bridge é obrigatória para acessar este PWA. Instale ou recarregue a extensão e tente novamente.';
+  if (code === 'PWA_ORION_EXTENSION_REQUIRED') return 'No iPhone, este PWA exige a edição EVOTV Link Bridge para Orion. A extensão comum do Chrome não é aceita neste aparelho.';
   if (code === 'PWA_EXTENSION_UPDATE_REQUIRED') return 'A extensão EVOTV Link Bridge instalada não corresponde à versão exigida. Atualize a extensão e tente novamente.';
   if (code === 'PWA_EXTENSION_VERSION_UNAVAILABLE') return 'A versão obrigatória da extensão não foi configurada corretamente no Firebase.';
   if (code === 'PLAYER_ASSET_UNAVAILABLE') return 'A pasta local da extensão EVOTV foi movida ou não está mais acessível. Remova a extensão antiga, carregue novamente a pasta extension no disco E e reabra o PWA.';
@@ -2684,6 +2688,13 @@ function linkBridgeRequestId(prefix) {
   return `${prefix}-${random}`.slice(0, 80);
 }
 
+function linkBridgeVariantOf(message) {
+  const variant = String(message?.bridgeVariant || '').trim().toLowerCase();
+  if (variant === 'orion') return 'orion';
+  if (!variant || variant === 'chrome') return 'chrome';
+  return '';
+}
+
 function linkBridgeMessage(type, requestId, payload, signal, timeoutMs) {
   return new Promise((resolve, reject) => {
     let timeoutId = 0;
@@ -2698,7 +2709,8 @@ function linkBridgeMessage(type, requestId, payload, signal, timeoutMs) {
     };
     const onMessage = (event) => {
       if (event.source !== window || event.origin !== location.origin
-        || event.data?.type !== type || event.data.requestId !== requestId) return;
+        || event.data?.type !== type || event.data.requestId !== requestId
+        || linkBridgeVariantOf(event.data) !== LINK_BRIDGE_VARIANT) return;
       cleanup();
       resolve(event.data);
     };
@@ -2723,13 +2735,13 @@ async function linkBridgeStatus(signal) {
       type: 'evotv-link-bridge-probe', requestId,
     }, signal, LINK_BRIDGE_PROBE_TIMEOUT_MS);
     if (response?.error === 'PLAYER_ASSET_UNAVAILABLE') throw new Error('PLAYER_ASSET_UNAVAILABLE');
-    if (response.runtimeAvailable !== true) return { runtimeAvailable: false, extensionVersion: '' };
+    if (response.runtimeAvailable !== true) return { runtimeAvailable: false, extensionVersion: '', variant: LINK_BRIDGE_VARIANT };
     const extensionVersion = String(response.extensionVersion || '').trim();
-    return { runtimeAvailable: true, extensionVersion };
+    return { runtimeAvailable: true, extensionVersion, variant: linkBridgeVariantOf(response) };
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     if (['EXTENSION_CONTEXT_INVALID', 'PLAYER_ASSET_UNAVAILABLE'].includes(String(error?.message || ''))) throw error;
-    return { runtimeAvailable: false, extensionVersion: '' };
+    return { runtimeAvailable: false, extensionVersion: '', variant: LINK_BRIDGE_VARIANT };
   }
 }
 
@@ -2790,6 +2802,9 @@ async function openMediaWithLinkBridge(source, signal, contentItem = state.selec
     || response.playerReady !== true
     || !/^[a-f0-9]{32}$/.test(String(response.playerToken || ''))) {
     throw new Error('LINK_BRIDGE_PLAYER_INVALID');
+  }
+  if (LINK_BRIDGE_VARIANT === 'orion' && response.playerOpened === true) {
+    return { url: '', token: String(response.playerToken), external: true };
   }
   let playerUrl;
   try { playerUrl = new URL(String(response.playerUrl || '')); }
@@ -2887,6 +2902,20 @@ async function tryCandidate() {
       if (attempt !== state.playbackAttempt || !state.session) return;
       state.ticketController = null;
       state.screenPlaybackUrl = '';
+      if (extensionPlayback.external) {
+        state.extensionProgressToken = '';
+        elements.playerSurface.classList.remove('extension-playback-active');
+        elements.playerToolbar.hidden = true;
+        elements.video.hidden = true;
+        elements.trailerPlayer.hidden = true;
+        elements.extensionPlayer.removeAttribute('src');
+        elements.extensionPlayer.hidden = true;
+        elements.openLiveScreen.hidden = true;
+        elements.play.hidden = true;
+        elements.playerMessage.textContent = 'A reprodução foi aberta em uma nova aba do Orion.';
+        elements.playerMessage.classList.remove('visually-hidden');
+        return;
+      }
       state.extensionProgressToken = extensionPlayback.token;
       elements.playerSurface.classList.add('extension-playback-active');
       elements.playerToolbar.hidden = state.selected.kind !== 'live';
