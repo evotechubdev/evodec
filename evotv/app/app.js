@@ -33,6 +33,9 @@ const LINK_BRIDGE_PROBE_TIMEOUT_MS = APPLE_MOBILE_DEVICE ? 2_500 : 800;
 const LINK_BRIDGE_CONTROL_TIMEOUT_MS = APPLE_MOBILE_DEVICE ? 10_000 : 4_000;
 const LINK_BRIDGE_REQUEST_TIMEOUT_MS = 55_000;
 const LINK_BRIDGE_VARIANT = APPLE_MOBILE_DEVICE ? 'orion' : 'chrome';
+// Temporário: libera a entrada em todos os navegadores para testar a reprodução
+// e diagnosticar separadamente se cada ponte responde ao abrir uma mídia.
+const EXTENSION_VALIDATION_TEST_MODE = true;
 const APP_VERSION_MISMATCH_MESSAGE = 'Versão de cache diferente da versão publicada, faça limpeza de cache e cookies do seu navegador e teste novamente, se persistir o erro contate o suporte.';
 const SAVED_LOGIN_KEY = 'evo_app_login_v1';
 const MOVIE_RELEASES_CATEGORY = 'evo_movie_releases_2026';
@@ -183,6 +186,7 @@ async function validatePublishedAppVersion(auth) {
     await clearRememberedAuth().catch(() => {});
     throw new Error(APP_VERSION_MISMATCH_MESSAGE);
   }
+  if (EXTENSION_VALIDATION_TEST_MODE) return;
   const requiredExtensionVersion = String(published.appPwaExtensionVersion || '').trim();
   if (!/^\d+\.\d+\.\d+$/.test(requiredExtensionVersion)) {
     await clearRememberedAuth().catch(() => {});
@@ -224,6 +228,7 @@ function readableError(error) {
   if (code === 'EXTENSION_CONTEXT_INVALID') return 'A extensao foi recarregada, mas esta aba ainda usa a ponte antiga. Feche todas as janelas do PWA e abra o EVOTV novamente.';
   if (code === 'PWA_EXTENSION_REQUIRED') return 'A extensão EVOTV Link Bridge é obrigatória para acessar este PWA. Instale ou recarregue a extensão e tente novamente.';
   if (code === 'PWA_ORION_EXTENSION_REQUIRED') return 'No iPhone, este PWA exige a edição EVOTV Link Bridge para Orion. A extensão comum do Chrome não é aceita neste aparelho.';
+  if (code === 'EXTENSION_NOT_DETECTED_TEST_MODE') return 'modo de teste ativo; a extensão não respondeu e a reprodução tentará o caminho alternativo do PWA';
   if (code === 'PWA_EXTENSION_UPDATE_REQUIRED') return 'A extensão EVOTV Link Bridge instalada não corresponde à versão exigida. Atualize a extensão e tente novamente.';
   if (code === 'PWA_EXTENSION_VERSION_UNAVAILABLE') return 'A versão obrigatória da extensão não foi configurada corretamente no Firebase.';
   if (code === 'PLAYER_ASSET_UNAVAILABLE') return 'A pasta local da extensão EVOTV foi movida ou não está mais acessível. Remova a extensão antiga, carregue novamente a pasta extension no disco E e reabra o PWA.';
@@ -3076,6 +3081,9 @@ async function selectProfileWithPin(profile, pin, rememberPin, fromVault = false
     let bridgeSetupError = null;
     try { playbackPublicKey = await linkBridgePlaybackPublicKey(); }
     catch (error) { bridgeSetupError = error; }
+    if (EXTENSION_VALIDATION_TEST_MODE && !playbackPublicKey && !bridgeSetupError) {
+      bridgeSetupError = new Error('EXTENSION_NOT_DETECTED_TEST_MODE');
+    }
     let selected;
     try { selected = await api.selectProfile(state.auth, profile, pin, playbackPublicKey); }
     catch (error) {
@@ -3115,6 +3123,7 @@ async function selectProfileWithPin(profile, pin, rememberPin, fromVault = false
     showScreen('app'); hideProfileLoading(); startSessionWatcher();
     if (!homeReady) notice('O perfil foi aberto, mas alguns dados da Home ainda n\u00e3o puderam ser carregados. Tente abrir a Home novamente.');
     if (bridgeSetupError) notice(`Perfil aberto. A configuração automática da ponte não foi concluída: ${readableError(bridgeSetupError)}`);
+    else if (EXTENSION_VALIDATION_TEST_MODE) notice(`Modo de teste: extensão ${LINK_BRIDGE_VARIANT === 'orion' ? 'Orion' : 'Chrome/Edge'} detectada e autorizada.`);
     void prefetchProviderMovieSeries(state.auth, state.session);
   } catch (error) {
     state.session = null;
