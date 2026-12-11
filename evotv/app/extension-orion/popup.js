@@ -1,11 +1,13 @@
 'use strict';
 
 const status = document.querySelector('#status');
-const extensionApi = globalThis.EvotvExtensionApi;
+const extensionCompat = globalThis.EvotvExtensionCompat;
 
 async function refreshStatus() {
-  if (!extensionApi?.storage?.session) throw new Error('WEBEXTENSION_STORAGE_UNAVAILABLE');
-  const session = await extensionApi.storage.session.get([
+  if (!extensionCompat?.storage?.kind) throw new Error('WEBEXTENSION_STORAGE_UNAVAILABLE');
+  const health = await extensionCompat.sendMessage({ type: 'evotv-extension-health' });
+  if (health?.ok !== true) throw new Error(String(health?.error || 'ORION_BACKGROUND_UNAVAILABLE'));
+  const session = await extensionCompat.storage.get([
     'providerLogin', 'providerPassword', 'providerProfile',
     'providerCredentialsExpiresAt', 'providerCredentialSource',
   ]);
@@ -13,7 +15,7 @@ async function refreshStatus() {
     && Number(session.providerCredentialsExpiresAt || 0) > Date.now()
     && session.providerLogin && session.providerPassword;
   if (automatic) {
-    status.textContent = `Ponte automática ativa para o perfil ${Number(session.providerProfile)}.`;
+    status.textContent = `Ponte Orion 1.12.4 ativa para o perfil ${Number(session.providerProfile)}.`;
     return;
   }
   if (session.providerCredentialSource === 'backend-grant'
@@ -21,9 +23,9 @@ async function refreshStatus() {
     status.textContent = 'A autorização expirou. Entre novamente no perfil pelo PWA.';
     return;
   }
-  status.textContent = 'Entre no PWA e selecione um perfil para ativar a ponte automaticamente.';
+  status.textContent = 'Ponte Orion 1.12.4 pronta. Entre no PWA e selecione um perfil para autorizá-la.';
 }
 
 void refreshStatus().catch(() => {
-  status.textContent = 'O Orion não disponibilizou o armazenamento da extensão. Recarregue-a e tente novamente.';
+  status.textContent = 'O background da extensão não respondeu. Desative e ative a extensão, feche o Orion e abra novamente.';
 });

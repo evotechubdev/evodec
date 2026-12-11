@@ -1,9 +1,11 @@
 'use strict';
 
-importScripts('compat.js', 'playback-grant.js');
+if (typeof importScripts === 'function') importScripts('compat.js', 'playback-grant.js');
 
 const extensionApi = globalThis.EvotvExtensionApi;
-if (!extensionApi?.runtime || !extensionApi?.storage?.session) {
+const extensionCompat = globalThis.EvotvExtensionCompat;
+const extensionStorage = extensionCompat?.storage;
+if (!extensionApi?.runtime || !extensionStorage?.kind) {
   throw new Error('WEBEXTENSION_API_UNAVAILABLE');
 }
 
@@ -113,11 +115,11 @@ async function resolveMediaUrl(mediaKind, mediaId, requestedExtension, requested
     ? (['live', 'movie'].includes(requestedProviderKind) ? requestedProviderKind : 'live') : kind;
   const preferredExtension = providerKind === 'live' ? validMovieExtension(requestedExtension || 'ts')
     : validMovieExtension(requestedExtension);
-  const session = await extensionApi.storage.session.get([
+  const session = await extensionStorage.get([
     'providerServer', 'providerLogin', 'providerPassword', 'providerCredentialsExpiresAt', 'providerCredentialSource',
   ]);
   if (session.providerCredentialSource !== 'backend-grant') {
-    await extensionApi.storage.session.remove([
+    await extensionStorage.remove([
       'providerServer', 'providerLogin', 'providerPassword', 'providerProfile',
       'providerCredentialsExpiresAt', 'providerCredentialSource',
     ]);
@@ -125,7 +127,7 @@ async function resolveMediaUrl(mediaKind, mediaId, requestedExtension, requested
   }
   if (session.providerCredentialSource === 'backend-grant'
     && Number(session.providerCredentialsExpiresAt || 0) <= Date.now()) {
-    await extensionApi.storage.session.remove([
+    await extensionStorage.remove([
       'providerServer', 'providerLogin', 'providerPassword', 'providerProfile',
       'providerCredentialsExpiresAt', 'providerCredentialSource',
     ]);
@@ -199,7 +201,7 @@ async function assertPlayerAssetsAvailable() {
 async function prepareMediaPlayer(result) {
   await assertPlayerAssetsAvailable();
   const token = playerToken();
-  await extensionApi.storage.session.set({
+  await extensionStorage.set({
     [`player:${token}`]: {
       mediaKind: result.mediaKind,
       providerKind: result.providerKind,
@@ -218,9 +220,9 @@ async function prepareMediaPlayer(result) {
 async function playerTarget(token) {
   if (!/^[a-f0-9]{32}$/.test(String(token || ''))) throw new Error('PLAYER_TOKEN_INVALID');
   const key = `player:${token}`;
-  const stored = (await extensionApi.storage.session.get(key))[key];
+  const stored = (await extensionStorage.get(key))[key];
   if (!stored || Number(stored.expiresAt || 0) <= Date.now()) {
-    await extensionApi.storage.session.remove(key);
+    await extensionStorage.remove(key);
     throw new Error('PLAYER_TOKEN_EXPIRED');
   }
   const mediaKind = validMediaKind(stored.mediaKind);
@@ -283,20 +285,22 @@ async function streamMedia(request, route) {
   });
 }
 
-self.addEventListener('fetch', event => {
-  let route;
-  try { route = mediaRoute(new URL(event.request.url)); }
-  catch { return; }
-  if (!route) return;
-  event.respondWith(streamMedia(event.request, route).catch(() => (
-    new Response(null, { status: 502, headers: { 'cache-control': 'no-store' } })
-  )));
-});
+if (typeof ServiceWorkerGlobalScope !== 'undefined' && self instanceof ServiceWorkerGlobalScope) {
+  self.addEventListener('fetch', event => {
+    let route;
+    try { route = mediaRoute(new URL(event.request.url)); }
+    catch { return; }
+    if (!route) return;
+    event.respondWith(streamMedia(event.request, route).catch(() => (
+      new Response(null, { status: 502, headers: { 'cache-control': 'no-store' } })
+    )));
+  });
+}
 
 extensionApi.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === 'evotv-extension-health') {
     assertPlayerAssetsAvailable()
-      .then(() => sendResponse({ ok: true }))
+      .then(() => sendResponse({ ok: true, storageKind: extensionStorage.kind }))
       .catch(error => sendResponse({ ok: false, error: String(error?.message || 'PLAYER_ASSET_UNAVAILABLE') }));
     return true;
   }
@@ -321,7 +325,7 @@ extensionApi.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         let playerOpened = false;
         if (extensionApi.tabs?.create) {
           try {
-            await extensionApi.tabs.create({ url: player.url, active: true });
+            await extensionCompat.createTab({ url: player.url, active: true });
             playerOpened = true;
           } catch { /* o PWA tentara abrir o player incorporado */ }
         }

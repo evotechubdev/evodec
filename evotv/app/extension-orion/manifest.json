@@ -1,17 +1,19 @@
 {
-  "manifest_version": 3,
+  "manifest_version": 2,
   "name": "EVOTV Link Bridge para Orion",
-  "version": "1.12.3",
+  "version": "1.12.4",
   "description": "Edição para Orion/iPhone da ponte de reprodução do EVOTV.",
-  "permissions": ["storage", "webRequest"],
-  "host_permissions": [
+  "permissions": [
+    "storage",
+    "webRequest",
     "http://*/*",
     "https://*/*"
   ],
   "background": {
-    "service_worker": "background.js"
+    "scripts": ["compat.js", "playback-grant.js", "background.js"],
+    "persistent": true
   },
-  "action": {
+  "browser_action": {
     "default_title": "EVOTV Link Bridge para Orion",
     "default_popup": "popup.html"
   },
@@ -28,14 +30,10 @@
     }
   ],
   "web_accessible_resources": [
-    {
-      "resources": ["player.html", "player.css", "player.js"],
-      "matches": [
-        "https://evotechub.com.br/*",
-        "https://www.evotechub.com.br/*",
-        "http://127.0.0.1/*",
-        "http://localhost/*"
-      ]
-    }
+    "compat.js",
+    "player.html",
+    "player.css",
+    "player.js",
+    "vendor/mpegts.js"
   ]
 }

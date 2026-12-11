@@ -2814,7 +2814,11 @@ async function openMediaWithLinkBridge(source, signal, contentItem = state.selec
   let playerUrl;
   try { playerUrl = new URL(String(response.playerUrl || '')); }
   catch { throw new Error('LINK_BRIDGE_PLAYER_INVALID'); }
-  if (playerUrl.protocol !== 'chrome-extension:' || !/^[a-p]{32}$/.test(playerUrl.hostname)
+  const validExtensionOrigin = LINK_BRIDGE_VARIANT === 'orion'
+    ? (playerUrl.protocol === 'chrome-extension:' && /^[a-p]{32}$/.test(playerUrl.hostname))
+      || (playerUrl.protocol === 'moz-extension:' && /^[a-z0-9-]{8,64}$/i.test(playerUrl.hostname))
+    : playerUrl.protocol === 'chrome-extension:' && /^[a-p]{32}$/.test(playerUrl.hostname);
+  if (!validExtensionOrigin
     || playerUrl.pathname !== '/player.html' || playerUrl.search
     || playerUrl.hash !== `#${response.playerToken}`) throw new Error('LINK_BRIDGE_PLAYER_INVALID');
   return { url: playerUrl.href, token: String(response.playerToken) };

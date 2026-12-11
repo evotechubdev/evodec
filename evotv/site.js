@@ -19,13 +19,13 @@ const DEFAULT_ORION_EXTENSION_DOWNLOAD = {
   title: 'EVOTV Link Bridge para Orion',
   version: '1.12.3',
   description: 'Edição exclusiva para usar o PWA no Orion do iPhone. A extensão comum do Chrome não é aceita no iOS.',
-  downloadUrl: './app/public/extensao-de-compartilhamento-orion.crx',
-  packageExtension: 'crx',
+  downloadUrl: './app/public/extensao-de-compartilhamento-orion.xpi',
+  packageExtension: 'xpi',
   imageUrl: '',
   buttonLabel: 'Baixar Extensão para Orion',
 };
 const EXTENSION_INSTALL_INSTRUCTIONS = '<details class="download-instructions"><summary>Instruções de instalação</summary><ol><li>Baixe e extraia o arquivo ZIP.</li><li>No Chrome, abra <code>chrome://extensions</code>. No Edge, abra <code>edge://extensions</code>.</li><li>Ative o <strong>Modo do desenvolvedor</strong>.</li><li>Clique em <strong>Carregar sem compactação</strong> e selecione a pasta extraída que contém o <code>manifest.json</code>.</li><li>Abra o PWA EVOTV e entre no perfil.</li></ol></details>';
-const ORION_INSTALL_INSTRUCTIONS = '<details class="download-instructions"><summary>Instruções para iPhone</summary><ol><li>Remova a edição comum do EVOTV das extensões do Orion.</li><li>Apague tentativas anteriores da pasta Downloads e baixe novamente o arquivo CRX.</li><li>No Orion, abra <strong>Extensões</strong>, toque em <strong>+</strong> e selecione o CRX salvo em <strong>No Meu iPhone</strong>.</li><li>Mantenha a extensão ativada e abra o PWA em uma aba do próprio Orion.</li></ol></details>';
+const ORION_INSTALL_INSTRUCTIONS = '<details class="download-instructions"><summary>Instruções para iPhone</summary><ol><li>Remova todas as edições anteriores do EVOTV no Orion.</li><li>Baixe o novo arquivo XPI 1.12.4 e salve em <strong>No Meu iPhone</strong>.</li><li>No Orion, abra <strong>Extensões</strong>, toque em <strong>+</strong> e selecione o XPI.</li><li>Feche completamente o Orion, abra novamente e só então acesse o PWA.</li><li>Toque no ícone da extensão: deve aparecer <strong>Ponte Orion 1.12.4 pronta</strong>.</li></ol></details>';
 const escapeHtml = value => String(value ?? '').replace(/[&<>\'"]/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;',
 })[character]);
@@ -57,7 +57,8 @@ function renderDownloads(items) {
       ? `<img class="product-image" src="${escapeHtml(image)}" alt="Imagem da aplicação ${escapeHtml(item.title)}">`
       : '<div class="product-placeholder"><img src="./assets/app-icon-256.png" alt=""></div>';
     const browserExtension = item.platform === 'browser-extension' || item.platform === 'browser-extension-orion';
-    const packageExtension = item.platform === 'browser-extension-orion' && item.packageExtension === 'crx' ? 'crx' : 'zip';
+    const packageExtension = item.platform === 'browser-extension-orion'
+      && ['crx', 'xpi'].includes(item.packageExtension) ? item.packageExtension : 'zip';
     const linkAttributes = browserExtension
       ? `download="EVOTV-Link-Bridge-${item.platform === 'browser-extension-orion' ? 'Orion-' : ''}${escapeHtml(item.version)}.${packageExtension}"`
       : 'target="_blank" rel="noopener noreferrer"';
@@ -69,7 +70,7 @@ function renderDownloads(items) {
 
 async function loadDownloads() {
   const extensionZipUrl = new URL('./app/public/extensao-de-compartilhamento.zip', document.baseURI).href;
-  const orionExtensionPackageUrl = new URL('./app/public/extensao-de-compartilhamento-orion.crx', document.baseURI).href;
+  const orionExtensionPackageUrl = new URL('./app/public/extensao-de-compartilhamento-orion.xpi', document.baseURI).href;
   DEFAULT_EXTENSION_DOWNLOAD.downloadUrl = extensionZipUrl;
   DEFAULT_ORION_EXTENSION_DOWNLOAD.downloadUrl = orionExtensionPackageUrl;
   try {

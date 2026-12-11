@@ -1,31 +1,32 @@
-# EVOTV Link Bridge para Orion
+# EVOTV Link Bridge para Orion 1.12.4
 
-Edição exclusiva para testar o PWA EVOTV no Orion do iPhone. Ela usa a mesma
-autorização temporária por perfil e a mesma resolução de mídia da extensão de
-desktop, mas possui o identificador de variante `orion` exigido pelo PWA no iOS.
+Edição exclusiva para o Orion no iPhone/iPad. O fluxo de autorização por perfil
+e de resolução da mídia é o mesmo da extensão de desktop, mas esta edição usa o
+modelo WebExtension mais compatível com o Orion:
 
-## Instalação no iPhone
+- Manifest V2;
+- background persistente;
+- namespace `browser` com fallback para `chrome`;
+- chamadas compatíveis com Promise e callback;
+- `storage.session` com fallback para `storage.local` quando necessário.
 
-1. Remova a edição comum do EVOTV da lista de extensões do Orion.
-2. Apague da pasta Downloads qualquer tentativa anterior e baixe novamente
-   `extensao-de-compartilhamento-orion.crx`.
-3. Salve o arquivo em **No Meu iPhone**, evitando o iCloud Drive durante o teste.
-4. No Orion, abra **Extensões**, toque em **+** e selecione o arquivo CRX.
-5. Mantenha **EVOTV Link Bridge para Orion** ativada.
-6. Abra o endereço do PWA em uma aba normal do próprio Orion e entre novamente.
+## Instalação limpa no iPhone
 
-Se o Orion disser que a extensão é inválida depois de uma tentativa anterior,
-não reutilize o mesmo arquivo: exclua-o e faça um download novo. Como alternativa,
-use o pacote `EVOTV-Link-Bridge-Orion-1.12.3-r2.zip`, também salvo localmente no
-iPhone.
+1. Remova todas as edições anteriores do EVOTV da lista de extensões do Orion.
+2. Apague os pacotes EVOTV antigos da pasta Downloads.
+3. Baixe `extensao-de-compartilhamento-orion.xpi` e salve em **No Meu iPhone**.
+4. No Orion, abra **Extensões**, toque em **+** e selecione o XPI.
+5. Feche completamente o Orion pelo seletor de aplicativos e abra-o novamente.
+6. Abra o PWA em uma aba normal do Orion, nunca pelo ícone independente da Tela
+   de Início durante este teste.
+7. Toque no ícone da extensão. Antes de entrar no perfil, o popup deve mostrar
+   **Ponte Orion 1.12.4 pronta**.
+8. Entre no PWA e selecione o perfil. Depois disso, o popup deve mostrar
+   **Ponte Orion 1.12.4 ativa para o perfil N**.
 
-Não use a edição Chrome/Edge no iPhone. O PWA ignora essa edição no iOS, mesmo
-quando sua versão é igual. Em computadores acontece o inverso: apenas a edição
-Chrome/Edge é aceita.
+Se o popup informar que o background não respondeu, desative e ative a extensão
+e reinicie completamente o Orion. Isso identifica uma falha do processo de fundo
+do navegador, antes de qualquer comunicação com o PWA ou com o servidor de mídia.
 
-O player é aberto em uma nova aba do Orion. Isso evita depender da incorporação
-de uma página `chrome-extension://` dentro do PWA, recurso incompatível em parte
-das versões do Orion para iOS.
-
-O campo `app_pwa_ext_versao` no Firebase continua correspondendo ao campo
-`version` deste `manifest.json` e ao da extensão de desktop.
+Enquanto o PWA estiver no modo de teste `Marte-09`, a versão 1.12.4 pode ser
+testada sem alterar `app_pwa_ext_versao` no Firebase.

@@ -17,8 +17,8 @@ function postBridgeMessage(message) {
 }
 
 function extensionRuntime() {
-  const runtime = globalThis.EvotvExtensionApi?.runtime;
-  return typeof runtime?.sendMessage === 'function' ? runtime : null;
+  const compat = globalThis.EvotvExtensionCompat;
+  return typeof compat?.sendMessage === 'function' && compat?.api?.runtime ? compat : null;
 }
 
 window.addEventListener('message', event => {

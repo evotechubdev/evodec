@@ -1,7 +1,7 @@
 'use strict';
 
 (() => {
-  const sessionStorage = globalThis.EvotvExtensionApi?.storage?.session;
+  const sessionStorage = globalThis.EvotvExtensionCompat?.storage;
   const PRIVATE_KEY_STORAGE = 'bridgePlaybackPrivateKey';
   const PUBLIC_KEY_STORAGE = 'bridgePlaybackPublicKey';
   const MAX_GRANT_BYTES = 8192;

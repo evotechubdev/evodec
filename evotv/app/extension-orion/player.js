@@ -4,7 +4,7 @@ const video = document.querySelector('#player');
 const status = document.querySelector('#status');
 const mediaLabel = document.querySelector('#media-label');
 const closeButton = document.querySelector('#close');
-const extensionApi = globalThis.EvotvExtensionApi;
+const extensionCompat = globalThis.EvotvExtensionCompat;
 let transportPlayer = null;
 let activeToken = '';
 let activeMediaKind = '';
@@ -85,7 +85,7 @@ function startTransportStream(sourceUrl, mediaKind) {
 }
 
 async function start() {
-  if (!extensionApi?.runtime?.sendMessage) {
+  if (!extensionCompat?.sendMessage) {
     fail('O Orion não disponibilizou a API da extensão. Recarregue-a e tente novamente.');
     return;
   }
@@ -94,7 +94,7 @@ async function start() {
     fail('Sessão de reprodução inválida. Volte ao PWA e abra a mídia novamente.');
     return;
   }
-  const response = await extensionApi.runtime.sendMessage({ type: 'evotv-player-target', token });
+  const response = await extensionCompat.sendMessage({ type: 'evotv-player-target', token });
   if (!response?.ok) {
     fail('O endereço temporário expirou. Volte ao PWA e abra a mídia novamente.');
     return;
