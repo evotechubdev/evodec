@@ -29,10 +29,11 @@ const TICKET_TIMEOUT_MS = 45_000;
 const MOVIE_TICKET_TIMEOUT_MS = 60_000;
 const APPLE_MOBILE_DEVICE = /iPhone|iPad|iPod/i.test(navigator.userAgent)
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const NATIVE_IOS_APP = globalThis.EVOTV_NATIVE_IOS === true;
 const LINK_BRIDGE_PROBE_TIMEOUT_MS = APPLE_MOBILE_DEVICE ? 2_500 : 800;
 const LINK_BRIDGE_CONTROL_TIMEOUT_MS = APPLE_MOBILE_DEVICE ? 10_000 : 4_000;
 const LINK_BRIDGE_REQUEST_TIMEOUT_MS = 55_000;
-const LINK_BRIDGE_VARIANT = APPLE_MOBILE_DEVICE ? 'orion' : 'chrome';
+const LINK_BRIDGE_VARIANT = NATIVE_IOS_APP ? 'ios-app' : 'chrome';
 // Temporário: libera a entrada em todos os navegadores para testar a reprodução
 // e diagnosticar separadamente se cada ponte responde ao abrir uma mídia.
 const EXTENSION_VALIDATION_TEST_MODE = true;
@@ -195,7 +196,7 @@ async function validatePublishedAppVersion(auth) {
   const bridge = await linkBridgeStatus();
   if (!bridge.runtimeAvailable) {
     await clearRememberedAuth().catch(() => {});
-    throw new Error(LINK_BRIDGE_VARIANT === 'orion' ? 'PWA_ORION_EXTENSION_REQUIRED' : 'PWA_EXTENSION_REQUIRED');
+    throw new Error(APPLE_MOBILE_DEVICE ? 'PWA_IOS_APP_REQUIRED' : 'PWA_EXTENSION_REQUIRED');
   }
   if (bridge.extensionVersion !== requiredExtensionVersion) {
     await clearRememberedAuth().catch(() => {});
@@ -227,7 +228,7 @@ function readableError(error) {
   const code = String(error?.message || error);
   if (code === 'EXTENSION_CONTEXT_INVALID') return 'A extensao foi recarregada, mas esta aba ainda usa a ponte antiga. Feche todas as janelas do PWA e abra o EVOTV novamente.';
   if (code === 'PWA_EXTENSION_REQUIRED') return 'A extensão EVOTV Link Bridge é obrigatória para acessar este PWA. Instale ou recarregue a extensão e tente novamente.';
-  if (code === 'PWA_ORION_EXTENSION_REQUIRED') return 'No iPhone, este PWA exige a edição EVOTV Link Bridge para Orion. A extensão comum do Chrome não é aceita neste aparelho.';
+  if (code === 'PWA_IOS_APP_REQUIRED') return 'No iPhone, a reprodução protegida exige o aplicativo EVOTV instalado pelo AltStore.';
   if (code === 'EXTENSION_NOT_DETECTED_TEST_MODE') return 'modo de teste ativo; a extensão não respondeu e a reprodução tentará o caminho alternativo do PWA';
   if (code === 'PWA_EXTENSION_UPDATE_REQUIRED') return 'A extensão EVOTV Link Bridge instalada não corresponde à versão exigida. Atualize a extensão e tente novamente.';
   if (code === 'PWA_EXTENSION_VERSION_UNAVAILABLE') return 'A versão obrigatória da extensão não foi configurada corretamente no Firebase.';
@@ -2695,7 +2696,7 @@ function linkBridgeRequestId(prefix) {
 
 function linkBridgeVariantOf(message) {
   const variant = String(message?.bridgeVariant || '').trim().toLowerCase();
-  if (variant === 'orion') return 'orion';
+  if (variant === 'ios-app') return 'ios-app';
   if (!variant || variant === 'chrome') return 'chrome';
   return '';
 }
@@ -2808,16 +2809,13 @@ async function openMediaWithLinkBridge(source, signal, contentItem = state.selec
     || !/^[a-f0-9]{32}$/.test(String(response.playerToken || ''))) {
     throw new Error('LINK_BRIDGE_PLAYER_INVALID');
   }
-  if (LINK_BRIDGE_VARIANT === 'orion' && response.playerOpened === true) {
+  if (LINK_BRIDGE_VARIANT === 'ios-app' && response.playerOpened === true) {
     return { url: '', token: String(response.playerToken), external: true };
   }
   let playerUrl;
   try { playerUrl = new URL(String(response.playerUrl || '')); }
   catch { throw new Error('LINK_BRIDGE_PLAYER_INVALID'); }
-  const validExtensionOrigin = LINK_BRIDGE_VARIANT === 'orion'
-    ? (playerUrl.protocol === 'chrome-extension:' && /^[a-p]{32}$/.test(playerUrl.hostname))
-      || (playerUrl.protocol === 'moz-extension:' && /^[a-z0-9-]{8,64}$/i.test(playerUrl.hostname))
-    : playerUrl.protocol === 'chrome-extension:' && /^[a-p]{32}$/.test(playerUrl.hostname);
+  const validExtensionOrigin = playerUrl.protocol === 'chrome-extension:' && /^[a-p]{32}$/.test(playerUrl.hostname);
   if (!validExtensionOrigin
     || playerUrl.pathname !== '/player.html' || playerUrl.search
     || playerUrl.hash !== `#${response.playerToken}`) throw new Error('LINK_BRIDGE_PLAYER_INVALID');
@@ -2921,7 +2919,9 @@ async function tryCandidate() {
         elements.extensionPlayer.hidden = true;
         elements.openLiveScreen.hidden = true;
         elements.play.hidden = true;
-        elements.playerMessage.textContent = 'A reprodução foi aberta em uma nova aba do Orion.';
+        elements.playerMessage.textContent = LINK_BRIDGE_VARIANT === 'ios-app'
+          ? 'A reprodução foi aberta no player do iPhone.'
+          : 'A reprodução foi aberta pelo EVOTV Link Bridge.';
         elements.playerMessage.classList.remove('visually-hidden');
         return;
       }
@@ -3127,7 +3127,7 @@ async function selectProfileWithPin(profile, pin, rememberPin, fromVault = false
     showScreen('app'); hideProfileLoading(); startSessionWatcher();
     if (!homeReady) notice('O perfil foi aberto, mas alguns dados da Home ainda n\u00e3o puderam ser carregados. Tente abrir a Home novamente.');
     if (bridgeSetupError) notice(`Perfil aberto. A configuração automática da ponte não foi concluída: ${readableError(bridgeSetupError)}`);
-    else if (EXTENSION_VALIDATION_TEST_MODE) notice(`Modo de teste: extensão ${LINK_BRIDGE_VARIANT === 'orion' ? 'Orion' : 'Chrome/Edge'} detectada e autorizada.`);
+    else if (EXTENSION_VALIDATION_TEST_MODE) notice(`Modo de teste: ponte ${LINK_BRIDGE_VARIANT === 'ios-app' ? 'do app iOS' : 'Chrome/Edge'} detectada e autorizada.`);
     void prefetchProviderMovieSeries(state.auth, state.session);
   } catch (error) {
     state.session = null;

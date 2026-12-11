@@ -26,6 +26,7 @@ evotv/app_samsung/
 app-backend/
 evotv/app-backend/
 .tmp-pc-asar/
+/evotv/app_ios_altstore/output/
 
 # IDEs
 .idea/

@@ -1,8 +1,8 @@
 importScripts('./release-config.js');
 
 // Release atual: mininovelas próprias reproduzidas no PWA com ticket web e sem a ponte IPTV.
-// Mantém a reprodução de filmes, séries, canais e shows pelo EVOTV Link Bridge 1.12.3.
-// Atualiza o shell com o modo temporário sem validação de extensão em todos os navegadores.
+// Mantém a reprodução de filmes, séries, canais e shows pela ponte autorizada do dispositivo.
+// Adiciona a ponte nativa do app iOS/AltStore e mantém o modo temporário sem validação.
 const CACHE = self.EVOTV_PWA_RELEASE.cacheId;
 // Reload the cached app shell when the live player overlay changes.
 // Refresh the shell for backend-shared profile photos.
