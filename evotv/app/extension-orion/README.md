@@ -6,10 +6,18 @@ desktop, mas possui o identificador de variante `orion` exigido pelo PWA no iOS.
 
 ## Instalação no iPhone
 
-1. Baixe `extensao-de-compartilhamento-orion.zip` pelo Orion.
-2. No Orion, abra **Configurações > Extensões > Instalar a partir do arquivo**.
-3. Selecione o ZIP e mantenha **EVOTV Link Bridge para Orion** ativada.
-4. Abra o endereço do PWA em uma aba normal do próprio Orion e entre novamente.
+1. Remova a edição comum do EVOTV da lista de extensões do Orion.
+2. Apague da pasta Downloads qualquer tentativa anterior e baixe novamente
+   `extensao-de-compartilhamento-orion.crx`.
+3. Salve o arquivo em **No Meu iPhone**, evitando o iCloud Drive durante o teste.
+4. No Orion, abra **Extensões**, toque em **+** e selecione o arquivo CRX.
+5. Mantenha **EVOTV Link Bridge para Orion** ativada.
+6. Abra o endereço do PWA em uma aba normal do próprio Orion e entre novamente.
+
+Se o Orion disser que a extensão é inválida depois de uma tentativa anterior,
+não reutilize o mesmo arquivo: exclua-o e faça um download novo. Como alternativa,
+use o pacote `EVOTV-Link-Bridge-Orion-1.12.3-r2.zip`, também salvo localmente no
+iPhone.
 
 Não use a edição Chrome/Edge no iPhone. O PWA ignora essa edição no iOS, mesmo
 quando sua versão é igual. Em computadores acontece o inverso: apenas a edição

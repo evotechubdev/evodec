@@ -3,7 +3,7 @@
   "name": "EVOTV Link Bridge para Orion",
   "version": "1.12.3",
   "description": "Edição para Orion/iPhone da ponte de reprodução do EVOTV.",
-  "permissions": ["storage", "webRequest", "tabs"],
+  "permissions": ["storage", "webRequest"],
   "host_permissions": [
     "http://*/*",
     "https://*/*"
