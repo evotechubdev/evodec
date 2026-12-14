@@ -4677,17 +4677,40 @@ function syncExtensionFullscreenState() {
   }, '*');
 }
 elements.seriesFullscreen.addEventListener('click', () => { void togglePlayerFullscreen(); });
+let playerClickTimer = 0;
+elements.video.addEventListener('click', (event) => {
+  if (event.button !== 0 || event.detail !== 1 || !elements.modal.open || elements.video.hidden) return;
+  window.clearTimeout(playerClickTimer);
+  playerClickTimer = window.setTimeout(() => {
+    playerClickTimer = 0;
+    if (!elements.modal.open || elements.video.hidden) return;
+    if (elements.video.paused) void elements.video.play().catch(() => {});
+    else elements.video.pause();
+  }, 400);
+});
 elements.video.addEventListener('dblclick', (event) => {
   event.preventDefault();
+  window.clearTimeout(playerClickTimer);
+  playerClickTimer = 0;
   void togglePlayerFullscreen();
 });
 document.addEventListener('keydown', (event) => {
-  if (event.code !== 'Space' || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
+  if (!['Space', 'ArrowLeft', 'ArrowRight'].includes(event.code)
+    || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
     || !elements.modal.open || elements.video.hidden) return;
   if (event.target instanceof Element && event.target.closest('button, input, textarea, select, a, [contenteditable]')) return;
+  if (event.code === 'Space' && event.repeat) return;
+  const duration = Number(elements.video.duration);
+  if (event.code !== 'Space' && (!Number.isFinite(duration) || duration <= 0)) return;
   event.preventDefault();
-  if (elements.video.paused) void elements.video.play().catch(() => {});
-  else elements.video.pause();
+  if (event.code === 'Space') {
+    if (elements.video.paused) void elements.video.play().catch(() => {});
+    else elements.video.pause();
+  } else {
+    const direction = event.code === 'ArrowRight' ? 10 : -10;
+    try { elements.video.currentTime = Math.max(0, Math.min(duration, elements.video.currentTime + direction)); }
+    catch { /* a mídia ainda não permite avançar */ }
+  }
 });
 document.addEventListener('fullscreenchange', syncPlayerFullscreenState);
 elements.previousLiveChannel.addEventListener('click', () => { void changeLiveChannel(-1); });

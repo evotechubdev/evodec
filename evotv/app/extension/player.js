@@ -206,16 +206,39 @@ function togglePlayerFullscreen() {
   void playerMain.requestFullscreen?.().catch(() => {});
 }
 seriesFullscreen.addEventListener('click', togglePlayerFullscreen);
+let playerClickTimer = 0;
+video.addEventListener('click', (event) => {
+  if (event.button !== 0 || event.detail !== 1 || !activeToken) return;
+  clearTimeout(playerClickTimer);
+  playerClickTimer = setTimeout(() => {
+    playerClickTimer = 0;
+    if (!activeToken) return;
+    if (video.paused) void video.play().catch(() => {});
+    else video.pause();
+  }, 400);
+});
 video.addEventListener('dblclick', (event) => {
   event.preventDefault();
+  clearTimeout(playerClickTimer);
+  playerClickTimer = 0;
   togglePlayerFullscreen();
 });
 document.addEventListener('keydown', (event) => {
-  if (event.code !== 'Space' || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !activeToken) return;
+  if (!['Space', 'ArrowLeft', 'ArrowRight'].includes(event.code)
+    || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !activeToken) return;
   if (event.target instanceof Element && event.target.closest('button, input, textarea, select, a, [contenteditable]')) return;
+  if (event.code === 'Space' && event.repeat) return;
+  const duration = Number(video.duration);
+  if (event.code !== 'Space' && (!Number.isFinite(duration) || duration <= 0)) return;
   event.preventDefault();
-  if (video.paused) void video.play().catch(() => {});
-  else video.pause();
+  if (event.code === 'Space') {
+    if (video.paused) void video.play().catch(() => {});
+    else video.pause();
+  } else {
+    const direction = event.code === 'ArrowRight' ? 10 : -10;
+    try { video.currentTime = Math.max(0, Math.min(duration, video.currentTime + direction)); }
+    catch { /* a mídia ainda não permite avançar */ }
+  }
 });
 document.addEventListener('fullscreenchange', syncFullscreenButton);
 function sendProgress(eventName) {
