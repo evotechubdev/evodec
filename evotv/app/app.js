@@ -566,8 +566,21 @@ function profileAvatarFor(profile) {
   }
   const accountAvatar = safeProfileAvatar(state.account?.profileAvatars?.[profileNumber - 1]);
   if (accountAvatar) return accountAvatar;
+  return localProfileAvatar(profileNumber);
+}
+
+function localProfileAvatar(profile) {
+  const profileNumber = Number(profile);
+  if (!Number.isInteger(profileNumber) || profileNumber < 1) return '';
   const key = profileAvatarStorageKey(profileNumber);
   try { return safeProfileAvatar(key ? localStorage.getItem(key) : ''); } catch { return ''; }
+}
+
+function saveLocalProfileAvatar(profile, dataUrl) {
+  const key = profileAvatarStorageKey(profile);
+  const avatar = safeProfileAvatar(dataUrl);
+  if (!key || !avatar.startsWith('data:image/jpeg;base64,')) return;
+  try { localStorage.setItem(key, avatar); } catch { /* armazenamento local opcional */ }
 }
 
 function renderProfileAvatar(dataUrl = '') {
@@ -584,6 +597,11 @@ function renderProfileAvatar(dataUrl = '') {
     photo.hidden = !hasPhoto;
     fallback.hidden = hasPhoto;
     photo.onerror = () => {
+      const localAvatar = localProfileAvatar(state.session?.profile);
+      if (localAvatar && photo.src !== localAvatar) {
+        photo.src = localAvatar;
+        return;
+      }
       photo.hidden = true;
       fallback.hidden = false;
       wrapper.classList.remove('has-photo');
@@ -3043,7 +3061,11 @@ function renderProfiles() {
     const avatar = profileAvatarFor(profile);
     if (avatar) {
       photo.src = avatar; photo.alt = 'Foto de ' + profileName(profile); photo.hidden = false; fallback.hidden = true;
-      photo.onerror = () => { photo.hidden = true; photo.removeAttribute('src'); fallback.hidden = false; };
+      photo.onerror = () => {
+        const localAvatar = localProfileAvatar(profile);
+        if (localAvatar && photo.src !== localAvatar) { photo.src = localAvatar; return; }
+        photo.hidden = true; photo.removeAttribute('src'); fallback.hidden = false;
+      };
     }
     button.querySelector('strong').textContent = profileName(profile); button.querySelector('small').textContent = `Perfil ${profile}`;
     button.addEventListener('click', () => { void requestProfilePin(profile); }); elements.profileGrid.append(button);
@@ -4246,6 +4268,7 @@ elements.profilePhotoInput.addEventListener('change', async () => {
     state.session.avatarUrl = avatarUrl;
     if (!Array.isArray(state.account.profileAvatars)) state.account.profileAvatars = [];
     state.account.profileAvatars[Number(state.session.profile) - 1] = avatarUrl;
+    saveLocalProfileAvatar(state.session.profile, imageDataUrl);
     renderProfileAvatar(avatarUrl);
     notice('Foto do perfil atualizada para todos os dispositivos.');
   } catch (error) { notice(readableError(error)); }
