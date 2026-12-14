@@ -14,6 +14,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+      - name: Reject PWA extension test mode in production
+        shell: bash
+        run: |
+          if rg -n 'EXTENSION_VALIDATION_TEST_MODE|EXTENSION_NOT_DETECTED_TEST_MODE' evotv/app/app.js; then
+            echo 'Temporary extension validation mode must not be published.' >&2
+            exit 1
+          fi
       - name: Package the current EVOTV Link Bridge from its source folder
         shell: bash
         run: |
