@@ -29,11 +29,10 @@ const TICKET_TIMEOUT_MS = 45_000;
 const MOVIE_TICKET_TIMEOUT_MS = 60_000;
 const APPLE_MOBILE_DEVICE = /iPhone|iPad|iPod/i.test(navigator.userAgent)
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const NATIVE_IOS_APP = globalThis.EVOTV_NATIVE_IOS === true;
 const LINK_BRIDGE_PROBE_TIMEOUT_MS = APPLE_MOBILE_DEVICE ? 2_500 : 800;
 const LINK_BRIDGE_CONTROL_TIMEOUT_MS = APPLE_MOBILE_DEVICE ? 10_000 : 4_000;
 const LINK_BRIDGE_REQUEST_TIMEOUT_MS = 55_000;
-const LINK_BRIDGE_VARIANT = NATIVE_IOS_APP ? 'ios-app' : 'chrome';
+const LINK_BRIDGE_VARIANT = 'chrome';
 // Temporário: libera a entrada em todos os navegadores para testar a reprodução
 // e diagnosticar separadamente se cada ponte responde ao abrir uma mídia.
 const EXTENSION_VALIDATION_TEST_MODE = true;
@@ -2696,7 +2695,6 @@ function linkBridgeRequestId(prefix) {
 
 function linkBridgeVariantOf(message) {
   const variant = String(message?.bridgeVariant || '').trim().toLowerCase();
-  if (variant === 'ios-app') return 'ios-app';
   if (!variant || variant === 'chrome') return 'chrome';
   return '';
 }
@@ -2809,9 +2807,6 @@ async function openMediaWithLinkBridge(source, signal, contentItem = state.selec
     || !/^[a-f0-9]{32}$/.test(String(response.playerToken || ''))) {
     throw new Error('LINK_BRIDGE_PLAYER_INVALID');
   }
-  if (LINK_BRIDGE_VARIANT === 'ios-app' && response.playerOpened === true) {
-    return { url: '', token: String(response.playerToken), external: true };
-  }
   let playerUrl;
   try { playerUrl = new URL(String(response.playerUrl || '')); }
   catch { throw new Error('LINK_BRIDGE_PLAYER_INVALID'); }
@@ -2919,9 +2914,7 @@ async function tryCandidate() {
         elements.extensionPlayer.hidden = true;
         elements.openLiveScreen.hidden = true;
         elements.play.hidden = true;
-        elements.playerMessage.textContent = LINK_BRIDGE_VARIANT === 'ios-app'
-          ? 'A reprodução foi aberta no player do iPhone.'
-          : 'A reprodução foi aberta pelo EVOTV Link Bridge.';
+        elements.playerMessage.textContent = 'A reprodução foi aberta pelo EVOTV Link Bridge.';
         elements.playerMessage.classList.remove('visually-hidden');
         return;
       }
@@ -3127,7 +3120,7 @@ async function selectProfileWithPin(profile, pin, rememberPin, fromVault = false
     showScreen('app'); hideProfileLoading(); startSessionWatcher();
     if (!homeReady) notice('O perfil foi aberto, mas alguns dados da Home ainda n\u00e3o puderam ser carregados. Tente abrir a Home novamente.');
     if (bridgeSetupError) notice(`Perfil aberto. A configuração automática da ponte não foi concluída: ${readableError(bridgeSetupError)}`);
-    else if (EXTENSION_VALIDATION_TEST_MODE) notice(`Modo de teste: ponte ${LINK_BRIDGE_VARIANT === 'ios-app' ? 'do app iOS' : 'Chrome/Edge'} detectada e autorizada.`);
+    else if (EXTENSION_VALIDATION_TEST_MODE) notice('Modo de teste: ponte Chrome/Edge detectada e autorizada.');
     void prefetchProviderMovieSeries(state.auth, state.session);
   } catch (error) {
     state.session = null;

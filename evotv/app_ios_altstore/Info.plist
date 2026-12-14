@@ -18,6 +18,8 @@
     <string>1.0.0</string>
     <key>CFBundleVersion</key>
     <string>1</string>
+    <key>EVOAppVersionCode</key>
+    <string>b39932e3cdd91fd4d038984a1a573d97b9ed10fa0c4c4acdbd2f1608772f8bd8</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>CFBundleSupportedPlatforms</key>
@@ -29,8 +31,6 @@
         <key>NSAllowsArbitraryLoads</key>
         <true/>
         <key>NSAllowsArbitraryLoadsForMedia</key>
-        <true/>
-        <key>NSAllowsArbitraryLoadsInWebContent</key>
         <true/>
     </dict>
     <key>UILaunchScreen</key>

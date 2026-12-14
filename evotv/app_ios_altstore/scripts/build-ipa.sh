@@ -10,6 +10,18 @@ BUILD_DIR="${TEMP_BASE%/}/evotv-ios-altstore-build"
 APP_DIR="${BUILD_DIR}/Payload/EVOTV.app"
 OUTPUT_IPA="${OUTPUT_DIR}/EVOTV-iOS-AltStore.ipa"
 ICON_SOURCE="${REPOSITORY_DIR}/evotv/app/assets/icon-512.png"
+RELEASE_FILE="${PROJECT_DIR}/release.properties"
+
+IOS_VERSION="$(awk -F= '$1 == "app_ios" { print $2 }' "${RELEASE_FILE}" | tr -d '\r[:space:]')"
+IOS_VERSION_CODE="$(awk -F= '$1 == "app_ios_cod_versao" { print $2 }' "${RELEASE_FILE}" | tr -d '\r[:space:]')"
+if [[ ! "${IOS_VERSION}" =~ ^[0-9]{1,3}\.[0-9]{1,2}\.[0-9]{1,2}$ ]]; then
+  echo "app_ios inválido em release.properties." >&2
+  exit 1
+fi
+if [[ ! "${IOS_VERSION_CODE}" =~ ^[a-f0-9]{64}$ ]]; then
+  echo "app_ios_cod_versao inválido em release.properties." >&2
+  exit 1
+fi
 
 case "${BUILD_DIR}" in
   "${TEMP_BASE%/}"/*) ;;
@@ -37,17 +49,19 @@ xcrun --sdk iphoneos swiftc \
   "${SWIFT_SOURCES[@]}" \
   -framework AVFoundation \
   -framework AVKit \
+  -framework Combine \
   -framework CryptoKit \
   -framework Foundation \
   -framework Security \
   -framework SwiftUI \
   -framework UIKit \
-  -framework WebKit \
   -Xlinker -rpath \
   -Xlinker '@executable_path/Frameworks' \
   -o "${APP_DIR}/EVOTV"
 
 cp "${PROJECT_DIR}/Info.plist" "${APP_DIR}/Info.plist"
+plutil -replace CFBundleShortVersionString -string "${IOS_VERSION}" "${APP_DIR}/Info.plist"
+plutil -replace EVOAppVersionCode -string "${IOS_VERSION_CODE}" "${APP_DIR}/Info.plist"
 plutil -lint "${APP_DIR}/Info.plist"
 chmod 755 "${APP_DIR}/EVOTV"
 
@@ -56,6 +70,11 @@ if [[ -f "${ICON_SOURCE}" ]]; then
   sips -z 180 180 "${ICON_SOURCE}" --out "${APP_DIR}/AppIcon60@3x.png" >/dev/null
   sips -z 152 152 "${ICON_SOURCE}" --out "${APP_DIR}/AppIcon76@2x.png" >/dev/null
   sips -z 167 167 "${ICON_SOURCE}" --out "${APP_DIR}/AppIcon83.5@2x.png" >/dev/null
+fi
+
+LOGO_SOURCE="${REPOSITORY_DIR}/evotv/app/assets/logo_evotv.png"
+if [[ -f "${LOGO_SOURCE}" ]]; then
+  cp "${LOGO_SOURCE}" "${APP_DIR}/logo_evotv.png"
 fi
 
 rm -f "${OUTPUT_IPA}"

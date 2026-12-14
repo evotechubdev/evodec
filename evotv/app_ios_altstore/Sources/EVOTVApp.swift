@@ -2,10 +2,12 @@ import SwiftUI
 
 @main
 struct EVOTVApp: App {
+    @StateObject private var model = EVOTVModel()
+
     var body: some Scene {
         WindowGroup {
-            EVOTVWebView()
-                .ignoresSafeArea()
+            ContentView()
+                .environmentObject(model)
                 .preferredColorScheme(.dark)
         }
     }

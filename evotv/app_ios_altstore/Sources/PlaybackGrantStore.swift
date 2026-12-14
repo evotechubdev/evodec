@@ -105,6 +105,10 @@ final class PlaybackGrantStore {
         return credentials
     }
 
+    func clearCredentials() {
+        deleteCredentials()
+    }
+
     private func validate(payload: GrantPayload, expectedProfile: Int) throws -> ProviderCredentials {
         let now = Date().timeIntervalSince1970 * 1_000
         guard payload.type == "profile-playback",
