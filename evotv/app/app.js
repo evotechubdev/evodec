@@ -144,7 +144,7 @@ const elements = {
   accountMenuProfileName: $('#account-menu-profile-name'), accountMenuType: $('#account-menu-type'), sidebarProfileName: $('#sidebar-profile-name'), paymentSystem: $('#payment-system'),
   switchProfile: $('#switch-profile'), logout: $('#logout-button'), accountType: $('#account-type'),
   adultNav: $('#adult-nav'), adultTypes: $('#adult-types'), adultChannelsNav: $('#adult-channels-nav'), adultSeriesNav: $('#adult-series-nav'), adultMoviesNav: $('#adult-movies-nav'),
-  extrasNav: $('#extras-nav'), extraTypes: $('#extra-types'), mininovelasNav: $('#vertical-mininovelas-nav'), gamesNav: $('#games-nav'),
+  extrasNav: $('#extras-nav'), extraTypes: $('#extra-types'), mininovelasNav: $('#vertical-mininovelas-nav'), extraSeriesNav: $('#series-extra-nav'), gamesNav: $('#games-nav'),
   homeNav: $('#home-nav'), channelsNav: $('#channels-nav'), moviesNav: $('#movies-nav'), seriesNav: $('#series-nav'), showsNav: $('#shows-nav'), heading: $('#catalog-heading'),
   notice: $('#app-notice'), search: $('#catalog-search'), searchLabel: $('.pc-search-box'), category: $('#category-filter'), categoryStrip: $('#category-strip'),
   grid: $('#catalog-grid'), status: $('#app-status'), sentinel: $('#load-sentinel'),
@@ -191,10 +191,11 @@ for (const [direction, label, path] of [
   elements[direction === 'previous' ? 'previousEpisode' : 'nextEpisode'] = button;
 }
 const playerActionButtons = seriesControls.querySelector('.series-player-episode-buttons');
-elements.previousLiveChannel.hidden = true;
+elements.previousLiveChannel.classList.add('series-player-live-previous');
+elements.previousLiveChannel.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h2v14H5V5Zm0 7 10-7v14L5 12Z"/></svg>';
 elements.nextLiveChannel.classList.add('series-player-live-next');
 elements.nextLiveChannel.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5h2v14h-2V5Zm2 7L9 5v14l10-7Z"/></svg>';
-playerActionButtons.append(elements.nextLiveChannel);
+playerActionButtons.append(elements.previousLiveChannel, elements.nextLiveChannel);
 seriesControls.querySelector('.series-player-controls-row').insertBefore(elements.openLiveScreen, elements.seriesFullscreen);
 elements.loginVersion.textContent = `Versão: ${APP_PWA_VERSION}`;
 
@@ -913,7 +914,8 @@ function renderCategoryFilters() {
     elements.category.replaceChildren(...categories.map(category => {
       const option = document.createElement('option'); option.value = category.category_id; option.textContent = category.category_name; return option;
     }));
-    elements.category.value = categories.some(category => category.category_id === 'reelshort') ? 'reelshort' : categories[1]?.category_id || categories[0]?.category_id || '';
+    elements.category.value = categories.some(category => category.category_id === state.extraPreferredCategory)
+      ? state.extraPreferredCategory : categories[1]?.category_id || categories[0]?.category_id || '';
     elements.categoryStrip.replaceChildren(...categories.map(category => {
       const button = document.createElement('button'); button.type = 'button'; button.className = 'pc-category-button';
       button.dataset.category = category.category_id; button.textContent = category.category_name;
@@ -1259,6 +1261,7 @@ async function extraCatalogPage(params, section) {
       stream_id: String(item.id || ''),
       stream_icon: item.imageUrl || '',
       cover: item.imageUrl || '',
+      tmdbBackdropUrl: item.backdropUrl || '',
       plot: item.synopsis || '',
       category_name: String(item.streamingName || item.contentType || ''),
       mappedEpisodeCount: Number(item.totalEpisodes || 0),
@@ -1851,14 +1854,16 @@ function syncLiveChannelNavigation() {
     && navigation.generation === state.page.generation
     && navigation.category === String(elements.category.value)
     && navigation.index >= 0);
-  elements.previousLiveChannel.hidden = true;
+  elements.previousLiveChannel.hidden = !live;
   elements.nextLiveChannel.hidden = !live;
+  const previousEnabled = !state.liveNavigationPending && valid && navigation.index > 0;
   const nextEnabled = !state.liveNavigationPending && valid
     && (navigation.index + 1 < state.filtered.length || state.page.hasMore);
+  elements.previousLiveChannel.disabled = !previousEnabled;
   elements.nextLiveChannel.disabled = !nextEnabled;
   if (live && state.extensionProgressToken && !elements.extensionPlayer.hidden) {
     elements.extensionPlayer.contentWindow?.postMessage({
-      type: 'evotv-player-channel-navigation', token: state.extensionProgressToken, nextEnabled,
+      type: 'evotv-player-channel-navigation', token: state.extensionProgressToken, previousEnabled, nextEnabled,
     }, '*');
   }
 }
@@ -2514,7 +2519,7 @@ function handleExtensionProgressMessage(event) {
     return;
   }
   if (data.type === 'evotv-player-channel-step') {
-    if (state.selected?.kind === 'live' && data.direction === 1) void changeLiveChannel(1);
+    if (state.selected?.kind === 'live' && [-1, 1].includes(Number(data.direction))) void changeLiveChannel(Number(data.direction));
     return;
   }
   if (data.type === 'evotv-player-episode-step') {
@@ -4262,13 +4267,14 @@ async function enterShowsView() {
   renderCategoryFilters(); applyFilters();
 }
 
-async function enterExtraView(section) {
+async function enterExtraView(section, preferredCategory = 'reelshort') {
   if (!state.session || !['extras', 'games'].includes(section)) return;
   setHomeLayout(false); elements.homeNav.classList.remove('active');
   window.clearTimeout(extraLoadingTimer);
   extraLoadingTimer = 0;
   if (activeGameFrame) void closeEmbeddedGame(false);
   state.activeSection = section;
+  state.extraPreferredCategory = preferredCategory;
   state.adultView = false;
   beginSectionNavigation();
   elements.grid.setAttribute('aria-busy', 'true');
@@ -4276,12 +4282,13 @@ async function enterExtraView(section) {
   elements.extrasNav.classList.add('active');
   elements.extrasNav.setAttribute('aria-expanded', 'true');
   elements.extraTypes.hidden = false;
-  elements.mininovelasNav.classList.toggle('active', section === 'extras');
+  elements.mininovelasNav.classList.toggle('active', section === 'extras' && preferredCategory !== 'series-extra');
+  elements.extraSeriesNav.classList.toggle('active', section === 'extras' && preferredCategory === 'series-extra');
   elements.gamesNav.classList.toggle('active', section === 'games');
   for (const nav of [elements.channelsNav, elements.moviesNav, elements.seriesNav, elements.showsNav, elements.adultNav]) nav.classList.remove('active');
-  elements.heading.textContent = section === 'extras' ? 'Mininovelas Verticais' : 'Games';
-  elements.searchLabel.setAttribute('aria-label', section === 'extras' ? 'Buscar mininovelas verticais' : 'Buscar games');
-  elements.search.placeholder = section === 'extras' ? 'Buscar mininovelas...' : 'Buscar games...';
+  elements.heading.textContent = section === 'games' ? 'Games' : preferredCategory === 'series-extra' ? 'Séries Extra' : 'Mininovelas Verticais';
+  elements.searchLabel.setAttribute('aria-label', section === 'games' ? 'Buscar games' : preferredCategory === 'series-extra' ? 'Buscar Séries Extra' : 'Buscar mininovelas verticais');
+  elements.search.placeholder = section === 'games' ? 'Buscar games...' : preferredCategory === 'series-extra' ? 'Buscar Séries Extra...' : 'Buscar mininovelas...';
   elements.search.value = '';
   elements.searchLabel.classList.toggle('hidden', section === 'games');
   elements.categoryStrip.classList.toggle('hidden', section === 'games');
@@ -4346,6 +4353,7 @@ function collapseExtraMenu() {
   elements.extraTypes.hidden = true;
   elements.extrasNav.classList.remove('active');
   elements.mininovelasNav.classList.remove('active');
+  elements.extraSeriesNav.classList.remove('active');
   elements.gamesNav.classList.remove('active');
   elements.searchLabel.classList.remove('hidden');
   elements.categoryStrip.classList.remove('hidden');
@@ -4609,6 +4617,7 @@ elements.extrasNav.addEventListener('click', () => {
   elements.extraTypes.hidden = expanded;
 });
 elements.mininovelasNav.addEventListener('click', () => { void enterExtraView('extras'); });
+elements.extraSeriesNav.addEventListener('click', () => { void enterExtraView('extras', 'series-extra'); });
 elements.gamesNav.addEventListener('click', () => { void enterExtraView('games'); });
 elements.adultNav.addEventListener('click', () => { void openAdultSection(); });
 elements.adultChannelsNav.addEventListener('click', () => { setAdultMenuExpanded(true); void enterLiveView(true); });
@@ -4773,7 +4782,7 @@ document.addEventListener('keydown', (event) => {
   if (event.code === 'Space' && event.repeat) return;
   if (state.selected?.kind === 'live' && event.code !== 'Space') {
     event.preventDefault();
-    if (event.code === 'ArrowRight') void changeLiveChannel(1);
+    void changeLiveChannel(event.code === 'ArrowRight' ? 1 : -1);
     return;
   }
   const duration = Number(elements.video.duration);

@@ -10,6 +10,7 @@ const seriesPlay = document.querySelector('#series-play');
 const seriesTime = document.querySelector('#series-time');
 const seriesPrevious = document.querySelector('#series-previous');
 const seriesNext = document.querySelector('#series-next');
+const previousLiveChannel = document.querySelector('#previous-live-channel');
 const nextLiveChannel = document.querySelector('#next-live-channel');
 const seriesMute = document.querySelector('#series-mute');
 const seriesVolume = document.querySelector('#series-volume');
@@ -66,6 +67,7 @@ function syncSeriesControls() {
   seriesTime.textContent = live ? 'AO VIVO' : `${formatTime(video.currentTime)} / ${formatTime(duration)}`;
   seriesPrevious.hidden = !series;
   seriesNext.hidden = !series;
+  previousLiveChannel.hidden = !live;
   nextLiveChannel.hidden = !live;
   seriesPlay.classList.toggle('is-playing', !video.paused);
   seriesPlay.setAttribute('aria-label', video.paused ? 'Reproduzir' : 'Pausar');
@@ -214,11 +216,13 @@ function seekVideoBySeconds(seconds) {
   } catch { /* a mídia ainda não permite avançar */ }
 }
 seriesPlay.addEventListener('click', toggleVideoPlayback);
-nextLiveChannel.addEventListener('click', () => {
-  if (window.parent !== window && activeToken && activeMediaKind === 'live' && !nextLiveChannel.disabled) {
-    window.parent.postMessage({ type: 'evotv-player-channel-step', token: activeToken, direction: 1 }, '*');
-  }
-});
+for (const [button, direction] of [[previousLiveChannel, -1], [nextLiveChannel, 1]]) {
+  button.addEventListener('click', () => {
+    if (window.parent !== window && activeToken && activeMediaKind === 'live' && !button.disabled) {
+      window.parent.postMessage({ type: 'evotv-player-channel-step', token: activeToken, direction }, '*');
+    }
+  });
+}
 seriesSeek.addEventListener('input', () => {
   const duration = video.duration;
   if (Number.isFinite(duration) && duration > 0) video.currentTime = duration * Number(seriesSeek.value) / 1000;
@@ -287,8 +291,10 @@ document.addEventListener('keydown', (event) => {
   if (event.code === 'Space' && event.repeat) return;
   if (activeMediaKind === 'live' && event.code !== 'Space') {
     event.preventDefault();
-    if (event.code === 'ArrowRight' && window.parent !== window && !nextLiveChannel.disabled) {
-      window.parent.postMessage({ type: 'evotv-player-channel-step', token: activeToken, direction: 1 }, '*');
+    const direction = event.code === 'ArrowRight' ? 1 : -1;
+    const button = direction === 1 ? nextLiveChannel : previousLiveChannel;
+    if (window.parent !== window && !button.disabled) {
+      window.parent.postMessage({ type: 'evotv-player-channel-step', token: activeToken, direction }, '*');
     }
     return;
   }
@@ -335,6 +341,7 @@ window.addEventListener('message', event => {
     return;
   }
   if (data.type === 'evotv-player-channel-navigation' && activeMediaKind === 'live') {
+    previousLiveChannel.disabled = data.previousEnabled !== true;
     nextLiveChannel.disabled = data.nextEnabled !== true;
     return;
   }

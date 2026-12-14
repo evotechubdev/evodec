@@ -7,7 +7,7 @@
   <title>EVOTV · Painel Administrativo</title>
   <link rel="icon" type="image/x-icon" href="assets/evotv.ico">
   <link rel="shortcut icon" type="image/x-icon" href="assets/evotv.ico">
-  <link rel="stylesheet" href="styles.css?v=20261128-cloudflare2">
+  <link rel="stylesheet" href="styles.css?v=20261214-series-extra">
 </head>
 <body>
   <header class="topbar">
@@ -77,6 +77,22 @@
       <div id="download-editors" class="download-editors"></div>
       <footer class="actions"><span id="downloads-status" role="status"></span><button id="publish-downloads" type="button">Publicar Downloads</button></footer>
     </section>
+    <section id="extra-series-panel" class="panel module-content" hidden>
+      <div class="editor-heading"><div><h2>Séries Extra</h2><p>Vincule a série ao TMDB e informe o link público de cada episódio em MP4 no Pixeldrain. Aceita /api/file/ID, /u/ID e o código iframe com ?embed. Capa, destaque, sinopse e imagens vêm do TMDB.</p></div></div>
+      <form id="extra-series-lookup" class="extra-series-lookup">
+        <label>Link ou ID da série no TMDB<input id="extra-series-tmdb" type="text" placeholder="https://www.themoviedb.org/tv/336108-rauls?language=pt-BR" maxlength="300" required></label>
+        <button id="extra-series-search" type="submit">Buscar no TMDB</button>
+      </form>
+      <p id="extra-series-status" class="extra-series-status" role="status" aria-live="polite"></p>
+      <div id="extra-series-preview" hidden>
+        <div class="extra-series-summary"><img id="extra-series-cover" alt="Capa da série"><div><h3 id="extra-series-name"></h3><p id="extra-series-synopsis"></p><small id="extra-series-count"></small></div></div>
+        <div class="extra-series-setup"><label>Temporada<input id="extra-series-season" type="number" min="0" max="99" value="1"></label><label>Quantidade de episódios<input id="extra-series-episode-count" type="number" min="1" max="1000" placeholder="Ex.: 8"></label><button id="extra-series-create" type="button" class="secondary">Montar campos</button></div>
+        <div id="extra-series-episodes" class="extra-series-episodes"></div>
+        <footer class="actions"><span>Somente episódios com link serão publicados.</span><button id="extra-series-save" type="button">Publicar Série Extra</button></footer>
+      </div>
+      <div class="catalog-heading"><div class="catalog-summary"><h3>Séries Extra publicadas</h3><strong id="extra-series-total" class="catalog-total"></strong></div></div>
+      <div id="extra-series-catalog" class="reelshort-catalog"></div>
+    </section>
   </main>
   <template id="card-template">
     <article class="news-card">
@@ -105,6 +121,6 @@
       <img class="download-image-preview" data-download-preview alt="Prévia da aplicação">
     </article>
   </template>
-  <script type="module" src="app.js?v=20261204-kiss18-hotshort"></script>
+  <script type="module" src="app.js?v=20261214-series-extra"></script>
 </body>
 </html>
