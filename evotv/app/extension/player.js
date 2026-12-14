@@ -4,10 +4,21 @@ const video = document.querySelector('#player');
 const status = document.querySelector('#status');
 const mediaLabel = document.querySelector('#media-label');
 const closeButton = document.querySelector('#close');
+const seriesControls = document.querySelector('#series-controls');
+const seriesSeek = document.querySelector('#series-seek');
+const seriesPlay = document.querySelector('#series-play');
+const seriesTime = document.querySelector('#series-time');
+const seriesPrevious = document.querySelector('#series-previous');
+const seriesNext = document.querySelector('#series-next');
+const seriesMute = document.querySelector('#series-mute');
+const seriesVolume = document.querySelector('#series-volume');
+const seriesFullscreen = document.querySelector('#series-fullscreen');
+const playerMain = document.querySelector('main');
 let transportPlayer = null;
 let activeToken = '';
 let activeMediaKind = '';
 let lastProgressMessageAt = 0;
+let controlsHideTimer = 0;
 
 if (window.top !== window) document.body.classList.add('embedded');
 
@@ -32,6 +43,35 @@ function mediaLabelFor(mediaKind) {
   if (mediaKind === 'series') return 'Episódio';
   if (mediaKind === 'show') return 'Show';
   return 'Filme';
+}
+
+function formatTime(seconds) {
+  const value = Math.max(0, Math.floor(Number(seconds) || 0));
+  const minutes = Math.floor(value / 60);
+  const time = `${String(minutes % 60).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`;
+  return minutes >= 60 ? `${Math.floor(minutes / 60)}:${time}` : `${minutes}:${String(value % 60).padStart(2, '0')}`;
+}
+
+function syncSeriesControls() {
+  if (seriesControls.hidden) return;
+  const duration = Number.isFinite(video.duration) ? video.duration : 0;
+  seriesSeek.disabled = duration <= 0;
+  seriesSeek.value = duration > 0 ? String(Math.round(1000 * video.currentTime / duration)) : '0';
+  seriesTime.textContent = `${formatTime(video.currentTime)} / ${formatTime(duration)}`;
+  seriesPlay.classList.toggle('is-playing', !video.paused);
+  seriesPlay.setAttribute('aria-label', video.paused ? 'Reproduzir' : 'Pausar');
+  seriesPlay.title = video.paused ? 'Reproduzir' : 'Pausar';
+  seriesControls.classList.toggle('is-paused', video.paused);
+  seriesMute.classList.toggle('is-muted', video.muted || video.volume === 0);
+  seriesMute.setAttribute('aria-label', video.muted || video.volume === 0 ? 'Ativar volume' : 'Silenciar');
+  seriesVolume.value = String(video.muted ? 0 : video.volume);
+}
+
+function revealSeriesControls() {
+  if (seriesControls.hidden) return;
+  playerMain.classList.add('controls-visible');
+  clearTimeout(controlsHideTimer);
+  controlsHideTimer = setTimeout(() => playerMain.classList.remove('controls-visible'), 2400);
 }
 
 async function startNative(sourceUrl) {
@@ -106,14 +146,57 @@ async function start() {
   }
   activeToken = token;
   activeMediaKind = mediaKind;
+  seriesControls.hidden = !(mediaKind === 'series' && window.parent !== window);
+  video.controls = seriesControls.hidden;
+  syncSeriesControls();
   mediaLabel.textContent = `${mediaLabelFor(mediaKind)} ${response.mediaId}`;
   const sourceUrl = chrome.runtime.getURL(`media/${token}/${mediaKind}/${response.mediaId}.${mediaExtension}`);
   if (mediaExtension === 'ts') startTransportStream(sourceUrl, mediaKind);
   else await startNative(sourceUrl);
 }
 
-video.addEventListener('playing', () => { status.textContent = ''; });
+video.addEventListener('playing', () => { status.textContent = ''; syncSeriesControls(); });
 video.addEventListener('waiting', () => { status.textContent = ''; });
+for (const eventName of ['loadedmetadata', 'timeupdate', 'pause', 'ended', 'volumechange']) {
+  video.addEventListener(eventName, syncSeriesControls);
+}
+for (const eventName of ['pointermove', 'pointerdown', 'touchstart', 'keydown', 'focusin']) {
+  playerMain.addEventListener(eventName, revealSeriesControls, { passive: eventName === 'touchstart' });
+}
+seriesPlay.addEventListener('click', () => {
+  if (video.paused) void video.play().catch(() => {});
+  else video.pause();
+});
+seriesSeek.addEventListener('input', () => {
+  const duration = video.duration;
+  if (Number.isFinite(duration) && duration > 0) video.currentTime = duration * Number(seriesSeek.value) / 1000;
+});
+for (const [button, direction] of [[seriesPrevious, -1], [seriesNext, 1]]) {
+  button.addEventListener('click', () => {
+    if (window.parent !== window && activeToken && activeMediaKind === 'series') {
+      window.parent.postMessage({ type: 'evotv-player-episode-step', token: activeToken, direction }, '*');
+    }
+  });
+}
+seriesMute.addEventListener('click', () => {
+  video.muted = !video.muted;
+  if (!video.muted && video.volume === 0) video.volume = 0.6;
+  syncSeriesControls();
+});
+seriesVolume.addEventListener('input', () => {
+  video.volume = Number(seriesVolume.value);
+  video.muted = video.volume === 0;
+  syncSeriesControls();
+});
+seriesFullscreen.addEventListener('click', () => {
+  if (document.fullscreenElement === playerMain) void document.exitFullscreen().catch(() => {});
+  else void playerMain.requestFullscreen?.().catch(() => {});
+});
+document.addEventListener('fullscreenchange', () => {
+  const active = document.fullscreenElement === playerMain;
+  seriesFullscreen.setAttribute('aria-label', active ? 'Sair da tela cheia' : 'Tela cheia');
+  seriesFullscreen.title = active ? 'Sair da tela cheia' : 'Tela cheia';
+});
 function sendProgress(eventName) {
   if (window.parent === window || !activeToken || !['movie', 'series', 'show'].includes(activeMediaKind)) return;
   const now = Date.now();
@@ -131,8 +214,13 @@ for (const eventName of ['loadedmetadata', 'playing', 'timeupdate', 'pause', 'en
 }
 window.addEventListener('message', event => {
   const data = event.data;
-  if (event.source !== window.parent || data?.type !== 'evotv-player-seek'
-    || !activeToken || data.token !== activeToken || !['movie', 'series', 'show'].includes(activeMediaKind)) return;
+  if (event.source !== window.parent || !activeToken || data?.token !== activeToken) return;
+  if (data.type === 'evotv-player-episode-navigation' && activeMediaKind === 'series') {
+    seriesPrevious.disabled = data.previousEnabled !== true;
+    seriesNext.disabled = data.nextEnabled !== true;
+    return;
+  }
+  if (data.type !== 'evotv-player-seek' || !['movie', 'series', 'show'].includes(activeMediaKind)) return;
   const position = Number(data.position);
   if (!Number.isFinite(position) || position < 0) return;
   try {

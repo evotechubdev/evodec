@@ -13,3 +13,20 @@ video { width: 100%; height: 100%; object-fit: contain; background: #000; }
 body.embedded { min-width: 0; min-height: 0; }
 body.embedded header { display: none; }
 body.embedded main { height: 100vh; }
+.series-controls { position: absolute; z-index: 2; inset: auto 0 0; display: grid; gap: 7px; padding: 38px 16px 12px; background: linear-gradient(transparent, rgba(0, 0, 0, .88)); opacity: 0; pointer-events: none; transition: opacity 150ms ease; }
+.series-controls[hidden] { display: none; }
+.series-controls.is-paused, main.controls-visible .series-controls { opacity: 1; pointer-events: auto; }
+#series-seek { order: 2; width: 100%; height: 4px; margin: 0; accent-color: #fff; cursor: pointer; }
+.series-controls-row { order: 1; display: flex; align-items: center; gap: 11px; min-height: 30px; }
+.series-controls button { width: 27px; height: 27px; flex: 0 0 auto; display: grid; place-items: center; padding: 0; border: 0; border-radius: 4px; background: transparent; font-size: 15px; }
+.series-controls button:hover, .series-controls button:focus-visible { background: rgba(255, 255, 255, .19); outline: none; }
+.series-controls button:disabled { opacity: .35; cursor: default; }
+.series-controls svg { width: 18px; height: 18px; fill: currentColor; }
+.series-controls .pause-symbol, .series-controls .muted-symbol { display: none; }
+.series-controls .is-playing .play-symbol, .series-controls .is-muted .sound-symbol { display: none; }
+.series-controls .is-playing .pause-symbol, .series-controls .is-muted .muted-symbol { display: block; }
+.series-controls #series-mute svg path:not(:first-child), .series-controls #series-fullscreen svg path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#series-time { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.series-spacer { flex: 1; }
+#series-volume { width: 60px; height: 4px; margin: 0; accent-color: #fff; cursor: pointer; }
+main:fullscreen { height: 100vh; }

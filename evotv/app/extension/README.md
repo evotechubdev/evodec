@@ -1,6 +1,6 @@
 # EVOTV Link Bridge
 
-Pasta oficial da extensao EVOTV Link Bridge. A versao atual esta no campo `version` do `manifest.json`.
+Pasta oficial da extensao EVOTV Link Bridge. A versao usa o padrao `N.N` (por exemplo, `0.1`), definido no campo `version` do `manifest.json`.
 
 ## Instalacao no Chrome ou Edge
 
@@ -22,4 +22,4 @@ novamente a pasta `evotv/app/extension` no caminho atual e reabra todas as janel
 PWA. As midias continuam sendo resolvidas no servidor; somente os arquivos do player
 da propria extensao ficam na pasta local instalada.
 
-O campo `app_pwa_ext_versao` no documento `config/versao` do Firebase deve corresponder a versao do `manifest.json`.
+O campo `app_pwa_ext_versao` no documento `config/versao` do Firebase deve ser igual ao campo `version` do `manifest.json`. Esta e a unica versao da extensao exibida no PWA e no site.
