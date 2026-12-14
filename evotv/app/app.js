@@ -163,6 +163,17 @@ const elements = {
   previousLiveChannel: $('#previous-live-channel'), nextLiveChannel: $('#next-live-channel'),
   miniLiveDock: $('#live-mini-dock'), viewButtons: $$('[data-view]'),
 };
+for (const [direction, label, path] of [
+  ['previous', 'Episódio anterior', 'M5 5h2v14H5V5Zm0 7 10-7v14L5 12Z'],
+  ['next', 'Próximo episódio', 'M17 5h2v14h-2V5Zm2 7L9 5v14l10-7Z'],
+]) {
+  const button = document.createElement('button');
+  button.type = 'button'; button.className = 'media-player-icon-button';
+  button.title = label; button.setAttribute('aria-label', label); button.hidden = true;
+  button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
+  elements.playerToolbar.insertBefore(button, elements.volumeButton.parentElement);
+  elements[direction === 'previous' ? 'previousEpisode' : 'nextEpisode'] = button;
+}
 elements.loginVersion.textContent = `Versão: ${APP_PWA_VERSION}`;
 
 function showScreen(name) {
@@ -1005,7 +1016,11 @@ function applyFilters() {
   void loadCatalogPage(generation, true);
 }
 
+let seriesCountObserver = null;
+
 function renderGrid() {
+  seriesCountObserver?.disconnect();
+  seriesCountObserver = null;
   if (state.activeSection === 'games') {
     renderGamesCatalog(state.filtered);
     elements.sentinel.hidden = true;
@@ -1013,6 +1028,7 @@ function renderGrid() {
   }
   elements.grid.classList.remove('game-mode');
   const items = state.filtered;
+  const countTargets = [];
   elements.grid.classList.toggle('list-view', state.view === 'list');
   elements.grid.replaceChildren(...items.map((item) => {
     const card = document.createElement('article'); card.className = 'catalog-card'; card.tabIndex = 0; card.setAttribute('role', 'button');
@@ -1064,11 +1080,37 @@ function renderGrid() {
     }
     titleRow.append(title, actions);
     const meta = document.createElement('small'); meta.textContent = item.kind === 'series'
-      ? `${item.category_name || 'Série'} · ${item.mappedEpisodeCount} episódios`
+      ? `${item.category_name || 'Série'} · ${Number(item.mappedEpisodeCount) > 0 || item.episodeCountLoaded || item.evo_extra_series ? `${Number(item.mappedEpisodeCount) || 0} episódios` : 'carregando episódios...'}`
       : item.kind === 'live' ? (item.category_name || 'Canal')
         : item.category_name || 'Filme'; copy.append(titleRow, meta);
+    if (item.kind === 'series' && !(Number(item.mappedEpisodeCount) > 0 || item.episodeCountLoaded) && !item.evo_extra_series) countTargets.push({ card, item, meta });
     card.append(poster, copy); return card;
   }));
+  if (countTargets.length) {
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        observer.unobserve(entry.target);
+        const target = countTargets.find(candidate => candidate.card === entry.target);
+        if (!target) continue;
+        const { card, item, meta } = target;
+        const session = state.session;
+        const adult = state.adultView;
+        void (async () => {
+          const idToken = await api.currentToken(state.auth);
+          const episodes = await episodesForSeries(state.seriesCatalog, item, idToken, session, adult);
+          if (!card.isConnected || state.session !== session) return;
+          item.mappedEpisodeCount = episodes.length;
+          item.episodeCountLoaded = true;
+          meta.textContent = `${item.category_name || 'Série'} · ${episodes.length} episódios`;
+        })().catch(() => {
+          if (card.isConnected) meta.textContent = `${item.category_name || 'Série'} · episódios indisponíveis`;
+        });
+      }
+    }, { root: elements.grid, rootMargin: '200px' });
+    seriesCountObserver = observer;
+    for (const { card } of countTargets) observer.observe(card);
+  }
   elements.sentinel.hidden = !state.page.hasMore;
 }
 
@@ -1112,7 +1154,11 @@ async function loadCatalogPage(generation = state.page.generation, firstPage = f
     } else if (section === 'shows') {
       page.items = page.items.map(item => ({ ...item, kind: 'show', stream_id: String(item.stream_id) }));
     }
-    state.filtered.push(...page.items);
+    if (section === 'series' || section === 'movies') {
+      const idField = section === 'series' ? 'series_id' : 'stream_id';
+      const existingIds = new Set(state.filtered.map(item => String(item[idField] || '')));
+      state.filtered.push(...page.items.filter(item => !existingIds.has(String(item[idField] || ''))));
+    } else state.filtered.push(...page.items);
     state.page.offset = offset + page.items.length;
     state.page.hasMore = Boolean(page.hasMore);
     elements.status.textContent = ''; elements.status.parentElement.hidden = true; elements.status.classList.remove('error');
@@ -1953,14 +1999,7 @@ async function openSeries(series) {
   elements.seriesDialog.showModal();
 
   try {
-    const idToken = await api.currentToken(state.auth);
-    const episodes = series.evo_extra_series
-      ? (await api.extraSeriesEpisodes(state.auth, state.session, series.series_id)).episodes.map(episode => ({
-        ...episode, episode_id: episode.id, title: episode.name, episode_num: episode.number,
-        season: episode.season || '1', series_id: series.series_id, container_extension: episode.extension || 'm3u8',
-        evo_extra_episode: true,
-      }))
-      : await episodesForSeries(state.seriesCatalog, series, idToken, state.session, state.adultView);
+    const episodes = await loadSeriesEpisodes(series);
     if (!elements.seriesDialog.open || state.activeSeries !== series) return;
     episodes.forEach(episode => {
       normalizeMediaPayload(episode);
@@ -1985,13 +2024,29 @@ async function openSeries(series) {
       }).catch(() => {});
     }
     state.activeSeriesEpisodes = episodes;
+    series.mappedEpisodeCount = episodes.length;
+    series.episodeCountLoaded = true;
     renderSeriesDetails();
     void hydrateEpisodeArtwork(series, episodes);
+    return episodes;
   } catch (error) {
     if (!elements.seriesDialog.open || state.activeSeries !== series) return;
     elements.seriesLoading.hidden = false;
     elements.seriesLoading.textContent = `Não foi possível carregar os episódios (${readableError(error)}).`;
   }
+}
+
+async function loadSeriesEpisodes(series) {
+  if (series.evo_extra_series) {
+    const result = await api.extraSeriesEpisodes(state.auth, state.session, series.series_id);
+    return result.episodes.map(episode => ({
+      ...episode, episode_id: episode.id, title: episode.name, episode_num: episode.number,
+      season: episode.season || '1', series_id: series.series_id, container_extension: episode.extension || 'm3u8',
+      evo_extra_episode: true,
+    }));
+  }
+  const idToken = await api.currentToken(state.auth);
+  return episodesForSeries(state.seriesCatalog, series, idToken, state.session, state.adultView);
 }
 
 function renderSeriesDetails() {
@@ -2006,12 +2061,13 @@ function renderSeriesDetails() {
   }
 
   elements.seriesLoading.hidden = true;
-  elements.seasonTabs.replaceChildren(...seasons.map((season, index) => {
+  const selectedSeason = seasons.includes(state.seriesSeason) ? state.seriesSeason : seasons[0];
+  elements.seasonTabs.replaceChildren(...seasons.map((season) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = `season-button${index === 0 ? ' active' : ''}`;
+    button.className = `season-button${season === selectedSeason ? ' active' : ''}`;
     button.setAttribute('role', 'tab');
-    button.setAttribute('aria-selected', String(index === 0));
+    button.setAttribute('aria-selected', String(season === selectedSeason));
     button.textContent = Number(season) === 0 ? 'Especiais' : `Temporada ${season}`;
     button.addEventListener('click', () => {
       elements.seasonTabs.querySelectorAll('.season-button').forEach(tab => {
@@ -2023,8 +2079,8 @@ function renderSeriesDetails() {
     });
     return button;
   }));
-  state.seriesSeason = seasons[0];
-  renderEpisodes(seasons[0]);
+  state.seriesSeason = selectedSeason;
+  renderEpisodes(selectedSeason);
 }
 
 function renderEpisodes(season = state.seriesSeason) {
@@ -2127,6 +2183,8 @@ function openSeriesEpisode(episode) {
   const series = state.activeSeries;
   if (!series) return;
   const episodeTitle = episode.title || `Episódio ${episode.episode_num}`;
+  if (elements.seriesDialog.open) elements.seriesDialog.close();
+  stopPlayback();
   state.selected = {
     ...episode,
     kind: 'series',
@@ -2137,8 +2195,8 @@ function openSeriesEpisode(episode) {
     resumePosition: Math.max(0, Number(episode.position) || 0),
   };
   state.candidateIndex = 0;
-  closeSeriesDetails();
-  stopPlayback();
+  state.seriesSeason = String(episode.season || state.seriesSeason || '1');
+  syncEpisodeNavigation();
   elements.video.controls = true;
   elements.video.classList.remove('live-controls-no-seek');
   elements.video.disablePictureInPicture = true;
@@ -2158,9 +2216,51 @@ function openSeriesEpisode(episode) {
   elements.video.load();
   elements.video.hidden = true;
   elements.play.hidden = true;
-  elements.modal.showModal();
+  if (!elements.modal.open) elements.modal.showModal();
   void tryCandidate();
 }
+
+function orderedSeriesEpisodes() {
+  return [...state.activeSeriesEpisodes].sort((left, right) => (Number(left.season) || 0) - (Number(right.season) || 0)
+    || String(left.season || '').localeCompare(String(right.season || ''), 'pt-BR')
+    || (Number(left.episode_num) || 0) - (Number(right.episode_num) || 0));
+}
+
+function syncEpisodeNavigation() {
+  const visible = state.selected?.kind === 'series' && Boolean(state.activeSeries);
+  const ordered = visible ? orderedSeriesEpisodes() : [];
+  const index = ordered.findIndex(episode => String(episode.stream_id || episode.id) === String(state.selected?.stream_id || state.selected?.id));
+  elements.previousEpisode.hidden = !visible;
+  elements.nextEpisode.hidden = !visible;
+  elements.previousEpisode.disabled = index <= 0;
+  elements.nextEpisode.disabled = index < 0 || index >= ordered.length - 1;
+}
+
+async function changeSeriesEpisode(offset, automatic = false) {
+  const current = state.selected;
+  const series = state.activeSeries;
+  if (current?.kind !== 'series' || !series || !elements.modal.open) return;
+  const attempt = state.playbackAttempt;
+  let episodes = state.activeSeriesEpisodes;
+  if (!episodes.length) {
+    elements.playerMessage.textContent = 'Carregando episódios...';
+    elements.playerMessage.classList.remove('visually-hidden');
+    try { episodes = await loadSeriesEpisodes(series); }
+    catch { episodes = []; }
+  }
+  if (state.selected !== current || state.activeSeries !== series || state.playbackAttempt !== attempt || !elements.modal.open) return;
+  state.activeSeriesEpisodes = episodes;
+  syncEpisodeNavigation();
+  const ordered = orderedSeriesEpisodes();
+  const index = ordered.findIndex(episode => String(episode.stream_id || episode.id) === String(current.stream_id || current.id));
+  if (index >= 0 && ordered[index + offset]) openSeriesEpisode(ordered[index + offset]);
+  else if (automatic) {
+    elements.playerMessage.textContent = index < 0 ? 'Não foi possível localizar o próximo episódio.' : 'Último episódio da série.';
+    elements.playerMessage.classList.remove('visually-hidden');
+  }
+}
+
+function playNextSeriesEpisode() { return changeSeriesEpisode(1, true); }
 
 function closeSeriesDetails() {
   if (elements.seriesDialog.open) elements.seriesDialog.close();
@@ -2313,6 +2413,7 @@ function handleExtensionProgressMessage(event) {
     duration: data.duration,
     immediate: data.event === 'ended',
   });
+  if (data.event === 'ended' && state.selected?.kind === 'series') void playNextSeriesEpisode();
 }
 
 function bindMainVideoEvents(video) {
@@ -2333,6 +2434,7 @@ function bindMainVideoEvents(video) {
   video.addEventListener('ended', (event) => {
     if (!isCurrentVideo(event)) return;
     trackPlaybackProgress({ state: 6, time: video.currentTime, duration: video.duration, immediate: true });
+    if (state.selected?.kind === 'series') void playNextSeriesEpisode();
   });
   video.addEventListener('playing', (event) => {
     if (!isCurrentVideo(event)) return;
@@ -2892,6 +2994,7 @@ function createLivePlayer(playbackUrl, attempt, isLive = true) {
 async function tryCandidate() {
   if (!state.selected || !state.session) return;
   stopPlayback(); const attempt = state.playbackAttempt;
+  syncEpisodeNavigation();
   ensureProgressTracker();
   if (state.selected.kind === 'live') {
     elements.playerSurface.classList.add('live-navigation-available');
@@ -2933,7 +3036,7 @@ async function tryCandidate() {
       }
       state.extensionProgressToken = extensionPlayback.token;
       elements.playerSurface.classList.add('extension-playback-active');
-      elements.playerToolbar.hidden = state.selected.kind !== 'live';
+      elements.playerToolbar.hidden = !['live', 'series'].includes(state.selected.kind);
       elements.video.hidden = true;
       elements.trailerPlayer.hidden = true;
       elements.extensionPlayer.src = extensionPlayback.url;
@@ -2996,7 +3099,7 @@ async function tryCandidate() {
     }
   } catch (error) {
     if (attempt !== state.playbackAttempt) return;
-    state.ticketController = null; state.screenPlaybackUrl = ''; elements.playerToolbar.hidden = state.selected.kind !== 'live'; elements.video.hidden = true; elements.play.hidden = state.selected.kind === 'live';
+    state.ticketController = null; state.screenPlaybackUrl = ''; elements.playerToolbar.hidden = !['live', 'series'].includes(state.selected.kind); elements.video.hidden = true; elements.play.hidden = state.selected.kind === 'live';
     const aborted = error instanceof DOMException && error.name === 'AbortError';
     elements.playerMessage.classList.remove('visually-hidden');
     elements.playerMessage.textContent = aborted ? 'O serviço demorou para responder. Tente novamente.'
@@ -3280,6 +3383,11 @@ function firstHomeImage(...values) {
   return '';
 }
 
+function seriesEpisodeCount(details) {
+  return Object.values(details?.episodes || {}).reduce((total, episodes) => total + (Array.isArray(episodes)
+    ? episodes.filter(episode => /^\d{1,20}$/.test(String(episode?.id || episode?.stream_id || ''))).length : 0), 0);
+}
+
 function mapHomeCatalog(items, kind, metrics) {
   const metricItems = Array.isArray(metrics) ? metrics : [];
   const metricsById = new Map(metricItems.map(item => [String(item.id || ''), item]));
@@ -3380,7 +3488,7 @@ function homeCatalogItem(item) {
     return {
       ...(item.raw || {}), kind: 'series', series_id: item.id, stream_id: item.id, evo_home_series: true,
       name: item.title, cover: item.poster, stream_icon: item.poster,
-      plot: item.synopsis || item.raw?.plot || '', mappedEpisodeCount: Number(item.raw?.mappedEpisodeCount || 0),
+      plot: item.synopsis || item.raw?.plot || '', mappedEpisodeCount: Number(item.mappedEpisodeCount || item.raw?.mappedEpisodeCount || 0),
     };
   }
   return {
@@ -3391,7 +3499,19 @@ function homeCatalogItem(item) {
   };
 }
 
-function openHomeItem(item) {
+function pinHomeItemToCatalog(item) {
+  const idField = item.kind === 'series' ? 'series_id' : 'stream_id';
+  const index = state.filtered.findIndex(candidate => String(candidate[idField]) === String(item[idField]));
+  const selected = index >= 0 ? state.filtered.splice(index, 1)[0] : item;
+  if (item.kind === 'movie') selected.resumePosition = Number(item.resumePosition) || 0;
+  if (item.kind === 'series') selected.evo_home_series = true;
+  state.filtered.unshift(selected);
+  renderGrid();
+  elements.grid.scrollTop = 0;
+  return selected;
+}
+
+async function openHomeItem(item) {
   if (!item) return;
   if (item.kind === 'news') {
     stopPlayback();
@@ -3409,16 +3529,25 @@ function openHomeItem(item) {
     if (!elements.modal.open) elements.modal.showModal();
     return;
   }
-  if (item.continueWatching && item.kind === 'series' && /^\d{1,20}$/.test(item.id) && /^\d{1,20}$/.test(item.homeId)) {
-    state.activeSeries = { kind: 'series', series_id: item.homeId, name: item.title, cover: item.poster, plot: item.synopsis || '' };
-    openSeriesEpisode({
-      id: item.id, stream_id: item.id, series_id: item.homeId, title: item.episodeTitle || item.title,
-      season: item.season || '?', episode_num: item.episodeNumber || '?', container_extension: item.extension || 'mp4',
-      position: Number(item.position) || 0,
-    });
-    return;
+  if (!['movie', 'series'].includes(item.kind)) { openItem(homeCatalogItem(item)); return; }
+  const session = state.session;
+  if (item.kind === 'series') await enterSeriesView(false);
+  else await enterMovieView(false);
+  if (!session || state.session !== session || state.activeSection !== (item.kind === 'series' ? 'series' : 'movies')) return;
+  elements.category.value = ALL_CATEGORY;
+  applyFilters();
+  const catalogItem = homeCatalogItem(item.kind === 'series' && item.continueWatching ? { ...item, id: item.homeId } : item);
+  const selected = pinHomeItemToCatalog(catalogItem);
+  if (item.kind === 'series') {
+    const episodes = await openSeries(selected);
+    if (item.continueWatching && Array.isArray(episodes) && state.activeSeries === selected) {
+      const episode = episodes.find(candidate => String(candidate.stream_id || candidate.id) === String(item.id));
+      if (episode) openSeriesEpisode({ ...episode, position: Number(item.position) || 0 });
+    }
+  } else {
+    openItem(selected);
+    void tryCandidate();
   }
-  openItem(homeCatalogItem(item));
 }
 
 function createHomeCard(item, index) {
@@ -3439,7 +3568,13 @@ function createHomeCard(item, index) {
   meta.textContent = item.kind === 'news' ? 'Novidade EVOTV'
     : item.continueWatching ? (item.continueEpisodeLabel || item.episodeTitle || 'Continue de onde parou')
       : `\u25b6 ${Math.max(0, Number(item.plays) || 0).toLocaleString('pt-BR')} reprodu\u00e7\u00f5es`;
-  copy.append(title, meta); card.append(poster, copy);
+  copy.append(title, meta);
+  if (item.kind === 'series' && Number(item.mappedEpisodeCount) > 0) {
+    const episodeCount = document.createElement('small');
+    episodeCount.textContent = `Série · ${item.mappedEpisodeCount} episódios`;
+    copy.append(episodeCount);
+  }
+  card.append(poster, copy);
   const activate = () => { state.homeSelection = item; renderHome(); };
   card.addEventListener('click', activate);
   card.addEventListener('keydown', event => { if (['Enter', ' '].includes(event.key)) { event.preventDefault(); activate(); } });
@@ -3566,6 +3701,7 @@ async function hydrateHomeItemFromIptv(item, idToken, generation) {
         action: 'get_series_info', extra: { series_id: id }, adult: false,
       }, AbortSignal.timeout(12_000));
       if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return item;
+      item.mappedEpisodeCount = seriesEpisodeCount(details);
       const info = details?.info && typeof details.info === 'object' ? details.info : {};
       item.title = String(info.name || info.title || item.title || '').trim();
       item.synopsis = synopsisText(info) || item.synopsis;
@@ -3682,6 +3818,7 @@ async function enterHomeView() {
         }
         if (!details) throw new Error('SERIES_DETAILS_UNAVAILABLE');
         if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return;
+        item.mappedEpisodeCount = seriesEpisodeCount(details);
         const info = details?.info && typeof details.info === 'object' ? details.info : {};
         const seriesData = details?.series_data && typeof details.series_data === 'object' ? details.series_data : {};
         let episode = null;
@@ -4346,6 +4483,8 @@ elements.trailer.addEventListener('click', () => {
 });
 elements.close.addEventListener('click', () => elements.modal.close());
 elements.openLiveScreen.addEventListener('click', () => openLiveChannelFrame());
+elements.previousEpisode.addEventListener('click', () => { void changeSeriesEpisode(-1); });
+elements.nextEpisode.addEventListener('click', () => { void changeSeriesEpisode(1); });
 elements.previousLiveChannel.addEventListener('click', () => { void changeLiveChannel(-1); });
 elements.nextLiveChannel.addEventListener('click', () => { void changeLiveChannel(1); });
 function revealMediaControls() {
@@ -4399,11 +4538,18 @@ elements.modal.addEventListener('close', () => {
     state.preserveLiveOnModalClose = false;
     return;
   }
+  const series = state.selected?.kind === 'series' && state.session ? state.activeSeries : null;
   stopPlayback();
   resetRatingUi('media');
   state.selected = null;
   state.liveChannelNavigation = null;
   syncLiveChannelNavigation();
+  if (series) {
+    if (state.activeSeriesEpisodes.length) {
+      elements.seriesDialog.showModal();
+      renderSeriesDetails();
+    } else void openSeries(series);
+  }
 });
 elements.search.addEventListener('input', () => {
   window.clearTimeout(state.searchTimer);

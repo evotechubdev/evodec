@@ -939,6 +939,7 @@ body.catalog-page #media-player[hidden] { display: none; }
 .media-volume-control { display: flex; align-items: center; gap: 6px; }
 .extension-playback-active .media-volume-control { display: none; }
 .media-player-icon-button { display: inline-grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; padding: 0; border: 0; border-radius: 8px; color: inherit; background: rgba(255, 255, 255, .1); cursor: pointer; }
+.media-player-icon-button[hidden] { display: none; }
 .media-player-icon-button:hover, .media-player-icon-button:focus-visible { outline: none; background: rgba(255, 255, 255, .22); }
 .media-player-icon-button:disabled { cursor: default; opacity: .42; }
 .live-channel-navigation-button { font-size: 28px; font-weight: 700; line-height: 1; }
