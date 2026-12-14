@@ -10,6 +10,7 @@ const seriesPlay = document.querySelector('#series-play');
 const seriesTime = document.querySelector('#series-time');
 const seriesPrevious = document.querySelector('#series-previous');
 const seriesNext = document.querySelector('#series-next');
+const nextLiveChannel = document.querySelector('#next-live-channel');
 const seriesMute = document.querySelector('#series-mute');
 const seriesVolume = document.querySelector('#series-volume');
 const seriesFullscreen = document.querySelector('#series-fullscreen');
@@ -56,10 +57,16 @@ function formatTime(seconds) {
 
 function syncSeriesControls() {
   if (seriesControls.hidden) return;
+  const live = activeMediaKind === 'live';
+  const series = activeMediaKind === 'series';
   const duration = Number.isFinite(video.duration) ? video.duration : 0;
-  seriesSeek.disabled = duration <= 0;
+  seriesSeek.hidden = live;
+  seriesSeek.disabled = live || duration <= 0;
   seriesSeek.value = duration > 0 ? String(Math.round(1000 * video.currentTime / duration)) : '0';
-  seriesTime.textContent = `${formatTime(video.currentTime)} / ${formatTime(duration)}`;
+  seriesTime.textContent = live ? 'AO VIVO' : `${formatTime(video.currentTime)} / ${formatTime(duration)}`;
+  seriesPrevious.hidden = !series;
+  seriesNext.hidden = !series;
+  nextLiveChannel.hidden = !live;
   seriesPlay.classList.toggle('is-playing', !video.paused);
   seriesPlay.setAttribute('aria-label', video.paused ? 'Reproduzir' : 'Pausar');
   seriesPlay.title = video.paused ? 'Reproduzir' : 'Pausar';
@@ -148,9 +155,12 @@ async function start() {
   }
   activeToken = token;
   activeMediaKind = mediaKind;
-  seriesControls.hidden = !(mediaKind === 'series' && window.parent !== window);
+  seriesControls.hidden = window.parent === window;
   video.controls = seriesControls.hidden;
   syncSeriesControls();
+  if (window.parent !== window) {
+    window.parent.postMessage({ type: 'evotv-player-ready', token: activeToken, mediaKind }, '*');
+  }
   mediaLabel.textContent = `${mediaLabelFor(mediaKind)} ${response.mediaId}`;
   const sourceUrl = chrome.runtime.getURL(`media/${token}/${mediaKind}/${response.mediaId}.${mediaExtension}`);
   if (mediaExtension === 'ts') startTransportStream(sourceUrl, mediaKind);
@@ -194,7 +204,21 @@ function toggleVideoPlayback() {
   if (video.paused) { void video.play().catch(() => {}); flashPlayerFeedback('play'); }
   else { video.pause(); flashPlayerFeedback('pause'); }
 }
+function seekVideoBySeconds(seconds) {
+  if (!['movie', 'series', 'show'].includes(activeMediaKind)) return;
+  const duration = Number(video.duration);
+  if (!Number.isFinite(duration) || duration <= 0) return;
+  try {
+    video.currentTime = Math.max(0, Math.min(duration, video.currentTime + seconds));
+    flashPlayerFeedback(seconds > 0 ? 'forward' : 'back');
+  } catch { /* a mídia ainda não permite avançar */ }
+}
 seriesPlay.addEventListener('click', toggleVideoPlayback);
+nextLiveChannel.addEventListener('click', () => {
+  if (window.parent !== window && activeToken && activeMediaKind === 'live' && !nextLiveChannel.disabled) {
+    window.parent.postMessage({ type: 'evotv-player-channel-step', token: activeToken, direction: 1 }, '*');
+  }
+});
 seriesSeek.addEventListener('input', () => {
   const duration = video.duration;
   if (Number.isFinite(duration) && duration > 0) video.currentTime = duration * Number(seriesSeek.value) / 1000;
@@ -221,6 +245,10 @@ function syncFullscreenButton() {
   seriesFullscreen.setAttribute('aria-label', active ? 'Sair da tela cheia' : 'Tela cheia');
   seriesFullscreen.title = active ? 'Sair da tela cheia' : 'Tela cheia';
 }
+function focusPlayerForKeyboard() {
+  playerMain.tabIndex = -1;
+  playerMain.focus({ preventScroll: true });
+}
 function togglePlayerFullscreen() {
   if (document.fullscreenElement) {
     void document.exitFullscreen().catch(() => {});
@@ -232,7 +260,10 @@ function togglePlayerFullscreen() {
   }
   void playerMain.requestFullscreen?.().catch(() => {});
 }
-seriesFullscreen.addEventListener('click', togglePlayerFullscreen);
+seriesFullscreen.addEventListener('click', () => {
+  togglePlayerFullscreen();
+  focusPlayerForKeyboard();
+});
 let playerClickTimer = 0;
 video.addEventListener('click', (event) => {
   if (event.button !== 0 || event.detail !== 1 || !activeToken) return;
@@ -254,18 +285,20 @@ document.addEventListener('keydown', (event) => {
     || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !activeToken) return;
   if (event.target instanceof Element && event.target.closest('button, input, textarea, select, a, [contenteditable]')) return;
   if (event.code === 'Space' && event.repeat) return;
+  if (activeMediaKind === 'live' && event.code !== 'Space') {
+    event.preventDefault();
+    if (event.code === 'ArrowRight' && window.parent !== window && !nextLiveChannel.disabled) {
+      window.parent.postMessage({ type: 'evotv-player-channel-step', token: activeToken, direction: 1 }, '*');
+    }
+    return;
+  }
   const duration = Number(video.duration);
   if (event.code !== 'Space' && (!Number.isFinite(duration) || duration <= 0)) return;
   event.preventDefault();
   if (event.code === 'Space') {
     toggleVideoPlayback();
   } else {
-    const direction = event.code === 'ArrowRight' ? 10 : -10;
-    try {
-      video.currentTime = Math.max(0, Math.min(duration, video.currentTime + direction));
-      flashPlayerFeedback(direction > 0 ? 'forward' : 'back');
-    }
-    catch { /* a mídia ainda não permite avançar */ }
+    seekVideoBySeconds(event.code === 'ArrowRight' ? 10 : -10);
   }
 });
 document.addEventListener('fullscreenchange', syncFullscreenButton);
@@ -287,6 +320,10 @@ for (const eventName of ['loadedmetadata', 'playing', 'timeupdate', 'pause', 'en
 window.addEventListener('message', event => {
   const data = event.data;
   if (event.source !== window.parent || !activeToken || data?.token !== activeToken) return;
+  if (data.type === 'evotv-player-focus') {
+    focusPlayerForKeyboard();
+    return;
+  }
   if (data.type === 'evotv-player-fullscreen-state') {
     embeddedFullscreenActive = data.active === true;
     syncFullscreenButton();
@@ -295,6 +332,10 @@ window.addEventListener('message', event => {
   if (data.type === 'evotv-player-episode-navigation' && activeMediaKind === 'series') {
     seriesPrevious.disabled = data.previousEnabled !== true;
     seriesNext.disabled = data.nextEnabled !== true;
+    return;
+  }
+  if (data.type === 'evotv-player-channel-navigation' && activeMediaKind === 'live') {
+    nextLiveChannel.disabled = data.nextEnabled !== true;
     return;
   }
   if (data.type !== 'evotv-player-seek' || !['movie', 'series', 'show'].includes(activeMediaKind)) return;
