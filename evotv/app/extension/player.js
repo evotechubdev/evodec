@@ -14,6 +14,7 @@ const seriesMute = document.querySelector('#series-mute');
 const seriesVolume = document.querySelector('#series-volume');
 const seriesFullscreen = document.querySelector('#series-fullscreen');
 const playerMain = document.querySelector('main');
+const playerFeedback = document.querySelector('#player-feedback');
 let transportPlayer = null;
 let activeToken = '';
 let activeMediaKind = '';
@@ -164,10 +165,36 @@ for (const eventName of ['loadedmetadata', 'timeupdate', 'pause', 'ended', 'volu
 for (const eventName of ['pointermove', 'pointerdown', 'touchstart', 'keydown', 'focusin']) {
   playerMain.addEventListener(eventName, revealSeriesControls, { passive: eventName === 'touchstart' });
 }
-seriesPlay.addEventListener('click', () => {
-  if (video.paused) void video.play().catch(() => {});
-  else video.pause();
+let cursorHideTimer = 0;
+function scheduleCursorHide(event) {
+  if (event.pointerType !== 'mouse') return;
+  playerMain.classList.remove('cursor-idle');
+  clearTimeout(cursorHideTimer);
+  if (!activeToken) return;
+  cursorHideTimer = setTimeout(() => {
+    if (activeToken) playerMain.classList.add('cursor-idle');
+  }, 3000);
+}
+for (const eventName of ['pointerenter', 'pointermove', 'pointerdown']) {
+  playerMain.addEventListener(eventName, scheduleCursorHide);
+}
+playerMain.addEventListener('pointerleave', () => {
+  clearTimeout(cursorHideTimer);
+  playerMain.classList.remove('cursor-idle');
 });
+function flashPlayerFeedback(kind) {
+  const cue = playerFeedback.querySelector(`[data-feedback="${kind === 'play' || kind === 'pause' ? 'center' : kind}"]`);
+  if (!cue) return;
+  if (kind === 'play' || kind === 'pause') cue.dataset.state = kind;
+  cue.classList.remove('is-active');
+  void cue.offsetWidth;
+  cue.classList.add('is-active');
+}
+function toggleVideoPlayback() {
+  if (video.paused) { void video.play().catch(() => {}); flashPlayerFeedback('play'); }
+  else { video.pause(); flashPlayerFeedback('pause'); }
+}
+seriesPlay.addEventListener('click', toggleVideoPlayback);
 seriesSeek.addEventListener('input', () => {
   const duration = video.duration;
   if (Number.isFinite(duration) && duration > 0) video.currentTime = duration * Number(seriesSeek.value) / 1000;
@@ -213,8 +240,7 @@ video.addEventListener('click', (event) => {
   playerClickTimer = setTimeout(() => {
     playerClickTimer = 0;
     if (!activeToken) return;
-    if (video.paused) void video.play().catch(() => {});
-    else video.pause();
+    toggleVideoPlayback();
   }, 400);
 });
 video.addEventListener('dblclick', (event) => {
@@ -232,11 +258,13 @@ document.addEventListener('keydown', (event) => {
   if (event.code !== 'Space' && (!Number.isFinite(duration) || duration <= 0)) return;
   event.preventDefault();
   if (event.code === 'Space') {
-    if (video.paused) void video.play().catch(() => {});
-    else video.pause();
+    toggleVideoPlayback();
   } else {
     const direction = event.code === 'ArrowRight' ? 10 : -10;
-    try { video.currentTime = Math.max(0, Math.min(duration, video.currentTime + direction)); }
+    try {
+      video.currentTime = Math.max(0, Math.min(duration, video.currentTime + direction));
+      flashPlayerFeedback(direction > 0 ? 'forward' : 'back');
+    }
     catch { /* a mídia ainda não permite avançar */ }
   }
 });

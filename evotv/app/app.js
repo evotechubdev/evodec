@@ -4626,10 +4626,24 @@ elements.close.addEventListener('click', () => elements.modal.close());
 elements.openLiveScreen.addEventListener('click', () => openLiveChannelFrame());
 elements.previousEpisode.addEventListener('click', () => { void changeSeriesEpisode(-1); });
 elements.nextEpisode.addEventListener('click', () => { void changeSeriesEpisode(1); });
-elements.seriesPlay.addEventListener('click', () => {
-  if (elements.video.paused) void elements.video.play().catch(() => {});
-  else elements.video.pause();
-});
+const playerFeedback = document.createElement('div');
+playerFeedback.className = 'player-feedback';
+playerFeedback.setAttribute('aria-hidden', 'true');
+playerFeedback.innerHTML = '<span class="player-feedback-cue player-feedback-back" data-feedback="back"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg><span>−10</span></span><span class="player-feedback-cue player-feedback-center" data-feedback="center"><svg class="feedback-play-icon" viewBox="0 0 24 24"><path d="M8 5v14l11-7L8 5Z"/></svg><svg class="feedback-pause-icon" viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg></span><span class="player-feedback-cue player-feedback-forward" data-feedback="forward"><span>+10</span><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></span>';
+elements.playerSurface.append(playerFeedback);
+function flashPlayerFeedback(kind) {
+  const cue = playerFeedback.querySelector(`[data-feedback="${kind === 'play' || kind === 'pause' ? 'center' : kind}"]`);
+  if (!cue) return;
+  if (kind === 'play' || kind === 'pause') cue.dataset.state = kind;
+  cue.classList.remove('is-active');
+  void cue.offsetWidth;
+  cue.classList.add('is-active');
+}
+function toggleVideoPlayback() {
+  if (elements.video.paused) { void elements.video.play().catch(() => {}); flashPlayerFeedback('play'); }
+  else { elements.video.pause(); flashPlayerFeedback('pause'); }
+}
+elements.seriesPlay.addEventListener('click', toggleVideoPlayback);
 elements.seriesSeek.addEventListener('input', () => {
   const duration = elements.video.duration;
   if (Number.isFinite(duration) && duration > 0) elements.video.currentTime = duration * Number(elements.seriesSeek.value) / 1000;
@@ -4684,8 +4698,7 @@ elements.video.addEventListener('click', (event) => {
   playerClickTimer = window.setTimeout(() => {
     playerClickTimer = 0;
     if (!elements.modal.open || elements.video.hidden) return;
-    if (elements.video.paused) void elements.video.play().catch(() => {});
-    else elements.video.pause();
+    toggleVideoPlayback();
   }, 400);
 });
 elements.video.addEventListener('dblclick', (event) => {
@@ -4704,11 +4717,13 @@ document.addEventListener('keydown', (event) => {
   if (event.code !== 'Space' && (!Number.isFinite(duration) || duration <= 0)) return;
   event.preventDefault();
   if (event.code === 'Space') {
-    if (elements.video.paused) void elements.video.play().catch(() => {});
-    else elements.video.pause();
+    toggleVideoPlayback();
   } else {
     const direction = event.code === 'ArrowRight' ? 10 : -10;
-    try { elements.video.currentTime = Math.max(0, Math.min(duration, elements.video.currentTime + direction)); }
+    try {
+      elements.video.currentTime = Math.max(0, Math.min(duration, elements.video.currentTime + direction));
+      flashPlayerFeedback(direction > 0 ? 'forward' : 'back');
+    }
     catch { /* a mídia ainda não permite avançar */ }
   }
 });
@@ -4726,11 +4741,31 @@ function revealMediaControls() {
 for (const eventName of ['pointermove', 'pointerdown', 'touchstart', 'keydown', 'focusin']) {
   elements.playerSurface.addEventListener(eventName, revealMediaControls, { passive: eventName === 'touchstart' });
 }
+let playerCursorHideTimer = 0;
+function schedulePlayerCursorHide(event) {
+  if (event.pointerType !== 'mouse') return;
+  elements.playerSurface.classList.remove('cursor-idle');
+  window.clearTimeout(playerCursorHideTimer);
+  if (!elements.modal.open || (elements.video.hidden && elements.extensionPlayer.hidden)) return;
+  playerCursorHideTimer = window.setTimeout(() => {
+    if (elements.modal.open && (!elements.video.hidden || !elements.extensionPlayer.hidden)) {
+      elements.playerSurface.classList.add('cursor-idle');
+    }
+  }, 3000);
+}
+for (const eventName of ['pointerenter', 'pointermove', 'pointerdown']) {
+  elements.playerSurface.addEventListener(eventName, schedulePlayerCursorHide);
+}
+function resetPlayerCursor() {
+  window.clearTimeout(playerCursorHideTimer);
+  elements.playerSurface.classList.remove('cursor-idle');
+}
 elements.extensionPlayer.addEventListener('pointerenter', revealMediaControls);
 elements.extensionPlayer.addEventListener('pointerdown', revealMediaControls);
 elements.playerSurface.addEventListener('pointerleave', () => {
   window.clearTimeout(state.mediaControlsHideTimer);
   elements.playerSurface.classList.remove('media-controls-visible');
+  resetPlayerCursor();
 });
 const syncMediaVolume = () => {
   const muted = elements.video.muted || elements.video.volume === 0;
@@ -4763,6 +4798,7 @@ elements.maximizeScreen.addEventListener('click', () => {
 elements.modal.addEventListener('close', () => {
   window.clearTimeout(state.mediaControlsHideTimer);
   elements.playerSurface.classList.remove('media-controls-visible');
+  resetPlayerCursor();
   if (state.preserveLiveOnModalClose) {
     state.preserveLiveOnModalClose = false;
     return;

@@ -16,6 +16,11 @@
   </header>
   <main>
     <video id="player" controls autoplay playsinline></video>
+    <div id="player-feedback" class="player-feedback" aria-hidden="true">
+      <span class="player-feedback-cue player-feedback-back" data-feedback="back"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg><span>−10</span></span>
+      <span class="player-feedback-cue player-feedback-center" data-feedback="center"><svg class="feedback-play-icon" viewBox="0 0 24 24"><path d="M8 5v14l11-7L8 5Z"/></svg><svg class="feedback-pause-icon" viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg></span>
+      <span class="player-feedback-cue player-feedback-forward" data-feedback="forward"><span>+10</span><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></span>
+    </div>
     <div id="series-controls" class="series-controls" hidden>
       <input id="series-seek" type="range" min="0" max="1000" value="0" aria-label="Posição do episódio">
       <div class="series-controls-row">
