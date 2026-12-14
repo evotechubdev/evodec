@@ -19,6 +19,7 @@ let activeToken = '';
 let activeMediaKind = '';
 let lastProgressMessageAt = 0;
 let controlsHideTimer = 0;
+let embeddedFullscreenActive = false;
 
 if (window.top !== window) document.body.classList.add('embedded');
 
@@ -188,15 +189,35 @@ seriesVolume.addEventListener('input', () => {
   video.muted = video.volume === 0;
   syncSeriesControls();
 });
-seriesFullscreen.addEventListener('click', () => {
-  if (document.fullscreenElement === playerMain) void document.exitFullscreen().catch(() => {});
-  else void playerMain.requestFullscreen?.().catch(() => {});
-});
-document.addEventListener('fullscreenchange', () => {
-  const active = document.fullscreenElement === playerMain;
+function syncFullscreenButton() {
+  const active = embeddedFullscreenActive || document.fullscreenElement === playerMain;
   seriesFullscreen.setAttribute('aria-label', active ? 'Sair da tela cheia' : 'Tela cheia');
   seriesFullscreen.title = active ? 'Sair da tela cheia' : 'Tela cheia';
+}
+function togglePlayerFullscreen() {
+  if (document.fullscreenElement) {
+    void document.exitFullscreen().catch(() => {});
+    return;
+  }
+  if (window.parent !== window && activeToken) {
+    window.parent.postMessage({ type: 'evotv-player-fullscreen-toggle', token: activeToken }, '*');
+    return;
+  }
+  void playerMain.requestFullscreen?.().catch(() => {});
+}
+seriesFullscreen.addEventListener('click', togglePlayerFullscreen);
+video.addEventListener('dblclick', (event) => {
+  event.preventDefault();
+  togglePlayerFullscreen();
 });
+document.addEventListener('keydown', (event) => {
+  if (event.code !== 'Space' || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !activeToken) return;
+  if (event.target instanceof Element && event.target.closest('button, input, textarea, select, a, [contenteditable]')) return;
+  event.preventDefault();
+  if (video.paused) void video.play().catch(() => {});
+  else video.pause();
+});
+document.addEventListener('fullscreenchange', syncFullscreenButton);
 function sendProgress(eventName) {
   if (window.parent === window || !activeToken || !['movie', 'series', 'show'].includes(activeMediaKind)) return;
   const now = Date.now();
@@ -215,6 +236,11 @@ for (const eventName of ['loadedmetadata', 'playing', 'timeupdate', 'pause', 'en
 window.addEventListener('message', event => {
   const data = event.data;
   if (event.source !== window.parent || !activeToken || data?.token !== activeToken) return;
+  if (data.type === 'evotv-player-fullscreen-state') {
+    embeddedFullscreenActive = data.active === true;
+    syncFullscreenButton();
+    return;
+  }
   if (data.type === 'evotv-player-episode-navigation' && activeMediaKind === 'series') {
     seriesPrevious.disabled = data.previousEnabled !== true;
     seriesNext.disabled = data.nextEnabled !== true;

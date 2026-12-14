@@ -858,6 +858,13 @@ function safeImage(value) {
   } catch { return ''; }
 }
 
+function seriesArtworkAlias(title) {
+  const clean = decodedMediaText(title).trim().replace(/\s*[([](?:19|20)\d{2}[)\]]\s*$/, '').trim();
+  if (/^\(a\)\s*mar$/i.test(clean)) return 'sea-of-love';
+  const plain = clean.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  return plain === 'reformas incriveis' ? 'elbow-room' : '';
+}
+
 function assignImageSource(image, value) {
   const source = safeImage(value);
   if (!source) return false;
@@ -1156,7 +1163,12 @@ async function loadCatalogPage(generation = state.page.generation, firstPage = f
     }
     if (generation !== state.page.generation || section !== state.activeSection || auth !== state.auth) return;
     if (section === 'series') {
-      page.items = page.items.map(item => ({ ...item, kind: 'series', stream_id: String(item.series_id), stream_icon: item.cover || '', mappedEpisodeCount: Number(item.mappedEpisodeCount || 0) }));
+      page.items = page.items.map(item => {
+        const seaOfLove = seriesArtworkAlias(item.name) === 'sea-of-love';
+        return { ...item, kind: 'series', stream_id: String(item.series_id),
+          cover: seaOfLove ? '' : item.cover || '', stream_icon: seaOfLove ? '' : item.cover || '',
+          mappedEpisodeCount: Number(item.mappedEpisodeCount || 0) };
+      });
     } else if (section === 'live') {
       page.items = page.items.map(item => ({ ...item, kind: 'live', stream_id: String(item.stream_id) }));
     } else if (section === 'movies') {
@@ -1171,6 +1183,7 @@ async function loadCatalogPage(generation = state.page.generation, firstPage = f
       const existingIds = new Set(state.filtered.map(item => String(item[idField] || '')));
       state.filtered.push(...page.items.filter(item => !existingIds.has(String(item[idField] || ''))));
     } else state.filtered.push(...page.items);
+    if (section === 'series') void hydrateSeriesCatalogArtwork(page.items, generation, auth, state.session);
     state.page.offset = offset + page.items.length;
     state.page.hasMore = Boolean(page.hasMore);
     elements.status.textContent = ''; elements.status.parentElement.hidden = true; elements.status.classList.remove('error');
@@ -1186,6 +1199,29 @@ async function loadCatalogPage(generation = state.page.generation, firstPage = f
       if (state.page.hasMore) loadOnScroll();
     }
   }
+}
+
+async function hydrateSeriesCatalogArtwork(items, generation, auth, session) {
+  const targets = items.filter(item => seriesArtworkAlias(item.name) && /^\d{1,20}$/.test(String(item.series_id || '')));
+  if (!targets.length) return;
+  const results = await Promise.allSettled(targets.map(async item => {
+    const artwork = await api.homeSeriesArtwork(auth, session, item.series_id);
+    if (generation !== state.page.generation || state.activeSection !== 'series' || state.auth !== auth || state.session !== session) return false;
+    const poster = artwork.posterUrl || (seriesArtworkAlias(item.name) === 'elbow-room' ? artwork.imageUrl : '');
+    if (poster) {
+      item.tmdbPosterUrl = poster;
+      item.cover = poster;
+      item.stream_icon = poster;
+    }
+    if (artwork.imageUrl) item.tmdbBackdropUrl = artwork.imageUrl;
+    if (state.activeSeries === item && elements.seriesDialog.open) {
+      if (poster) { assignImageSource(elements.seriesCover, poster); elements.seriesCover.classList.remove('hidden'); }
+      if (artwork.imageUrl && assignImageSource(elements.seriesBackdrop, artwork.imageUrl)) elements.seriesBackdrop.hidden = false;
+    }
+    return Boolean(poster || artwork.imageUrl);
+  }));
+  if (generation === state.page.generation && state.activeSection === 'series' && state.auth === auth
+    && state.session === session && results.some(result => result.status === 'fulfilled' && result.value)) renderGrid();
 }
 
 async function extraCatalogPage(params, section) {
@@ -1948,7 +1984,7 @@ function episodeArtworkKey(episode = {}) {
 function episodeImageFrom(episode = {}) {
   return firstHomeImage(
     episode.evoEpisodeImage,
-    ...(episode.episodeProviderImageFailed ? [] : [
+    ...(episode.episodeProviderImageFailed || episode.episodeForceTmdbArtwork ? [] : [
       episode.info?.movie_image,
       episode.movie_image,
       episode.info?.still_path,
@@ -2013,17 +2049,21 @@ async function openSeries(series) {
   try {
     const episodes = await loadSeriesEpisodes(series);
     if (!elements.seriesDialog.open || state.activeSeries !== series) return;
+    const artworkAlias = seriesArtworkAlias(series.name);
     episodes.forEach(episode => {
       normalizeMediaPayload(episode);
+      episode.episodeForceTmdbArtwork = artworkAlias === 'sea-of-love';
       const episodeId = episodeFavoriteId(episode);
       if (episodeId) episode.episode_id = episodeId;
     });
     const seriesInfo = normalizeMediaPayload(episodes.evoSeriesInfo || {});
     const seriesData = normalizeMediaPayload(episodes.evoSeriesData || {});
     const seriesName = String(seriesInfo.name || seriesInfo.title || seriesData.name || series.name || '').trim();
-    const seriesPoster = firstHomeImage(seriesInfo.cover_big, seriesInfo.cover, seriesData.cover_big, seriesData.cover, series.cover);
-    const seriesFeature = firstHomeImage(seriesInfo.backdrop_path, seriesInfo.backdrop, seriesData.backdrop_path, seriesData.backdrop);
-    if (seriesName) { series.name = seriesName; elements.seriesTitle.textContent = seriesName; }
+    const seriesPoster = artworkAlias === 'sea-of-love' ? firstHomeImage(series.tmdbPosterUrl)
+      : firstHomeImage(series.tmdbPosterUrl, seriesInfo.cover_big, seriesInfo.cover, seriesData.cover_big, seriesData.cover, series.cover);
+    const seriesFeature = artworkAlias === 'sea-of-love' ? firstHomeImage(series.tmdbBackdropUrl, series.tmdbPosterUrl)
+      : firstHomeImage(series.tmdbBackdropUrl, seriesInfo.backdrop_path, seriesInfo.backdrop, seriesData.backdrop_path, seriesData.backdrop);
+    if (seriesName && !artworkAlias) { series.name = seriesName; elements.seriesTitle.textContent = seriesName; }
     if (seriesPoster) { series.cover = seriesPoster; assignImageSource(elements.seriesCover, seriesPoster); elements.seriesCover.classList.remove('hidden'); }
     const seriesSynopsis = synopsisText(seriesInfo) || synopsisText(seriesData) || synopsisFrom(series);
     if (seriesSynopsis) { series.plot = seriesSynopsis; elements.seriesPlot.textContent = seriesSynopsis; }
@@ -2196,7 +2236,7 @@ function openSeriesEpisode(episode) {
   if (!series) return;
   const episodeTitle = episode.title || `Episódio ${episode.episode_num}`;
   if (elements.seriesDialog.open) elements.seriesDialog.close();
-  stopPlayback();
+  stopPlayback(state.selected?.kind === 'series' && isPlayerFullscreen());
   state.selected = {
     ...episode,
     kind: 'series',
@@ -2313,7 +2353,7 @@ function closeSeriesDetails() {
   updateSeriesTrailerButton();
 }
 
-function stopPlayback() {
+function stopPlayback(preserveFullscreen = false) {
   savePlaybackProgress(true);
   state.progressTracker = null;
   state.extensionProgressToken = '';
@@ -2321,7 +2361,13 @@ function stopPlayback() {
   state.screenPlaybackUrl = '';
   if (elements.playerToolbar) elements.playerToolbar.hidden = true;
   elements.seriesControls.hidden = true;
-  elements.playerSurface.classList.remove('screen-maximized');
+  if (!preserveFullscreen) {
+    if (document.fullscreenElement && elements.playerSurface.contains(document.fullscreenElement)) {
+      void document.exitFullscreen().catch(() => {});
+    }
+    elements.playerSurface.classList.remove('screen-maximized');
+    syncPlayerFullscreenState();
+  }
   elements.playerSurface.classList.remove('extension-playback-active');
   elements.playerSurface.classList.remove('live-navigation-available');
   elements.playerSurface.classList.remove('vertical-extra-screen');
@@ -2438,8 +2484,15 @@ function handleExtensionProgressMessage(event) {
     if (state.selected?.kind === 'series' && [-1, 1].includes(Number(data.direction))) void changeSeriesEpisode(Number(data.direction));
     return;
   }
+  if (data.type === 'evotv-player-fullscreen-toggle') {
+    void togglePlayerFullscreen();
+    return;
+  }
   if (data.type !== 'evotv-player-progress') return;
-  if (data.event === 'loadedmetadata') syncEpisodeNavigation();
+  if (data.event === 'loadedmetadata') {
+    syncEpisodeNavigation();
+    syncExtensionFullscreenState();
+  }
   const tracker = ensureProgressTracker();
   if (!tracker) return;
   if (data.event === 'loadedmetadata' && !tracker.resumeApplied) {
@@ -3046,7 +3099,8 @@ function createLivePlayer(playbackUrl, attempt, isLive = true) {
 
 async function tryCandidate() {
   if (!state.selected || !state.session) return;
-  stopPlayback(); const attempt = state.playbackAttempt;
+  stopPlayback(state.selected.kind === 'series' && isPlayerFullscreen());
+  const attempt = state.playbackAttempt;
   syncEpisodeNavigation();
   ensureProgressTracker();
   if (state.selected.kind === 'live') {
@@ -3455,15 +3509,17 @@ function mapHomeCatalog(items, kind, metrics) {
   return [...unique.values()].map(raw => {
     const id = String(kind === 'series' ? (raw.series_id ?? raw.id ?? '') : (raw.stream_id ?? raw.id ?? ''));
     const metric = metricsById.get(id) || {};
-    const poster = kind === 'series'
+    const title = String(raw.name || raw.title || metric.title || '');
+    const distinctAnimation = kind === 'series' && seriesArtworkAlias(title) === 'sea-of-love';
+    const poster = distinctAnimation ? '' : kind === 'series'
       ? firstHomeImage(raw.cover_big, raw.cover, raw.stream_icon, raw.poster, metric.poster)
       : firstHomeImage(raw.stream_icon, raw.movie_image, raw.cover_big, raw.cover, raw.poster, metric.poster);
     return {
       id,
       kind,
-      title: String(raw.name || raw.title || metric.title || ''),
+      title,
       poster,
-      backdrop: firstHomeImage(raw.backdrop, raw.backdrop_path, raw.backdropPath, raw.info?.backdrop_path, raw.info?.backdropPath),
+      backdrop: distinctAnimation ? '' : firstHomeImage(raw.backdrop, raw.backdrop_path, raw.backdropPath, raw.info?.backdrop_path, raw.info?.backdropPath),
       synopsis: synopsisText(raw),
       trailer: trailerFrom(raw),
       extension: String(raw.container_extension || metric.extension || 'mp4'),
@@ -3544,6 +3600,7 @@ function homeCatalogItem(item) {
     return {
       ...(item.raw || {}), kind: 'series', series_id: item.id, stream_id: item.id, evo_home_series: true,
       name: item.title, cover: item.poster, stream_icon: item.poster,
+      tmdbPosterUrl: item.tmdbPosterUrl || '', tmdbBackdropUrl: item.tmdbFeatureImageUrl || '',
       plot: item.synopsis || item.raw?.plot || '', mappedEpisodeCount: Number(item.mappedEpisodeCount || item.raw?.mappedEpisodeCount || 0),
     };
   }
@@ -3560,7 +3617,11 @@ function pinHomeItemToCatalog(item) {
   const index = state.filtered.findIndex(candidate => String(candidate[idField]) === String(item[idField]));
   const selected = index >= 0 ? state.filtered.splice(index, 1)[0] : item;
   if (item.kind === 'movie') selected.resumePosition = Number(item.resumePosition) || 0;
-  if (item.kind === 'series') selected.evo_home_series = true;
+  if (item.kind === 'series') {
+    selected.evo_home_series = true;
+    if (item.tmdbPosterUrl) { selected.tmdbPosterUrl = item.tmdbPosterUrl; selected.cover = item.tmdbPosterUrl; selected.stream_icon = item.tmdbPosterUrl; }
+    if (item.tmdbBackdropUrl) selected.tmdbBackdropUrl = item.tmdbBackdropUrl;
+  }
   state.filtered.unshift(selected);
   renderGrid();
   elements.grid.scrollTop = 0;
@@ -3723,11 +3784,7 @@ function renderHome() {
   const selected = state.homeSelection;
   if (selected && ['movie', 'series'].includes(selected.kind) && !selected.tmdbFeatureImageUrl && !selected.artworkRequested) {
     selected.artworkRequested = true;
-    void api.homeFeatureArtwork(state.auth, state.session, selected.kind, selected.homeId || selected.id).then(imageUrl => {
-      if (!imageUrl || state.activeSection !== 'home') return;
-      selected.tmdbFeatureImageUrl = imageUrl;
-      if (state.homeSelection === selected) renderHome();
-    }).catch(() => {});
+    void hydrateHomeFeatureArtwork(selected, state.homeLoadGeneration);
   }
 }
 
@@ -3753,16 +3810,19 @@ async function hydrateHomeItemFromIptv(item, idToken, generation) {
   if (!item || !['movie', 'series'].includes(item.kind) || !/^\d{1,20}$/.test(id)) return item;
   try {
     if (item.kind === 'series') {
+      const artworkAlias = seriesArtworkAlias(item.title);
       const details = await postBackendJson('/api/tv', idToken, {
         action: 'get_series_info', extra: { series_id: id }, adult: false,
       }, AbortSignal.timeout(12_000));
       if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return item;
       item.mappedEpisodeCount = seriesEpisodeCount(details);
       const info = details?.info && typeof details.info === 'object' ? details.info : {};
-      item.title = String(info.name || info.title || item.title || '').trim();
+      if (!artworkAlias) item.title = String(info.name || info.title || item.title || '').trim();
       item.synopsis = synopsisText(info) || item.synopsis;
-      item.poster = firstHomeImage(info.cover_big, info.cover, info.stream_icon, item.poster);
-      item.backdrop = firstHomeImage(info.backdrop_path, info.backdrop, item.backdrop);
+      item.poster = artworkAlias === 'sea-of-love' ? firstHomeImage(item.tmdbPosterUrl)
+        : firstHomeImage(item.tmdbPosterUrl, info.cover_big, info.cover, info.stream_icon, item.poster);
+      item.backdrop = artworkAlias === 'sea-of-love' ? firstHomeImage(item.tmdbBackdropUrl)
+        : firstHomeImage(item.tmdbBackdropUrl, info.backdrop_path, info.backdrop, item.backdrop);
     } else {
       const details = await fetchMovieDetails(id, AbortSignal.timeout(12_000));
       if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return item;
@@ -3777,6 +3837,22 @@ async function hydrateHomeItemFromIptv(item, idToken, generation) {
 
 async function hydrateHomeFeatureArtwork(item, generation) {
   if (!item || !['movie', 'series'].includes(item.kind) || item.tmdbFeatureImageUrl) return '';
+  const artworkAlias = item.kind === 'series' ? seriesArtworkAlias(item.title) : '';
+  if (artworkAlias) {
+    const id = String(item.homeId || item.id || '');
+    if (!/^\d{1,20}$/.test(id)) return '';
+    item.artworkRequested = true;
+    const artwork = await api.homeSeriesArtwork(state.auth, state.session, id).catch(() => ({ posterUrl: '', imageUrl: '' }));
+    if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return '';
+    const poster = artwork.posterUrl || (artworkAlias === 'elbow-room' ? artwork.imageUrl : '');
+    if (poster) { item.poster = poster; item.tmdbPosterUrl = poster; }
+    item.tmdbFeatureImageUrl = artwork.imageUrl || poster;
+    item.tmdbBackdropUrl = artwork.imageUrl || poster;
+    if (artworkAlias === 'sea-of-love') item.backdrop = item.tmdbBackdropUrl;
+    if (!item.tmdbFeatureImageUrl) item.artworkRequested = false;
+    if (item.tmdbFeatureImageUrl && state.homeSelection === item && elements.status.parentElement.hidden) renderHome();
+    return item.tmdbFeatureImageUrl;
+  }
   const providerBackdrop = firstHomeImage(item.backdrop);
   if (providerBackdrop) {
     item.tmdbFeatureImageUrl = providerBackdrop;
@@ -3859,7 +3935,9 @@ async function enterHomeView() {
       return {
         ...catalog, id: String(raw.id || ''), homeId, kind, source: String(raw.source || kind),
         title: String(catalog.title || raw.title || raw.episodeTitle || ''), episodeTitle: String(raw.episodeTitle || ''),
-        poster: firstHomeImage(catalog.poster, raw.poster), position: Number(raw.position) || 0, duration: Number(raw.duration) || 0,
+        poster: kind === 'series' && seriesArtworkAlias(catalog.title || raw.title) === 'sea-of-love'
+          ? '' : firstHomeImage(catalog.poster, raw.poster),
+        position: Number(raw.position) || 0, duration: Number(raw.duration) || 0,
         plays: Math.max(1, Number(raw.profilePlays) || Number(catalog.plays) || 0), continueWatching: true,
         extension: String(raw.extension || catalog.extension || 'mp4'),
       };
@@ -3883,14 +3961,17 @@ async function enterHomeView() {
           const match = Array.isArray(episodes) ? episodes.find(candidate => String(candidate.id) === item.id) : null;
           if (match) { episode = match; season = seasonName; break; }
         }
-        item.title = String(info.name || info.title || seriesData.name || seriesData.title || item.title).trim();
+        const artworkAlias = seriesArtworkAlias(item.title);
+        if (!artworkAlias) item.title = String(info.name || info.title || seriesData.name || seriesData.title || item.title).trim();
         item.episodeTitle = String(episode?.title || episode?.info?.name || item.episodeTitle).trim();
         item.season = season;
         item.episodeNumber = episode?.episode_num || episode?.info?.episode_num || '';
         item.continueEpisodeLabel = `Temporada ${season || '?'} \u00b7 Epis\u00f3dio ${item.episodeNumber || '?'}${item.episodeTitle ? ` \u00b7 ${item.episodeTitle}` : ''}`;
         item.synopsis = synopsisText(info) || synopsisText(seriesData) || synopsisText(details) || item.synopsis;
-        item.poster = firstHomeImage(info.cover_big, info.cover, seriesData.cover_big, seriesData.cover, item.poster);
-        item.backdrop = firstHomeImage(info.backdrop_path, info.backdrop, seriesData.backdrop_path, seriesData.backdrop, item.backdrop);
+        item.poster = artworkAlias === 'sea-of-love' ? firstHomeImage(item.tmdbPosterUrl)
+          : firstHomeImage(item.tmdbPosterUrl, info.cover_big, info.cover, seriesData.cover_big, seriesData.cover, item.poster);
+        item.backdrop = artworkAlias === 'sea-of-love' ? firstHomeImage(item.tmdbBackdropUrl)
+          : firstHomeImage(item.tmdbBackdropUrl, info.backdrop_path, info.backdrop, seriesData.backdrop_path, seriesData.backdrop, item.backdrop);
         return;
       }
       const details = await fetchMovieDetails(item.homeId, AbortSignal.timeout(12_000));
@@ -3962,8 +4043,12 @@ async function enterHomeView() {
       for (const item of unresolvedSeries) {
         const seriesItem = seriesById.get(String(item.homeId)) || {};
         item.title = String(seriesItem.name || seriesItem.title || item.title).trim();
-        item.poster = firstHomeImage(seriesItem.cover_big, seriesItem.cover, seriesItem.stream_icon, item.poster);
+        const artworkAlias = seriesArtworkAlias(item.title);
+        item.poster = artworkAlias === 'sea-of-love' ? ''
+          : firstHomeImage(item.tmdbPosterUrl, seriesItem.cover_big, seriesItem.cover, seriesItem.stream_icon, item.poster);
+        if (artworkAlias === 'sea-of-love') { item.backdrop = ''; item.tmdbFeatureImageUrl = ''; }
         item.synopsis = synopsisText(seriesItem) || item.synopsis;
+        if (artworkAlias) void hydrateHomeFeatureArtwork(item, generation);
       }
       if (generation === state.homeLoadGeneration && state.activeSection === 'home' && state.session) renderHome();
     }).catch(() => {});
@@ -4559,15 +4644,52 @@ elements.seriesVolume.addEventListener('input', () => {
   elements.video.muted = elements.video.volume === 0;
   syncSeriesPlayerControls();
 });
-elements.seriesFullscreen.addEventListener('click', () => {
-  if (document.fullscreenElement === elements.playerSurface) void document.exitFullscreen().catch(() => {});
-  else void elements.playerSurface.requestFullscreen?.().catch(() => {});
-});
-document.addEventListener('fullscreenchange', () => {
-  const active = document.fullscreenElement === elements.playerSurface;
+function isPlayerFullscreen() {
+  return document.fullscreenElement === elements.playerSurface
+    || elements.playerSurface.classList.contains('screen-maximized');
+}
+function syncPlayerFullscreenState() {
+  const active = isPlayerFullscreen();
   elements.seriesFullscreen.setAttribute('aria-label', active ? 'Sair da tela cheia' : 'Tela cheia');
   elements.seriesFullscreen.title = active ? 'Sair da tela cheia' : 'Tela cheia';
+  syncExtensionFullscreenState();
+}
+async function togglePlayerFullscreen() {
+  if (document.fullscreenElement && elements.playerSurface.contains(document.fullscreenElement)) {
+    await document.exitFullscreen().catch(() => {});
+  } else if (elements.playerSurface.classList.contains('screen-maximized')) {
+    elements.playerSurface.classList.remove('screen-maximized');
+  } else {
+    try {
+      if (!elements.playerSurface.requestFullscreen) throw new Error('FULLSCREEN_UNAVAILABLE');
+      await elements.playerSurface.requestFullscreen();
+    } catch {
+      elements.playerSurface.classList.add('screen-maximized');
+    }
+  }
+  syncPlayerFullscreenState();
+}
+function syncExtensionFullscreenState() {
+  if (!state.extensionProgressToken || elements.extensionPlayer.hidden) return;
+  elements.extensionPlayer.contentWindow?.postMessage({
+    type: 'evotv-player-fullscreen-state', token: state.extensionProgressToken,
+    active: isPlayerFullscreen(),
+  }, '*');
+}
+elements.seriesFullscreen.addEventListener('click', () => { void togglePlayerFullscreen(); });
+elements.video.addEventListener('dblclick', (event) => {
+  event.preventDefault();
+  void togglePlayerFullscreen();
 });
+document.addEventListener('keydown', (event) => {
+  if (event.code !== 'Space' || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
+    || !elements.modal.open || elements.video.hidden) return;
+  if (event.target instanceof Element && event.target.closest('button, input, textarea, select, a, [contenteditable]')) return;
+  event.preventDefault();
+  if (elements.video.paused) void elements.video.play().catch(() => {});
+  else elements.video.pause();
+});
+document.addEventListener('fullscreenchange', syncPlayerFullscreenState);
 elements.previousLiveChannel.addEventListener('click', () => { void changeLiveChannel(-1); });
 elements.nextLiveChannel.addEventListener('click', () => { void changeLiveChannel(1); });
 function revealMediaControls() {

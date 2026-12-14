@@ -172,9 +172,17 @@ export class EvoAuthApi {
       headers: sessionHeaders(session),
       body: JSON.stringify({ kind, id: String(id) }),
     });
-    const imageUrl = text(data.imageUrl).trim();
-    return /^https:\/\/image\.tmdb\.org\/t\/p\/(?:original|w\d+)\/[\w./-]+\.(?:jpe?g|png|webp)$/i.test(imageUrl)
-      && !imageUrl.includes('..') ? imageUrl : '';
+    return tmdbImageUrl(data.imageUrl);
+  }
+
+  async homeSeriesArtwork(auth, session, id) {
+    if (!/^\d{1,20}$/.test(String(id || ''))) return { posterUrl: '', imageUrl: '' };
+    const data = await this.backend('/api/home/feature-artwork', auth, {
+      method: 'POST',
+      headers: sessionHeaders(session),
+      body: JSON.stringify({ kind: 'series', id: String(id) }),
+    });
+    return { posterUrl: tmdbImageUrl(data.posterUrl), imageUrl: httpsImageUrl(data.imageUrl) };
   }
 
   async seriesEpisodeArtwork(auth, session, seriesId, episodes) {
@@ -425,6 +433,17 @@ function errorFromData(data, status) {
 
 function object(value) { return value && typeof value === 'object' && !Array.isArray(value) ? value : null; }
 function text(value) { return value === null || value === undefined ? '' : String(value); }
+function tmdbImageUrl(value) {
+  const imageUrl = text(value).trim();
+  return /^https:\/\/image\.tmdb\.org\/t\/p\/(?:original|w\d+)\/[\w./-]+\.(?:jpe?g|png|webp)$/i.test(imageUrl)
+    && !imageUrl.includes('..') ? imageUrl : '';
+}
+function httpsImageUrl(value) {
+  try {
+    const url = new URL(text(value).trim());
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : '';
+  } catch { return ''; }
+}
 function safeProfileAvatarUrl(value) {
   try {
     const url = new URL(text(value));
