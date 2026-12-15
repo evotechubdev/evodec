@@ -176,6 +176,17 @@ export class EvoAuthApi {
     return tmdbImageUrl(data.imageUrl);
   }
 
+  async homeBackgroundArtwork(auth, session, kind, id, excludeUrls = []) {
+    const mediaId = String(id || '');
+    if (!['movie', 'series'].includes(kind)
+      || !(/^\d{1,20}$/.test(mediaId) || (kind === 'series' && /^tmdb-\d{1,20}$/.test(mediaId)))) return '';
+    const data = await this.backend('/api/home/background-artwork', auth, {
+      method: 'POST', headers: sessionHeaders(session),
+      body: JSON.stringify({ kind, id: mediaId, excludeUrls: excludeUrls.slice(0, 4) }),
+    });
+    return tmdbImageUrl(data.imageUrl);
+  }
+
   async homeSeriesArtwork(auth, session, id) {
     if (!/^\d{1,20}$/.test(String(id || ''))) return { posterUrl: '', imageUrl: '' };
     const data = await this.backend('/api/home/feature-artwork', auth, {

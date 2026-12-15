@@ -3477,6 +3477,7 @@ function stopSessionWatcher() {
 function endLocalProfile() {
   stopSessionWatcher();
   stopHomeCarousel(); state.homeLoadGeneration += 1; state.homeData = null; state.homeSelection = null;
+  setHomeBackground();
   stopPlayback(); stopAllMiniLivePlayers(); stopAllOwnLiveScreens();
   void playbackProgress.flushRemote();
   void closeEmbeddedGame(false); stopGameMusic();
@@ -3528,6 +3529,31 @@ function stopHomeCarousel() {
   state.homeCarouselTimer = 0;
 }
 
+function setHomeBackground(item = null) {
+  const shell = elements.appScreen;
+  if (!shell) return;
+  let layer = shell.querySelector(':scope > .home-selection-backdrop');
+  const url = state.activeSection === 'home' && ['movies', 'series', 'topRated'].includes(state.homeTab)
+    ? firstHomeImage(item?.tmdbBackgroundImageUrl) : '';
+  if (!url) { if (layer) layer.hidden = true; return; }
+  if (!layer) {
+    layer = document.createElement('div'); layer.className = 'home-selection-backdrop'; layer.hidden = true;
+    const image = document.createElement('img'); image.alt = '';
+    layer.append(image); shell.prepend(layer);
+  }
+  const image = layer.querySelector('img');
+  if (image.getAttribute('src') !== url) {
+    layer.hidden = true;
+    image.onload = () => {
+      if (state.activeSection === 'home' && ['movies', 'series', 'topRated'].includes(state.homeTab)
+        && state.homeSelection?.tmdbBackgroundImageUrl === url) layer.hidden = false;
+    };
+    image.onerror = () => { layer.hidden = true; };
+    image.src = url;
+  }
+  if (image.complete && image.naturalWidth > 0) layer.hidden = false;
+}
+
 function setHomeLayout(active) {
   elements.searchLabel.classList.toggle('hidden', active);
   elements.categoryStrip.classList.toggle('hidden', active);
@@ -3536,6 +3562,7 @@ function setHomeLayout(active) {
   if (!active) {
     elements.grid.classList.remove('home-mode');
     stopHomeCarousel();
+    setHomeBackground();
   }
 }
 
@@ -3754,7 +3781,7 @@ function createHomeCard(item, index) {
   let visual = poster;
   if (!item.continueWatching && item.kind !== 'news') {
     const rank = document.createElement('strong'); rank.className = 'home-rank'; rank.textContent = String(index + 1);
-    if (state.homeTab === 'topRated') {
+    if (['movies', 'series', 'topRated'].includes(state.homeTab)) {
       visual = document.createElement('span'); visual.className = 'home-card-visual';
       visual.append(rank, poster);
     } else poster.append(rank);
@@ -3817,7 +3844,7 @@ function renderHome() {
   if (!items.includes(state.homeSelection)) state.homeSelection = items[0] || null;
   const root = document.createElement('div');
   const featureShowcase = ['continueWatching', 'newItems'].includes(active.key);
-  root.className = `home-dashboard${featureShowcase ? ' is-feature-showcase' : ''}${active.key === 'continueWatching' ? ' is-continue-watching' : ''}${active.key === 'newItems' ? ' is-news-showcase' : ''}${active.key === 'topRated' ? ' is-top-rated' : ''}`;
+  root.className = `home-dashboard${featureShowcase ? ' is-feature-showcase' : ' is-ranked'}${active.key === 'continueWatching' ? ' is-continue-watching' : ''}${active.key === 'newItems' ? ' is-news-showcase' : ''}`;
   const sectionNavigation = document.createElement('div'); sectionNavigation.className = 'home-section-navigation';
   const sectionTitle = document.createElement('p'); sectionTitle.className = 'home-section-title'; sectionTitle.textContent = active.title;
   const tabs = document.createElement('nav'); tabs.className = 'home-tabs'; tabs.setAttribute('aria-label', 'Se\u00e7\u00f5es da Home');
@@ -3852,7 +3879,8 @@ function renderHome() {
   }
   elements.grid.replaceChildren(root);
   elements.grid.classList.add('home-mode'); elements.grid.classList.remove('list-view', 'game-mode');
-  elements.grid.classList.toggle('home-top-rated', active.key === 'topRated');
+  elements.grid.classList.toggle('home-ranked', !featureShowcase);
+  setHomeBackground(state.homeSelection);
   stopHomeCarousel();
   if (items.length > 1) {
     state.homeCarouselTimer = window.setInterval(() => {
@@ -3864,9 +3892,15 @@ function renderHome() {
     }, 15_000);
   }
   const selected = state.homeSelection;
-  if (selected && ['movie', 'series'].includes(selected.kind) && !selected.tmdbFeatureImageUrl && !selected.artworkRequested) {
-    selected.artworkRequested = true;
-    void hydrateHomeFeatureArtwork(selected, state.homeLoadGeneration);
+  if (selected && ['movie', 'series'].includes(selected.kind)) {
+    let featureRequest = Promise.resolve();
+    if (!selected.tmdbFeatureImageUrl && !selected.artworkRequested) {
+      selected.artworkRequested = true;
+      featureRequest = hydrateHomeFeatureArtwork(selected, state.homeLoadGeneration);
+    }
+    if (!featureShowcase && !selected.backgroundRequested) {
+      void featureRequest.then(() => hydrateHomeBackgroundArtwork(selected, state.homeLoadGeneration));
+    }
   }
 }
 
@@ -3955,6 +3989,19 @@ async function hydrateHomeFeatureArtwork(item, generation) {
   item.tmdbFeatureImageUrl = imageUrl;
   if (state.homeSelection === item && elements.status.parentElement.hidden) renderHome();
   return imageUrl;
+}
+
+async function hydrateHomeBackgroundArtwork(item, generation) {
+  if (!item || !['movie', 'series'].includes(item.kind) || item.backgroundRequested) return '';
+  const id = String(item.homeId || item.id || '');
+  if (!(/^\d{1,20}$/.test(id) || (item.kind === 'series' && /^tmdb-\d{1,20}$/.test(id)))) return '';
+  item.backgroundRequested = true;
+  const used = [item.poster, item.tmdbFeatureImageUrl, item.backdrop].map(value => firstHomeImage(value)).filter(Boolean);
+  const imageUrl = await api.homeBackgroundArtwork(state.auth, state.session, item.kind, id, used).catch(() => '');
+  if (generation !== state.homeLoadGeneration || state.activeSection !== 'home' || !state.session) return '';
+  if (imageUrl && !used.includes(imageUrl)) item.tmdbBackgroundImageUrl = imageUrl;
+  if (state.homeSelection === item && item.tmdbBackgroundImageUrl) setHomeBackground(item);
+  return item.tmdbBackgroundImageUrl || '';
 }
 
 function preloadHomeImage(url) {
