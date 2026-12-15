@@ -8,6 +8,7 @@ import {
 } from './auth-api.js';
 import { clearLegacyCatalog, normalized } from './catalog-db.js';
 import { clearSeriesCatalogCache, episodesForSeries } from './series-catalog-db.js';
+import { episodeDurationClock } from './episode-duration.js';
 import { PlaybackProgress } from './playback-progress.js';
 import {
   clearProfilePins,
@@ -2025,16 +2026,6 @@ function episodeImageFrom(episode = {}) {
   );
 }
 
-function episodeDurationClock(episode = {}) {
-  const raw = String(episode.info?.duration || episode.duration || '').trim();
-  if (!episode.evo_extra_episode) return raw;
-  const minutes = Number(/^(\d{1,4})\s*min$/i.exec(raw)?.[1] || 0);
-  if (Number.isInteger(minutes) && minutes > 0 && minutes <= 1440) {
-    return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-  }
-  return raw;
-}
-
 async function hydrateEpisodeArtwork(series, episodes) {
   const seriesId = String(series?.series_id || '');
   if (!/^\d{1,20}$/.test(seriesId)) return;
@@ -3549,11 +3540,11 @@ function stopHomeCarousel() {
   state.homeCarouselTimer = 0;
 }
 
-function homeBackgroundImage(item) {
-  const candidates = [item?.tmdbBackgroundImageUrl, item?.tmdbFeatureImageUrl,
-    item?.featureImageUrl, item?.backdrop, item?.poster];
-  return candidates.map(value => firstHomeImage(value))
-    .find(url => url && !item?.backgroundFailedUrls?.has(url)) || '';
+function homeImageKey(value) {
+  const url = firstHomeImage(value);
+  if (!url) return '';
+  const tmdb = /^https:\/\/image\.tmdb\.org\/t\/p\/(?:original|w\d+)(\/[\w./-]+)$/i.exec(url);
+  return tmdb ? `tmdb:${tmdb[1].toLowerCase()}` : url;
 }
 
 function setHomeBackground(item = null) {
@@ -4010,16 +4001,39 @@ async function hydrateHomeFeatureArtwork(item, generation) {
   return imageUrl;
 }
 
-async function hydrateHomeBackgroundArtwork(item, generation) {
-  if (!item || !['movie', 'series'].includes(item.kind) || item.backgroundRequested) return '';
+async function homeDistinctImage(candidates, used) {
+  for (const candidate of candidates) {
+    const url = firstHomeImage(candidate);
+    const key = homeImageKey(url);
+    if (!key || used.has(key)) continue;
+    if (await preloadHomeImage(url)) {
+      used.add(key);
+      return url;
+    }
+  }
+  return '';
+}
+
+async function homeTmdbAlternative(item, usedUrls, usedKeys, generation) {
   const id = String(item.homeId || item.id || '');
-  if (!(/^\d{1,20}$/.test(id) || (item.kind === 'series' && /^tmdb-\d{1,20}$/.test(id)))) return '';
-  item.backgroundRequested = true;
-  const used = [item.poster, item.tmdbFeatureImageUrl, item.backdrop].map(value => firstHomeImage(value)).filter(Boolean);
-  const imageUrl = await api.homeBackgroundArtwork(state.auth, state.session, item.kind, id, used).catch(() => '');
-  if (generation !== state.homeLoadGeneration || state.activeSection !== 'home' || !state.session) return '';
-  if (imageUrl && !used.includes(imageUrl)) item.tmdbBackgroundImageUrl = imageUrl;
-  return homeBackgroundImage(item);
+  if (!['movie', 'series'].includes(item.kind)
+    || !(/^\d{1,20}$/.test(id) || (item.kind === 'series' && /^tmdb-\d{1,20}$/.test(id)))) return '';
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return '';
+    const url = await api.homeBackgroundArtwork(state.auth, state.session, item.kind, id, usedUrls).catch(() => '');
+    const key = homeImageKey(url);
+    if (!key) continue;
+    if (usedKeys.has(key)) {
+      if (!usedUrls.includes(url)) usedUrls.push(url);
+      continue;
+    }
+    usedUrls.push(url);
+    if (await preloadHomeImage(url)) {
+      usedKeys.add(key);
+      return url;
+    }
+  }
+  return '';
 }
 
 const homeImageLoads = new Map();
@@ -4065,22 +4079,29 @@ async function prepareHomeSelection(item, generation, tab) {
   if (item.homeVisualsPromise) await item.homeVisualsPromise;
   if (item.homeVisualsReady && (!ranked || item.homeBackgroundPrepared)) return;
   item.homeVisualsPromise = (async () => {
-    if (['movie', 'series'].includes(item.kind)) {
-      await hydrateHomeFeatureArtwork(item, generation);
-      if (ranked) await hydrateHomeBackgroundArtwork(item, generation);
-    }
+    if (['movie', 'series'].includes(item.kind)) await hydrateHomeFeatureArtwork(item, generation);
     const poster = firstHomeImage(item.poster);
-    const feature = firstHomeImage(item.tmdbFeatureImageUrl, item.featureImageUrl, item.backdrop);
-    const background = ranked ? homeBackgroundImage(item) : '';
-    const [posterLoaded, featureLoaded, backgroundLoaded] = await Promise.all([
-      preloadHomeImage(poster), preloadHomeImage(feature), preloadHomeImage(background),
-    ]);
+    const posterLoaded = await preloadHomeImage(poster);
+    const usedKeys = new Set(posterLoaded ? [homeImageKey(poster)] : []);
+    const usedUrls = posterLoaded ? [poster] : [];
+    let feature = await homeDistinctImage([
+      item.tmdbFeatureImageUrl, item.featureImageUrl, item.backdrop, item.tmdbBackgroundImageUrl,
+    ], usedKeys);
+    if (!feature && ranked) feature = await homeTmdbAlternative(item, usedUrls, usedKeys, generation);
+    if (feature && !usedUrls.includes(feature)) usedUrls.push(feature);
+    let background = '';
+    if (ranked) {
+      background = await homeDistinctImage([
+        item.tmdbBackgroundImageUrl, item.backdrop, item.tmdbFeatureImageUrl, item.featureImageUrl,
+      ], usedKeys);
+      if (!background) background = await homeTmdbAlternative(item, usedUrls, usedKeys, generation);
+    }
     if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return;
     item.homeReadyPosterUrl = posterLoaded ? poster : '';
     item.homePosterPrepared = true;
-    item.homeReadyFeatureUrl = featureLoaded ? feature : item.homeReadyPosterUrl;
-    item.homeReadyBackgroundUrl = backgroundLoaded ? background
-      : item.homeReadyFeatureUrl || item.homeReadyPosterUrl;
+    item.homeReadyFeatureUrl = feature || item.homeReadyPosterUrl;
+    item.homeReadyBackgroundUrl = background || item.homeReadyFeatureUrl || item.homeReadyPosterUrl;
+    if (background) item.tmdbBackgroundImageUrl = background;
     item.homeVisualsReady = true;
     item.homeBackgroundPrepared = ranked;
   })();

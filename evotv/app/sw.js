@@ -17,6 +17,7 @@ const APP_SHELL = [
   './device-vault.js',
   './catalog-db.js',
   './series-catalog-db.js',
+  './episode-duration.js',
   './live-screen.html',
   './live-screen.css',
   './live-screen.js',
