@@ -2027,6 +2027,15 @@ function episodeImageFrom(episode = {}) {
   );
 }
 
+function episodeDurationClock(episode = {}) {
+  const raw = String(episode.info?.duration || episode.duration || '').trim();
+  const minutes = Number(/^(\d{1,4})\s*min$/i.exec(raw)?.[1] || 0);
+  if (Number.isInteger(minutes) && minutes > 0 && minutes <= 1440) {
+    return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}:00`;
+  }
+  return raw;
+}
+
 async function hydrateEpisodeArtwork(series, episodes) {
   const seriesId = String(series?.series_id || '');
   if (!/^\d{1,20}$/.test(seriesId)) return;
@@ -2221,9 +2230,15 @@ function renderEpisodes(season = state.seriesSeason) {
     const heading = document.createElement('strong');
     heading.textContent = episode.title || `Episódio ${number}`;
     const meta = document.createElement('small');
-    const duration = String(episode.info?.duration || episode.duration || '').trim();
-    meta.textContent = episode.maintenance ? `Temporada ${state.seriesSeason} · Em manutenção`
-      : `Temporada ${state.seriesSeason}${duration ? ` · ${duration}` : ''}`;
+    const clockDuration = episodeDurationClock(episode);
+    const metaHighlight = episode.maintenance ? 'Em manutenção' : clockDuration;
+    meta.textContent = `Temporada ${state.seriesSeason}`;
+    if (metaHighlight) {
+      const highlight = document.createElement('span');
+      highlight.className = 'episode-meta-emphasis';
+      highlight.textContent = metaHighlight;
+      meta.append(' · ', highlight);
+    }
     const description = document.createElement('span');
     description.className = 'episode-description';
     description.textContent = episode.maintenance ? 'Episódio em manutenção. Reprodução indisponível.'
