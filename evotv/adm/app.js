@@ -546,8 +546,9 @@ async function lookupExtraSeries() {
     $('#extra-series-category').value = data.category || data.genres?.[0] || 'Geral';
     extraSeriesDraft = new Map(data.linkedEpisodes.map(item => [`${item.season}:${item.number}`, item.url]));
     extraSeriesMaintenance = new Set(data.linkedEpisodes.filter(item => item.maintenance).map(item => `${item.season}:${item.number}`));
-    const preferredSeason = data.episodes.some(item => item.season === 1) ? 1
-      : Number(data.seasons.find(season => data.episodes.some(item => item.season === season)) ?? 1);
+    const savedSeasons = [...new Set(data.linkedEpisodes.map(item => Number(item.season)))].sort((left, right) => left - right);
+    const preferredSeason = savedSeasons[0] ?? (data.episodes.some(item => item.season === 1) ? 1
+      : Number(data.seasons.find(season => data.episodes.some(item => item.season === season)) ?? 1));
     $('#extra-series-season').value = String(preferredSeason);
     const tmdbNumbers = data.episodes.filter(item => item.season === preferredSeason).map(item => item.number);
     const savedNumbers = data.linkedEpisodes.filter(item => Number(item.season) === preferredSeason).map(item => Number(item.number));
