@@ -2029,9 +2029,10 @@ function episodeImageFrom(episode = {}) {
 
 function episodeDurationClock(episode = {}) {
   const raw = String(episode.info?.duration || episode.duration || '').trim();
+  if (!episode.evo_extra_episode) return raw;
   const minutes = Number(/^(\d{1,4})\s*min$/i.exec(raw)?.[1] || 0);
   if (Number.isInteger(minutes) && minutes > 0 && minutes <= 1440) {
-    return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}:00`;
+    return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
   }
   return raw;
 }
