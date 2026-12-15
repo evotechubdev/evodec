@@ -129,7 +129,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .extra-series-link:disabled { opacity: .45; }
 #extra-series-catalog .reelshort-card-actions, #extra-movies-catalog .reelshort-card-actions { flex-wrap: wrap; }
 #extra-series-catalog .streaming-editor, #extra-movies-catalog .streaming-editor { flex-basis: 100%; }
-#extra-series-preview .actions { margin-top: 16px; }
+.extra-series-publish { display: flex; justify-content: flex-end; margin-top: 16px; padding-top: 16px; border-top: 1px solid #ffffff1b; }
 #status { color: #b8c4d4; font-size: 13px; }
 .error { color: #ff9cac !important; }
 .success { color: #7be6a8 !important; }
@@ -150,6 +150,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   .streaming-import-row > button { width: 100%; margin-top: 0; }
   .catalog-filter-result { text-align: left; }
   .actions button { width: 100%; }
+  .extra-series-publish button { width: 100%; }
   .extra-series-lookup { grid-template-columns: 1fr; }
   .extra-series-setup { grid-template-columns: 1fr 1fr; }
   .extra-series-setup button { grid-column: 1 / -1; }

@@ -7,7 +7,7 @@
   <title>EVOTV · Painel Administrativo</title>
   <link rel="icon" type="image/x-icon" href="assets/evotv.ico">
   <link rel="shortcut icon" type="image/x-icon" href="assets/evotv.ico">
-  <link rel="stylesheet" href="styles.css?v=20261214-extra-movies-maintenance">
+  <link rel="stylesheet" href="styles.css?v=20261215-extra-series-publish-button">
 </head>
 <body>
   <header class="topbar">
@@ -89,7 +89,7 @@
         <label class="extra-series-category">Categoria em Séries Extra<input id="extra-series-category" type="text" list="extra-series-category-suggestions" maxlength="64" placeholder="Comédia, Legendados, Geral..." required><datalist id="extra-series-category-suggestions"></datalist><small>O TMDB sugere gêneros; você pode escrever outra categoria. Ex.: Séries Extra | Comédia.</small></label>
         <div class="extra-series-setup"><label>Temporada<input id="extra-series-season" type="number" min="0" max="99" value="1"></label><label>Quantidade de episódios<input id="extra-series-episode-count" type="number" min="1" max="1000" placeholder="Ex.: 8"></label><button id="extra-series-create" type="button" class="secondary">Montar campos</button></div>
         <div id="extra-series-episodes" class="extra-series-episodes"></div>
-        <footer class="actions"><span>Episódios em manutenção aparecem na lista, sem reprodução.</span><button id="extra-series-save" type="button">Publicar Série Extra</button></footer>
+        <footer class="extra-series-publish"><button id="extra-series-save" type="button">Publicar</button></footer>
       </div>
       <div class="catalog-heading"><div class="catalog-summary"><h3>Séries Extra publicadas</h3><strong id="extra-series-total" class="catalog-total"></strong></div></div>
       <div id="extra-series-catalog" class="reelshort-catalog"></div>

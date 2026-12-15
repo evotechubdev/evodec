@@ -2210,6 +2210,12 @@ function renderEpisodes(season = state.seriesSeason) {
     badge.className = 'episode-number';
     badge.textContent = `E${number.padStart(2, '0')}`;
     thumbnail.append(image, badge);
+    if (episode.maintenance) {
+      const maintenanceBadge = document.createElement('span');
+      maintenanceBadge.className = 'episode-maintenance-badge';
+      maintenanceBadge.textContent = 'EM MANUTENÇÃO';
+      thumbnail.append(maintenanceBadge);
+    }
     const info = document.createElement('span');
     info.className = 'episode-info';
     const heading = document.createElement('strong');
@@ -2223,8 +2229,9 @@ function renderEpisodes(season = state.seriesSeason) {
     description.textContent = episode.maintenance ? 'Episódio em manutenção. Reprodução indisponível.'
       : synopsisText(episode) || 'Toque para reproduzir este episódio.';
     const play = document.createElement('span');
-    play.className = 'episode-play';
+    play.className = episode.maintenance ? 'episode-play episode-unavailable' : 'episode-play';
     play.setAttribute('aria-hidden', 'true');
+    if (episode.maintenance) play.innerHTML = '<svg viewBox="0 0 24 24"><path d="M7 10V7a5 5 0 0 1 10 0v3m-12 0h14v11H5V10Zm7 4v3"/></svg>';
     info.append(heading, meta, description);
     button.append(thumbnail, info, play);
     button.setAttribute('aria-label', episode.maintenance
@@ -2420,6 +2427,7 @@ function stopPlayback(preserveFullscreen = false) {
   elements.playerSurface.classList.remove('extension-playback-active');
   elements.playerSurface.classList.remove('live-navigation-available');
   elements.playerSurface.classList.remove('vertical-extra-screen');
+  elements.playerSurface.classList.remove('native-series-player');
   elements.openLiveScreen.hidden = true;
   elements.maximizeScreen?.setAttribute('aria-pressed', 'false');
   elements.maximizeScreen?.setAttribute('aria-label', 'Maximizar ecrã');
@@ -3221,6 +3229,7 @@ async function tryCandidate() {
     const verticalExtra = Boolean(state.selected.evo_vertical_extra);
     elements.openLiveScreen.hidden = verticalExtra || state.selected.kind !== 'live';
     elements.playerSurface.classList.toggle('vertical-extra-screen', verticalExtra);
+    elements.playerSurface.classList.toggle('native-series-player', state.selected.kind === 'series' && !verticalExtra);
     elements.playerToolbar.hidden = true;
     elements.seriesControls.hidden = false;
     state.ticketController = null; elements.playerMessage.textContent = ''; elements.playerMessage.classList.add('visually-hidden');
