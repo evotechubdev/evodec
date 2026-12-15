@@ -114,7 +114,7 @@ export class EvoAuthApi {
   homeRating(auth, session, kind, id) {
     const type = String(kind || '').trim().toLowerCase();
     const mediaId = String(id || '').trim();
-    if (!['movie', 'series'].includes(type) || !/^\d{1,20}$/.test(mediaId)) {
+    if (!['movie', 'series'].includes(type) || !(/^\d{1,20}$/.test(mediaId) || (type === 'series' && /^tmdb-\d{1,20}$/.test(mediaId)))) {
       throw new EvoApiError('Conteúdo inválido para avaliação.');
     }
     return this.backend(`/api/home/rating/${encodeURIComponent(type)}/${encodeURIComponent(mediaId)}`, auth, {
@@ -126,7 +126,7 @@ export class EvoAuthApi {
     const kind = String(type || '').trim().toLowerCase();
     const mediaId = String(id || '').trim();
     const value = Number(rating);
-    if (!['movie', 'series'].includes(kind) || !/^\d{1,20}$/.test(mediaId)
+    if (!['movie', 'series'].includes(kind) || !(/^\d{1,20}$/.test(mediaId) || (kind === 'series' && /^tmdb-\d{1,20}$/.test(mediaId)))
       || !Number.isInteger(value) || value < 1 || value > 5) {
       throw new EvoApiError('Avaliação inválida.');
     }

@@ -55,7 +55,7 @@ export class PlaybackProgress {
       ...(deleted ? { deleted: true } : { position: Math.floor(position), duration: Math.floor(duration) }),
       updatedAt: Date.now(), syncPending: true,
       title: String(media.title || '').slice(0, 160), poster: String(media.poster || '').slice(0, 512),
-      homeId: String(media.homeId || media.mediaId || '').slice(0, 20),
+      homeId: String(media.homeId || media.mediaId || '').slice(0, 32),
       homeTitle: String(media.homeTitle || media.title || '').slice(0, 160),
       source: media.show ? 'show' : String(media.kind || ''),
     };
@@ -75,7 +75,7 @@ export class PlaybackProgress {
       position: Math.floor(cleanNumber(position || previous.position)),
       duration: Math.floor(cleanNumber(duration || previous.duration)), updatedAt: Date.now(), syncPending: true,
       title: String(media.title || '').slice(0, 160), poster: String(media.poster || '').slice(0, 512),
-      homeId: String(media.homeId || media.mediaId || '').slice(0, 20),
+      homeId: String(media.homeId || media.mediaId || '').slice(0, 32),
       homeTitle: String(media.homeTitle || media.title || '').slice(0, 160),
       source: media.show ? 'show' : String(media.kind || ''),
     };
@@ -99,7 +99,7 @@ export class PlaybackProgress {
         const entry = [key, Number(item.position || 0), Number(item.duration || 0), Number(item.updatedAt), item.deleted === true];
         if (detailKeys.has(key)) entry.push(
           String(item.title || '').slice(0, 160), String(item.poster || '').slice(0, 512),
-          String(item.homeId || key.slice(key.indexOf(':') + 1)).slice(0, 20),
+          String(item.homeId || key.slice(key.indexOf(':') + 1)).slice(0, 32),
           String(item.homeTitle || item.title || '').slice(0, 160),
           ['movie', 'series', 'show'].includes(item.source) ? item.source : key.slice(0, key.indexOf(':')),
         );

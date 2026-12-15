@@ -295,12 +295,12 @@ function ratingView(kind) {
 
 function ratingMedia(kind) {
   const item = kind === 'series' ? state.activeSeries : state.selected;
-  // Match the PC app: use the provider series_id and exclude extra series.
-  if (kind === 'series' && item?.evo_extra_series) return null;
   const id = String(kind === 'series'
     ? (item?.series_id ?? '')
     : (item?.stream_id ?? item?.vod_id ?? item?.id ?? ''));
-  if (!item || !['movie', 'series'].includes(kind) || !/^\d{1,20}$/.test(id)) return null;
+  const extraSeries = kind === 'series' && item?.evo_extra_series === true && item.sourceProvider === 'pixeldrain';
+  if (!item || !['movie', 'series'].includes(kind)
+    || !(extraSeries ? /^tmdb-\d{1,20}$/.test(id) : /^\d{1,20}$/.test(id))) return null;
   return {
     kind,
     id,
@@ -2449,17 +2449,20 @@ function stopPlayback(preserveFullscreen = false) {
 }
 
 function progressMediaFor(item = state.selected) {
-  if (!item || item.evo_extra_episode || item.evo_extra_series) return null;
+  if (!item || item.evo_extra_series) return null;
+  const extraEpisode = item.evo_extra_episode === true && state.activeSeries?.evo_extra_series === true
+    && state.activeSeries.sourceProvider === 'pixeldrain';
+  if (item.evo_extra_episode && !extraEpisode) return null;
   const selectedKind = String(item.kind || '');
   const kind = selectedKind === 'series' ? 'series' : ['movie', 'show'].includes(selectedKind) ? 'movie' : '';
   if (!kind) return null;
   const mediaId = String(selectedKind === 'series'
     ? (item.stream_id ?? item.id ?? item.episode_id ?? '')
     : (item.stream_id ?? item.vod_id ?? item.id ?? ''));
-  if (!/^\d{1,20}$/.test(mediaId)) return null;
+  if (!(extraEpisode ? /^[a-z0-9-]{3,128}$/i.test(mediaId) : /^\d{1,20}$/.test(mediaId))) return null;
   const source = selectedKind === 'show' || item.evo_show_kind === 'movie' ? 'show' : kind;
   const homeId = kind === 'series' ? String(item.series_id || state.activeSeries?.series_id || mediaId) : mediaId;
-  if (!/^\d{1,20}$/.test(homeId)) return null;
+  if (!(extraEpisode ? /^tmdb-\d{1,20}$/.test(homeId) : /^\d{1,20}$/.test(homeId))) return null;
   return {
     kind, mediaId, homeId,
     title: String(kind === 'series' ? (item.title || item.episodeTitle || item.name || '') : (item.name || item.title || '')).slice(0, 160),
@@ -3570,7 +3573,7 @@ function mapHomeCatalog(items, kind, metrics) {
   const unique = new Map();
   for (const item of [...(Array.isArray(items) ? items : []), ...metricItems]) {
     const id = String(kind === 'series' ? (item.series_id ?? item.id ?? '') : (item.stream_id ?? item.id ?? ''));
-    if (/^\d{1,20}$/.test(id) && !unique.has(id)) unique.set(id, item);
+    if ((/^\d{1,20}$/.test(id) || (kind === 'series' && item.extraSeries === true && /^tmdb-\d{1,20}$/.test(id))) && !unique.has(id)) unique.set(id, item);
   }
   return [...unique.values()].map(raw => {
     const id = String(kind === 'series' ? (raw.series_id ?? raw.id ?? '') : (raw.stream_id ?? raw.id ?? ''));
@@ -3583,10 +3586,11 @@ function mapHomeCatalog(items, kind, metrics) {
     return {
       id,
       kind,
+      extraSeries: metric.extraSeries === true,
       title,
       poster,
       backdrop: distinctAnimation ? '' : firstHomeImage(raw.backdrop, raw.backdrop_path, raw.backdropPath, raw.info?.backdrop_path, raw.info?.backdropPath),
-      synopsis: synopsisText(raw),
+      synopsis: synopsisText(raw) || String(metric.synopsis || ''),
       trailer: trailerFrom(raw),
       extension: String(raw.container_extension || metric.extension || 'mp4'),
       addedAt: Number(metric.addedAt ?? metric.updatedAt ?? raw.addedAt ?? raw.updatedAt) || 0,
@@ -3595,9 +3599,10 @@ function mapHomeCatalog(items, kind, metrics) {
       ratingVotes: Number(metric.ratingVotes) || 0,
       ratingScore: Number(metric.ratingScore) || 0,
       ratingTrophies: Number(metric.ratingTrophies) || 0,
+      mappedEpisodeCount: Number(metric.mappedEpisodeCount || 0),
       raw,
     };
-  }).filter(item => /^\d{1,20}$/.test(item.id) && item.title);
+  }).filter(item => (/^\d{1,20}$/.test(item.id) || item.extraSeries === true) && item.title);
 }
 
 function sortHomeMostWatched(items) {
@@ -3665,6 +3670,7 @@ function homeCatalogItem(item) {
   if (item.kind === 'series') {
     return {
       ...(item.raw || {}), kind: 'series', series_id: item.id, stream_id: item.id, evo_home_series: true,
+      ...(item.extraSeries ? { evo_extra_series: true, sourceProvider: 'pixeldrain' } : {}),
       name: item.title, cover: item.poster, stream_icon: item.poster,
       tmdbPosterUrl: item.tmdbPosterUrl || '', tmdbBackdropUrl: item.tmdbFeatureImageUrl || '',
       plot: item.synopsis || item.raw?.plot || '', mappedEpisodeCount: Number(item.mappedEpisodeCount || item.raw?.mappedEpisodeCount || 0),
@@ -3714,9 +3720,10 @@ async function openHomeItem(item) {
   }
   if (!['movie', 'series'].includes(item.kind)) { openItem(homeCatalogItem(item)); return; }
   const session = state.session;
-  if (item.kind === 'series') await enterSeriesView(false);
+  if (item.extraSeries === true) await enterExtraView('extras', 'series-extra');
+  else if (item.kind === 'series') await enterSeriesView(false);
   else await enterMovieView(false);
-  if (!session || state.session !== session || state.activeSection !== (item.kind === 'series' ? 'series' : 'movies')) return;
+  if (!session || state.session !== session || state.activeSection !== (item.extraSeries ? 'extras' : item.kind === 'series' ? 'series' : 'movies')) return;
   elements.category.value = ALL_CATEGORY;
   applyFilters();
   const catalogItem = homeCatalogItem(item.kind === 'series' && item.continueWatching ? { ...item, id: item.homeId } : item);
@@ -3735,7 +3742,8 @@ async function openHomeItem(item) {
 
 function createHomeCard(item, index) {
   const card = document.createElement('article');
-  card.className = 'home-media-card'; card.tabIndex = 0; card.setAttribute('role', 'button');
+  card.className = `home-media-card${item === state.homeSelection ? ' is-selected' : ''}`;
+  card.tabIndex = 0; card.setAttribute('role', 'button');
   card.setAttribute('aria-label', `Abrir ${item.title || 'conte\u00fado'}`);
   const poster = document.createElement('span'); poster.className = 'home-card-poster';
   const image = document.createElement('img'); image.alt = ''; image.loading = 'lazy'; image.decoding = 'async';
@@ -3743,8 +3751,13 @@ function createHomeCard(item, index) {
   if (!assignImageSource(image, firstHomeImage(item.poster))) image.src = fallback;
   image.addEventListener('error', () => { image.src = fallback; }, { once: true });
   const play = document.createElement('span'); play.className = 'poster-play'; poster.append(image, play);
+  let visual = poster;
   if (!item.continueWatching && item.kind !== 'news') {
-    const rank = document.createElement('strong'); rank.className = 'home-rank'; rank.textContent = String(index + 1); poster.append(rank);
+    const rank = document.createElement('strong'); rank.className = 'home-rank'; rank.textContent = String(index + 1);
+    if (state.homeTab === 'topRated') {
+      visual = document.createElement('span'); visual.className = 'home-card-visual';
+      visual.append(rank, poster);
+    } else poster.append(rank);
   }
   const copy = document.createElement('span'); copy.className = 'home-card-copy';
   const title = document.createElement('strong'); title.textContent = item.title || 'Conte\u00fado EVOTV';
@@ -3758,7 +3771,7 @@ function createHomeCard(item, index) {
     episodeCount.textContent = `Série · ${item.mappedEpisodeCount} episódios`;
     copy.append(episodeCount);
   }
-  card.append(poster, copy);
+  card.append(visual, copy);
   const activate = () => { state.homeSelection = item; renderHome(); };
   card.addEventListener('click', activate);
   card.addEventListener('keydown', event => { if (['Enter', ' '].includes(event.key)) { event.preventDefault(); activate(); } });
@@ -3804,7 +3817,7 @@ function renderHome() {
   if (!items.includes(state.homeSelection)) state.homeSelection = items[0] || null;
   const root = document.createElement('div');
   const featureShowcase = ['continueWatching', 'newItems'].includes(active.key);
-  root.className = `home-dashboard${featureShowcase ? ' is-feature-showcase' : ''}${active.key === 'continueWatching' ? ' is-continue-watching' : ''}${active.key === 'newItems' ? ' is-news-showcase' : ''}`;
+  root.className = `home-dashboard${featureShowcase ? ' is-feature-showcase' : ''}${active.key === 'continueWatching' ? ' is-continue-watching' : ''}${active.key === 'newItems' ? ' is-news-showcase' : ''}${active.key === 'topRated' ? ' is-top-rated' : ''}`;
   const sectionNavigation = document.createElement('div'); sectionNavigation.className = 'home-section-navigation';
   const sectionTitle = document.createElement('p'); sectionTitle.className = 'home-section-title'; sectionTitle.textContent = active.title;
   const tabs = document.createElement('nav'); tabs.className = 'home-tabs'; tabs.setAttribute('aria-label', 'Se\u00e7\u00f5es da Home');
@@ -3839,6 +3852,7 @@ function renderHome() {
   }
   elements.grid.replaceChildren(root);
   elements.grid.classList.add('home-mode'); elements.grid.classList.remove('list-view', 'game-mode');
+  elements.grid.classList.toggle('home-top-rated', active.key === 'topRated');
   stopHomeCarousel();
   if (items.length > 1) {
     state.homeCarouselTimer = window.setInterval(() => {
@@ -3990,7 +4004,10 @@ async function enterHomeView() {
     // cruza esses IDs com o índice IPTV completo; baixar a primeira página do catálogo
     // aqui deixava itens fora dos primeiros 60 dependentes de snapshots antigos.
     const movieCatalog = mapHomeCatalog(moviesRaw, 'movie', metrics.movies || []);
-    const seriesCatalog = mapHomeCatalog(seriesRaw, 'series', metrics.series || []);
+    const seriesCatalog = mapHomeCatalog(seriesRaw, 'series', [...(metrics.series || []),
+      ...continuingRows.filter(item => item.kind === 'series' && item.extraSeries === true).map(item => ({
+        ...item, id: item.homeId, plays: 0,
+      }))]);
     const movies = sortHomeMostWatched(movieCatalog);
     const series = sortHomeMostWatched(seriesCatalog);
     const topRatedMovies = sortHomeBestRated(mapHomeCatalog(moviesRaw, 'movie', metrics.topRatedMovies || []));
@@ -4002,6 +4019,7 @@ async function enterHomeView() {
       const catalog = catalogByKey.get(`${kind}:${homeId}`) || {};
       return {
         ...catalog, id: String(raw.id || ''), homeId, kind, source: String(raw.source || kind),
+        extraSeries: raw.extraSeries === true || catalog.extraSeries === true,
         title: String(catalog.title || raw.title || raw.episodeTitle || ''), episodeTitle: String(raw.episodeTitle || ''),
         poster: kind === 'series' && seriesArtworkAlias(catalog.title || raw.title) === 'sea-of-love'
           ? '' : firstHomeImage(catalog.poster, raw.poster),
@@ -4009,9 +4027,23 @@ async function enterHomeView() {
         plays: Math.max(1, Number(raw.profilePlays) || Number(catalog.plays) || 0), continueWatching: true,
         extension: String(raw.extension || catalog.extension || 'mp4'),
       };
-    }).filter(item => /^\d{1,20}$/.test(item.id) && /^\d{1,20}$/.test(item.homeId));
+    }).filter(item => (/^\d{1,20}$/.test(item.id) && /^\d{1,20}$/.test(item.homeId))
+      || (item.extraSeries && /^[a-z0-9-]{3,128}$/i.test(item.id) && /^tmdb-\d{1,20}$/.test(item.homeId)));
     await Promise.allSettled(continueWatching.map(async item => {
       if (item.kind === 'series') {
+        if (item.extraSeries) {
+          const result = await api.extraSeriesEpisodes(state.auth, state.session, item.homeId);
+          if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return;
+          const episodes = Array.isArray(result.episodes) ? result.episodes : [];
+          const episode = episodes.find(candidate => String(candidate.id) === item.id);
+          if (!episode || episode.maintenance) throw new Error('EXTRA_EPISODE_UNAVAILABLE');
+          item.mappedEpisodeCount = episodes.length;
+          item.episodeTitle = String(episode.name || item.episodeTitle || '').trim();
+          item.season = String(episode.season || '1');
+          item.episodeNumber = Number(episode.number) || '';
+          item.continueEpisodeLabel = `Temporada ${item.season} · Episódio ${item.episodeNumber || '?'}${item.episodeTitle ? ` · ${item.episodeTitle}` : ''}`;
+          return;
+        }
         let details = null;
         for (let attempt = 0; attempt < 1 && !details; attempt += 1) {
           details = await postBackendJson('/api/tv', idToken, {
