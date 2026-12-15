@@ -7,7 +7,7 @@
   <title>EVOTV · Painel Administrativo</title>
   <link rel="icon" type="image/x-icon" href="assets/evotv.ico">
   <link rel="shortcut icon" type="image/x-icon" href="assets/evotv.ico">
-  <link rel="stylesheet" href="styles.css?v=20261214-series-extra">
+  <link rel="stylesheet" href="styles.css?v=20261214-extra-movies-maintenance">
 </head>
 <body>
   <header class="topbar">
@@ -86,12 +86,29 @@
       <p id="extra-series-status" class="extra-series-status" role="status" aria-live="polite"></p>
       <div id="extra-series-preview" hidden>
         <div class="extra-series-summary"><img id="extra-series-cover" alt="Capa da série"><div><h3 id="extra-series-name"></h3><p id="extra-series-synopsis"></p><small id="extra-series-count"></small></div></div>
+        <label class="extra-series-category">Categoria em Séries Extra<input id="extra-series-category" type="text" list="extra-series-category-suggestions" maxlength="64" placeholder="Comédia, Legendados, Geral..." required><datalist id="extra-series-category-suggestions"></datalist><small>O TMDB sugere gêneros; você pode escrever outra categoria. Ex.: Séries Extra | Comédia.</small></label>
         <div class="extra-series-setup"><label>Temporada<input id="extra-series-season" type="number" min="0" max="99" value="1"></label><label>Quantidade de episódios<input id="extra-series-episode-count" type="number" min="1" max="1000" placeholder="Ex.: 8"></label><button id="extra-series-create" type="button" class="secondary">Montar campos</button></div>
         <div id="extra-series-episodes" class="extra-series-episodes"></div>
-        <footer class="actions"><span>Somente episódios com link serão publicados.</span><button id="extra-series-save" type="button">Publicar Série Extra</button></footer>
+        <footer class="actions"><span>Episódios em manutenção aparecem na lista, sem reprodução.</span><button id="extra-series-save" type="button">Publicar Série Extra</button></footer>
       </div>
       <div class="catalog-heading"><div class="catalog-summary"><h3>Séries Extra publicadas</h3><strong id="extra-series-total" class="catalog-total"></strong></div></div>
       <div id="extra-series-catalog" class="reelshort-catalog"></div>
+    </section>
+    <section id="extra-movies-panel" class="panel module-content" hidden>
+      <div class="editor-heading"><div><h2>Filmes Extra</h2><p>Busque o filme no TMDB, escolha a categoria e cadastre um link público MP4 do Pixeldrain. O arquivo deve permitir reprodução no PWA.</p></div></div>
+      <form id="extra-movies-lookup" class="extra-series-lookup">
+        <label>Link ou ID do filme no TMDB<input id="extra-movies-tmdb" type="text" placeholder="https://www.themoviedb.org/movie/ID" maxlength="300" required></label>
+        <button id="extra-movies-search" type="submit">Buscar no TMDB</button>
+      </form>
+      <p id="extra-movies-status" class="extra-series-status" role="status" aria-live="polite"></p>
+      <div id="extra-movies-preview" hidden>
+        <div class="extra-series-summary"><img id="extra-movies-cover" alt="Capa do filme"><div><h3 id="extra-movies-name"></h3><p id="extra-movies-synopsis"></p></div></div>
+        <label class="extra-series-category">Categoria em Filmes Extra<input id="extra-movies-category" type="text" list="extra-movies-category-suggestions" maxlength="64" placeholder="Ação, Legendados, Geral..." required><datalist id="extra-movies-category-suggestions"></datalist><small>O TMDB sugere gêneros; você pode digitar qualquer categoria.</small></label>
+        <label class="extra-series-category">Link MP4 do filme no Pixeldrain<input id="extra-movies-url" type="text" maxlength="1200" placeholder="https://pixeldrain.com/api/file/ID" required><small>Aceita /api/file/ID, /u/ID ou o código iframe. Arquivos MKV são recusados.</small></label>
+        <footer class="actions"><span>Um filme usa um único link de reprodução.</span><button id="extra-movies-save" type="button">Publicar Filme Extra</button></footer>
+      </div>
+      <div class="catalog-heading"><div class="catalog-summary"><h3>Filmes Extra cadastrados</h3><strong id="extra-movies-total" class="catalog-total"></strong></div></div>
+      <div id="extra-movies-catalog" class="reelshort-catalog"></div>
     </section>
   </main>
   <template id="card-template">
@@ -121,6 +138,6 @@
       <img class="download-image-preview" data-download-preview alt="Prévia da aplicação">
     </article>
   </template>
-  <script type="module" src="app.js?v=20261214-series-extra"></script>
+  <script type="module" src="app.js?v=20261214-extra-movies-maintenance"></script>
 </body>
 </html>

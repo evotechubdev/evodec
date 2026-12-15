@@ -873,6 +873,9 @@ body.catalog-page .media-content .status { margin: 10px 0 0; color: #727a87; fon
 .episode-button { width: 100%; min-height: 96px; display: grid; grid-template-columns: 152px minmax(0, 1fr) 31px; align-items: center; gap: 14px; padding: 8px 14px 8px 8px; border: 1px solid var(--pc-line); border-radius: 12px; overflow: hidden; color: #fff; background: #14171c; cursor: pointer; text-align: left; transition: .2s; }
 .episode-button:hover { border-color: rgba(0,174,255,.45); background: #1a1e25; transform: translateX(2px); }
 .episode-button:hover .episode-thumbnail img { transform: scale(1.045); filter: brightness(1.06); }
+.episode-row.is-maintenance .episode-button { opacity: .68; cursor: default; }
+.episode-row.is-maintenance .episode-button:hover { border-color: var(--pc-line); background: #14171c; transform: none; }
+.episode-row.is-maintenance .episode-play { display: none; }
 .episode-thumbnail { position: relative; width: 152px; aspect-ratio: 16 / 9; display: block; overflow: hidden; border-radius: 9px; background: linear-gradient(135deg, #202630, #11151b); }
 .episode-thumbnail img { width: 100%; height: 100%; display: block; object-fit: cover; transition: transform .25s ease, filter .25s ease; }
 .episode-thumbnail.is-fallback img { filter: saturate(.65) brightness(.72); }

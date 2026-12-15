@@ -114,6 +114,8 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .extra-series-summary img { width: 118px; height: 170px; border-radius: 9px; object-fit: cover; background: #131b29; }
 .extra-series-summary h3 { margin: 0 0 8px; font-size: 21px; }
 .extra-series-summary small { display: block; margin-top: 10px; color: #8cecff; }
+.extra-series-category { display: grid; gap: 7px; width: min(460px, 100%); margin-bottom: 18px; }
+.extra-series-category small { color: #8e9aac; font-size: 11px; }
 .extra-series-setup { display: grid; grid-template-columns: 130px 190px auto; align-items: end; justify-content: start; gap: 12px; margin-bottom: 18px; }
 .extra-series-episodes { display: grid; gap: 8px; max-height: 600px; overflow-y: auto; padding-right: 5px; }
 .extra-series-season { position: sticky; z-index: 1; top: 0; margin: 12px 0 0; padding: 9px 12px; color: #8cecff; background: #0d1825; }
@@ -122,6 +124,11 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .extra-series-episode strong { display: block; font-size: 12px; }
 .extra-series-episode small { display: block; margin-top: 4px; color: #8e9aac; font-size: 11px; }
 .extra-series-episode input { min-width: 0; height: 40px; font-size: 12px; }
+.extra-series-maintenance { grid-column: 3; display: flex; align-items: center; gap: 8px; color: #ffd36e; font-size: 12px; }
+.extra-series-maintenance input { width: 16px; height: 16px; min-height: 0; accent-color: #ffd36e; }
+.extra-series-link:disabled { opacity: .45; }
+#extra-series-catalog .reelshort-card-actions, #extra-movies-catalog .reelshort-card-actions { flex-wrap: wrap; }
+#extra-series-catalog .streaming-editor, #extra-movies-catalog .streaming-editor { flex-basis: 100%; }
 #extra-series-preview .actions { margin-top: 16px; }
 #status { color: #b8c4d4; font-size: 13px; }
 .error { color: #ff9cac !important; }
@@ -148,6 +155,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   .extra-series-setup button { grid-column: 1 / -1; }
   .extra-series-episode { grid-template-columns: 64px minmax(0, 1fr); }
   .extra-series-episode input { grid-column: 1 / -1; }
+  .extra-series-maintenance { grid-column: 1 / -1; }
 }
 
 body:not(.authenticated) .topbar { display: none; }

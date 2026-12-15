@@ -71,6 +71,7 @@ export class EvoAuthApi {
       params.set('compact', '1');
       params.set('paged', '1');
       params.set('category', text(options.category).slice(0, 64));
+      if (options.submenu) params.set('submenu', text(options.submenu).slice(0, 32));
       params.set('page', String(clamp(integer(options.page, 1), 1, 100000)));
       params.set('limit', String(clamp(integer(options.limit, 48), 1, 60)));
       params.set('query', text(options.query).slice(0, 100));

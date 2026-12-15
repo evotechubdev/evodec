@@ -5,7 +5,7 @@ const LOGIN_DOMAIN = 'evotv.com.br';
 const BACKEND = 'https://multimideas-evo-backend.onrender.com';
 const RELAY_JOB_PREFIX = 'cloudflare:';
 const BACKEND_JOB_PREFIX = 'backend:';
-const MODULE_LOADERS = { 'home-news': loadNewsModule, 'extra-reelshort': loadReelShortModule, 'extra-series': loadExtraSeriesModule, 'site-downloads': loadDownloadsModule };
+const MODULE_LOADERS = { 'home-news': loadNewsModule, 'extra-reelshort': loadReelShortModule, 'extra-series': loadExtraSeriesModule, 'extra-movies': loadExtraMoviesModule, 'site-downloads': loadDownloadsModule };
 const $ = selector => document.querySelector(selector);
 let token = '';
 let items = [];
@@ -16,6 +16,8 @@ let downloads = [];
 let reelShortCatalog = [];
 let extraSeriesPreview = null;
 let extraSeriesDraft = new Map();
+let extraSeriesMaintenance = new Set();
+let extraMoviePreview = null;
 let relayOnline = false;
 let relayImportController = null;
 
@@ -193,6 +195,7 @@ function hideModulePanels() {
   $('#news-editor-panel').hidden = true;
   $('#reelshort-panel').hidden = true;
   $('#extra-series-panel').hidden = true;
+  $('#extra-movies-panel').hidden = true;
   $('#downloads-panel').hidden = true;
 }
 function reelShortLinks() {
@@ -421,24 +424,55 @@ function renderExtraSeriesCatalog(series) {
     const copy = document.createElement('div');
     copy.className = 'reelshort-copy';
     const title = document.createElement('strong'); title.textContent = item.name;
-    const count = document.createElement('span'); count.textContent = `${item.totalEpisodes} episódio(s) · TMDB ${item.tmdbId}`;
+    const count = document.createElement('span'); count.textContent = `${item.totalEpisodes} episódio(s) · ${item.category || 'Geral'} · TMDB ${item.tmdbId}${item.disabled ? ' · Desabilitada' : ''}`;
     copy.append(title, count);
     const actions = document.createElement('div'); actions.className = 'reelshort-card-actions';
+    const categoryEditor = document.createElement('div'); categoryEditor.className = 'streaming-editor';
+    const categoryInput = document.createElement('input'); categoryInput.type = 'text'; categoryInput.maxLength = 64;
+    categoryInput.value = item.category || 'Geral'; categoryInput.setAttribute('aria-label', `Categoria de ${item.name}`);
+    const saveCategory = document.createElement('button'); saveCategory.className = 'secondary'; saveCategory.type = 'button'; saveCategory.textContent = 'Salvar categoria';
+    saveCategory.addEventListener('click', async () => {
+      const category = categoryInput.value.trim();
+      if (!category) { extraSeriesStatus('Informe a categoria desta série.', 'error'); return; }
+      saveCategory.disabled = true;
+      try {
+        await request(`/api/admin/extra-series/${encodeURIComponent(item.id)}/category`, {
+          method: 'PATCH', body: JSON.stringify({ category }),
+        });
+        const data = await request('/api/admin/extra-series');
+        renderExtraSeriesCatalog(data.series || []);
+        extraSeriesStatus(`Categoria de ${item.name} atualizada.`, 'success');
+      } catch (error) { extraSeriesStatus(error.message, 'error'); saveCategory.disabled = false; }
+    });
+    categoryEditor.append(categoryInput, saveCategory);
     const edit = document.createElement('button'); edit.className = 'secondary'; edit.type = 'button'; edit.textContent = 'Editar links';
     edit.addEventListener('click', () => { $('#extra-series-tmdb').value = String(item.tmdbId); void lookupExtraSeries(); });
+    const visibility = document.createElement('button'); visibility.className = 'secondary'; visibility.type = 'button';
+    visibility.textContent = item.disabled ? 'Habilitar' : 'Desabilitar';
+    visibility.addEventListener('click', async () => {
+      visibility.disabled = true;
+      try {
+        await request(`/api/admin/extra-series/${encodeURIComponent(item.id)}/visibility`, {
+          method: 'PATCH', body: JSON.stringify({ disabled: !item.disabled }),
+        });
+        const data = await request('/api/admin/extra-series');
+        renderExtraSeriesCatalog(data.series || []);
+        extraSeriesStatus(`Série ${item.disabled ? 'habilitada' : 'desabilitada'}.`, 'success');
+      } catch (error) { extraSeriesStatus(error.message, 'error'); visibility.disabled = false; }
+    });
     const remove = document.createElement('button'); remove.className = 'danger'; remove.type = 'button'; remove.textContent = 'Excluir';
     remove.addEventListener('click', async () => {
       if (!confirm(`Excluir ${item.name} e seus links de episódios do catálogo?`)) return;
       remove.disabled = true;
       try {
         await request(`/api/admin/extra-series/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
-        if (extraSeriesPreview?.tmdbId === item.tmdbId) { extraSeriesPreview = null; extraSeriesDraft.clear(); $('#extra-series-preview').hidden = true; }
+        if (extraSeriesPreview?.tmdbId === item.tmdbId) { extraSeriesPreview = null; extraSeriesDraft.clear(); extraSeriesMaintenance.clear(); $('#extra-series-preview').hidden = true; }
         const data = await request('/api/admin/extra-series');
         renderExtraSeriesCatalog(data.series || []);
         extraSeriesStatus('Série Extra excluída.', 'success');
       } catch (error) { extraSeriesStatus(error.message, 'error'); remove.disabled = false; }
     });
-    actions.append(edit, remove);
+    actions.append(categoryEditor, edit, visibility, remove);
     card.append(cover, copy, actions);
     root.append(card);
   }
@@ -467,21 +501,31 @@ function renderExtraSeriesEpisodeFields() {
   for (let number = 1; number <= count; number += 1) {
     const key = `${season}:${number}`;
     const episode = details.get(key);
-    const row = document.createElement('label'); row.className = 'extra-series-episode';
+    const row = document.createElement('div'); row.className = 'extra-series-episode';
     row.dataset.season = String(season); row.dataset.number = String(number);
     const image = document.createElement('img'); image.alt = ''; image.src = episode?.imageUrl || extraSeriesPreview.imageUrl || '';
     const info = document.createElement('span');
     const title = document.createElement('strong'); title.textContent = `E${String(number).padStart(2, '0')} · ${episode?.name || `Episódio ${number}`}`;
     const note = document.createElement('small'); note.textContent = episode?.description || 'Sem sinopse deste episódio no TMDB.';
     info.append(title, note);
-    const input = document.createElement('input'); input.type = 'text'; input.placeholder = 'https://pixeldrain.com/api/file/ID';
+    const input = document.createElement('input'); input.type = 'text'; input.className = 'extra-series-link'; input.placeholder = 'https://pixeldrain.com/api/file/ID';
     input.maxLength = 1200; input.value = extraSeriesDraft.get(key) || '';
+    input.disabled = extraSeriesMaintenance.has(key);
     input.setAttribute('aria-label', `Link do Pixeldrain para temporada ${season}, episódio ${number}`);
     input.addEventListener('input', () => extraSeriesDraft.set(key, input.value.trim()));
-    row.append(image, info, input); root.append(row);
+    const maintenanceLabel = document.createElement('label'); maintenanceLabel.className = 'extra-series-maintenance';
+    const maintenance = document.createElement('input'); maintenance.type = 'checkbox'; maintenance.checked = extraSeriesMaintenance.has(key);
+    maintenance.setAttribute('aria-label', `Episódio ${number} em manutenção`);
+    maintenance.addEventListener('change', () => {
+      input.disabled = maintenance.checked;
+      if (maintenance.checked) extraSeriesMaintenance.add(key);
+      else extraSeriesMaintenance.delete(key);
+    });
+    maintenanceLabel.append(maintenance, document.createTextNode('Em manutenção'));
+    row.append(image, info, input, maintenanceLabel); root.append(row);
   }
   $('#extra-series-save').disabled = false;
-  extraSeriesStatus(`Preencha um link para cada um dos ${count} episódios da temporada ${season}.`, 'success');
+  extraSeriesStatus(`Informe o link MP4 ou marque Em manutenção para cada episódio da temporada ${season}.`, 'success');
 }
 async function lookupExtraSeries() {
   const button = $('#extra-series-search');
@@ -496,8 +540,12 @@ async function lookupExtraSeries() {
     $('#extra-series-name').textContent = data.name;
     $('#extra-series-synopsis').textContent = data.synopsis || 'Sem sinopse no TMDB.';
     $('#extra-series-cover').src = data.imageUrl || '';
-    $('#extra-series-count').textContent = `${data.episodes.length} episódio(s) no TMDB · ${data.linkedEpisodes.length} link(s) já cadastrado(s)`;
+    $('#extra-series-count').textContent = `${data.episodes.length} episódio(s) no TMDB · ${data.linkedEpisodes.length} episódio(s) já cadastrado(s)`;
+    const suggestions = $('#extra-series-category-suggestions');
+    suggestions.replaceChildren(...(data.genres || []).map(name => new Option(name, name)));
+    $('#extra-series-category').value = data.category || data.genres?.[0] || 'Geral';
     extraSeriesDraft = new Map(data.linkedEpisodes.map(item => [`${item.season}:${item.number}`, item.url]));
+    extraSeriesMaintenance = new Set(data.linkedEpisodes.filter(item => item.maintenance).map(item => `${item.season}:${item.number}`));
     const preferredSeason = data.episodes.some(item => item.season === 1) ? 1
       : Number(data.seasons.find(season => data.episodes.some(item => item.season === season)) ?? 1);
     $('#extra-series-season').value = String(preferredSeason);
@@ -509,7 +557,7 @@ async function lookupExtraSeries() {
     $('#extra-series-save').disabled = true;
     if ($('#extra-series-episode-count').value) renderExtraSeriesEpisodeFields();
     else extraSeriesStatus('O TMDB ainda não informa episódios. Defina a quantidade e clique em Montar campos.', 'success');
-  } catch (error) { extraSeriesPreview = null; extraSeriesDraft.clear(); $('#extra-series-preview').hidden = true; extraSeriesStatus(error.message, 'error'); }
+  } catch (error) { extraSeriesPreview = null; extraSeriesDraft.clear(); extraSeriesMaintenance.clear(); $('#extra-series-preview').hidden = true; extraSeriesStatus(error.message, 'error'); }
   finally { button.disabled = false; }
 }
 $('#extra-series-lookup').addEventListener('submit', event => { event.preventDefault(); void lookupExtraSeries(); });
@@ -524,35 +572,153 @@ $('#extra-series-season').addEventListener('change', () => {
   $('#extra-series-episodes').replaceChildren();
   $('#extra-series-save').disabled = true;
   if (numbers.length) renderExtraSeriesEpisodeFields();
-  if (numbers.length) renderExtraSeriesEpisodeFields();
 });
 $('#extra-series-save').addEventListener('click', async () => {
   if (!extraSeriesPreview) return;
+  const category = $('#extra-series-category').value.trim();
+  if (!category) { extraSeriesStatus('Informe a categoria desta série.', 'error'); return; }
   const rows = [...$('#extra-series-episodes').querySelectorAll('.extra-series-episode')];
-  if (!rows.length || rows.some(row => !row.querySelector('input').value.trim())) {
-    extraSeriesStatus('Informe um link para cada episódio da quantidade escolhida.', 'error'); return;
+  if (!rows.length || rows.some(row => !row.querySelector('.extra-series-maintenance input').checked && !row.querySelector('.extra-series-link').value.trim())) {
+    extraSeriesStatus('Informe um link MP4 ou marque Em manutenção para cada episódio.', 'error'); return;
   }
   const season = Number($('#extra-series-season').value);
   const count = rows.length;
-  for (const row of rows) extraSeriesDraft.set(`${row.dataset.season}:${row.dataset.number}`, row.querySelector('input').value.trim());
+  for (const row of rows) {
+    const key = `${row.dataset.season}:${row.dataset.number}`;
+    const maintenance = row.querySelector('.extra-series-maintenance input').checked;
+    extraSeriesDraft.set(key, row.querySelector('.extra-series-link').value.trim());
+    if (maintenance) extraSeriesMaintenance.add(key);
+    else extraSeriesMaintenance.delete(key);
+  }
   for (const key of extraSeriesDraft.keys()) {
     const [storedSeason, number] = key.split(':').map(Number);
-    if (storedSeason === season && number > count) extraSeriesDraft.delete(key);
+    if (storedSeason === season && number > count) { extraSeriesDraft.delete(key); extraSeriesMaintenance.delete(key); }
   }
-  const episodes = [...extraSeriesDraft].filter(([, url]) => url).map(([key, url]) => {
+  const episodes = [...new Set([...extraSeriesDraft.keys(), ...extraSeriesMaintenance])].map(key => {
     const [itemSeason, number] = key.split(':').map(Number);
-    return { season: itemSeason, number, url };
-  });
+    const maintenance = extraSeriesMaintenance.has(key);
+    return { season: itemSeason, number, maintenance, url: maintenance ? '' : extraSeriesDraft.get(key) || '' };
+  }).filter(item => item.maintenance || item.url);
   const button = $('#extra-series-save'); button.disabled = true;
   extraSeriesStatus('Publicando série e episódios…');
   try {
     await request('/api/admin/extra-series', {
-      method: 'POST', body: JSON.stringify({ tmdb: extraSeriesPreview.tmdbId, episodes }),
+      method: 'POST', body: JSON.stringify({ tmdb: extraSeriesPreview.tmdbId, category, episodes }),
     });
     const data = await request('/api/admin/extra-series');
     renderExtraSeriesCatalog(data.series || []);
     extraSeriesStatus(`${episodes.length} episódio(s) publicados com os dados do TMDB.`, 'success');
   } catch (error) { extraSeriesStatus(error.message, 'error'); }
+  finally { button.disabled = false; }
+});
+function extraMovieStatus(value, type = '') {
+  const node = $('#extra-movies-status');
+  node.textContent = value;
+  node.className = `extra-series-status ${type}`.trim();
+}
+function renderExtraMoviesCatalog(movies) {
+  const root = $('#extra-movies-catalog'); root.replaceChildren();
+  $('#extra-movies-total').textContent = String(movies.length);
+  for (const item of movies) {
+    const card = document.createElement('article');
+    const cover = document.createElement('img'); cover.alt = ''; cover.src = item.imageUrl || '';
+    const copy = document.createElement('div'); copy.className = 'reelshort-copy';
+    const title = document.createElement('strong'); title.textContent = item.name;
+    const detail = document.createElement('span');
+    detail.textContent = `${item.category || 'Geral'} · TMDB ${item.tmdbId}${item.disabled ? ' · Desabilitado' : ''}`;
+    copy.append(title, detail);
+    const actions = document.createElement('div'); actions.className = 'reelshort-card-actions';
+    const editor = document.createElement('div'); editor.className = 'streaming-editor';
+    const categoryInput = document.createElement('input'); categoryInput.type = 'text'; categoryInput.maxLength = 64;
+    categoryInput.value = item.category || 'Geral'; categoryInput.setAttribute('aria-label', `Categoria de ${item.name}`);
+    const saveCategory = document.createElement('button'); saveCategory.className = 'secondary'; saveCategory.type = 'button'; saveCategory.textContent = 'Salvar categoria';
+    saveCategory.addEventListener('click', async () => {
+      const category = categoryInput.value.trim();
+      if (!category) { extraMovieStatus('Informe a categoria do filme.', 'error'); return; }
+      saveCategory.disabled = true;
+      try {
+        await request(`/api/admin/extra-movies/${encodeURIComponent(item.id)}/category`, {
+          method: 'PATCH', body: JSON.stringify({ category }),
+        });
+        const data = await request('/api/admin/extra-movies');
+        renderExtraMoviesCatalog(data.movies || []);
+        extraMovieStatus(`Categoria de ${item.name} atualizada.`, 'success');
+      } catch (error) { extraMovieStatus(error.message, 'error'); saveCategory.disabled = false; }
+    });
+    editor.append(categoryInput, saveCategory);
+    const edit = document.createElement('button'); edit.className = 'secondary'; edit.type = 'button'; edit.textContent = 'Editar link';
+    edit.addEventListener('click', () => { $('#extra-movies-tmdb').value = String(item.tmdbId); void lookupExtraMovie(); });
+    const visibility = document.createElement('button'); visibility.className = 'secondary'; visibility.type = 'button';
+    visibility.textContent = item.disabled ? 'Habilitar' : 'Desabilitar';
+    visibility.addEventListener('click', async () => {
+      visibility.disabled = true;
+      try {
+        await request(`/api/admin/extra-movies/${encodeURIComponent(item.id)}/visibility`, {
+          method: 'PATCH', body: JSON.stringify({ disabled: !item.disabled }),
+        });
+        const data = await request('/api/admin/extra-movies');
+        renderExtraMoviesCatalog(data.movies || []);
+        extraMovieStatus(`Filme ${item.disabled ? 'habilitado' : 'desabilitado'}.`, 'success');
+      } catch (error) { extraMovieStatus(error.message, 'error'); visibility.disabled = false; }
+    });
+    const remove = document.createElement('button'); remove.className = 'danger'; remove.type = 'button'; remove.textContent = 'Excluir';
+    remove.addEventListener('click', async () => {
+      if (!confirm(`Excluir ${item.name} do catálogo?`)) return;
+      remove.disabled = true;
+      try {
+        await request(`/api/admin/extra-movies/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
+        const data = await request('/api/admin/extra-movies');
+        renderExtraMoviesCatalog(data.movies || []);
+        if (extraMoviePreview?.tmdbId === item.tmdbId) { extraMoviePreview = null; $('#extra-movies-preview').hidden = true; }
+        extraMovieStatus('Filme Extra excluído.', 'success');
+      } catch (error) { extraMovieStatus(error.message, 'error'); remove.disabled = false; }
+    });
+    actions.append(editor, edit, visibility, remove);
+    card.append(cover, copy, actions); root.append(card);
+  }
+}
+async function loadExtraMoviesModule() {
+  hideModulePanels();
+  $('#page-title').textContent = 'Conteúdo Extra - Filmes Extra';
+  $('#extra-movies-panel').hidden = false;
+  const data = await request('/api/admin/extra-movies');
+  renderExtraMoviesCatalog(data.movies || []);
+}
+async function lookupExtraMovie() {
+  const button = $('#extra-movies-search'); button.disabled = true;
+  extraMovieStatus('Consultando o filme no TMDB…');
+  try {
+    const data = await request('/api/admin/extra-movies/preview', {
+      method: 'POST', body: JSON.stringify({ tmdb: $('#extra-movies-tmdb').value.trim() }),
+    });
+    extraMoviePreview = data;
+    $('#extra-movies-preview').hidden = false;
+    $('#extra-movies-cover').src = data.imageUrl || '';
+    $('#extra-movies-name').textContent = data.name;
+    $('#extra-movies-synopsis').textContent = data.synopsis || 'Sem sinopse no TMDB.';
+    $('#extra-movies-category-suggestions').replaceChildren(...(data.genres || []).map(name => new Option(name, name)));
+    $('#extra-movies-category').value = data.category || data.genres?.[0] || 'Geral';
+    $('#extra-movies-url').value = data.url || '';
+    extraMovieStatus('Confira a categoria e informe o link MP4 do filme.', 'success');
+  } catch (error) { extraMoviePreview = null; $('#extra-movies-preview').hidden = true; extraMovieStatus(error.message, 'error'); }
+  finally { button.disabled = false; }
+}
+$('#extra-movies-lookup').addEventListener('submit', event => { event.preventDefault(); void lookupExtraMovie(); });
+$('#extra-movies-save').addEventListener('click', async () => {
+  if (!extraMoviePreview) return;
+  const category = $('#extra-movies-category').value.trim();
+  const url = $('#extra-movies-url').value.trim();
+  if (!category || !url) { extraMovieStatus('Informe a categoria e o link MP4 do filme.', 'error'); return; }
+  const button = $('#extra-movies-save'); button.disabled = true;
+  extraMovieStatus('Publicando filme…');
+  try {
+    await request('/api/admin/extra-movies', {
+      method: 'POST', body: JSON.stringify({ tmdb: extraMoviePreview.tmdbId, category, url }),
+    });
+    const data = await request('/api/admin/extra-movies');
+    renderExtraMoviesCatalog(data.movies || []);
+    extraMovieStatus('Filme Extra publicado com dados do TMDB.', 'success');
+  } catch (error) { extraMovieStatus(error.message, 'error'); }
   finally { button.disabled = false; }
 });
 async function runKiss18Import(links) {
@@ -787,5 +953,5 @@ $('#publish-downloads').addEventListener('click', async () => {
 });
 $('#logout').addEventListener('click', async () => {
   await cancelActiveImport({ quiet: true });
-  token = ''; items = []; downloads = []; modules = []; reelShortCatalog = []; extraSeriesPreview = null; extraSeriesDraft.clear(); currentImportJob = ''; document.body.classList.remove('authenticated'); hideModulePanels(); $('#module-navigation').hidden = true; $('#module-select').replaceChildren(new Option('Home', '')); $('#logout').hidden = true; $('#login-panel').hidden = false; $('#page-title').textContent = 'Home'; $('#reelshort-search').value = ''; $('#reelshort-category-filter').value = ''; $('#extra-series-tmdb').value = ''; $('#extra-series-preview').hidden = true; $('#extra-series-episodes').replaceChildren(); $('#extra-series-catalog').replaceChildren(); extraSeriesStatus(''); clearCredentials(); preventSilentCredentialAccess(); message();
+  token = ''; items = []; downloads = []; modules = []; reelShortCatalog = []; extraSeriesPreview = null; extraSeriesDraft.clear(); extraSeriesMaintenance.clear(); extraMoviePreview = null; currentImportJob = ''; document.body.classList.remove('authenticated'); hideModulePanels(); $('#module-navigation').hidden = true; $('#module-select').replaceChildren(new Option('Home', '')); $('#logout').hidden = true; $('#login-panel').hidden = false; $('#page-title').textContent = 'Home'; $('#reelshort-search').value = ''; $('#reelshort-category-filter').value = ''; $('#extra-series-tmdb').value = ''; $('#extra-series-preview').hidden = true; $('#extra-series-episodes').replaceChildren(); $('#extra-series-catalog').replaceChildren(); $('#extra-movies-tmdb').value = ''; $('#extra-movies-preview').hidden = true; $('#extra-movies-catalog').replaceChildren(); extraSeriesStatus(''); extraMovieStatus(''); clearCredentials(); preventSilentCredentialAccess(); message();
 });
