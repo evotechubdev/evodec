@@ -3529,12 +3529,19 @@ function stopHomeCarousel() {
   state.homeCarouselTimer = 0;
 }
 
+function homeBackgroundImage(item) {
+  const candidates = [item?.tmdbBackgroundImageUrl, item?.tmdbFeatureImageUrl,
+    item?.featureImageUrl, item?.backdrop, item?.poster];
+  return candidates.map(value => firstHomeImage(value))
+    .find(url => url && !item?.backgroundFailedUrls?.has(url)) || '';
+}
+
 function setHomeBackground(item = null) {
   const shell = elements.appScreen;
   if (!shell) return;
   let layer = shell.querySelector(':scope > .home-selection-backdrop');
   const url = state.activeSection === 'home' && ['movies', 'series', 'topRated'].includes(state.homeTab)
-    ? firstHomeImage(item?.tmdbBackgroundImageUrl) : '';
+    ? homeBackgroundImage(item) : '';
   if (!url) { if (layer) layer.hidden = true; return; }
   if (!layer) {
     layer = document.createElement('div'); layer.className = 'home-selection-backdrop'; layer.hidden = true;
@@ -3546,9 +3553,14 @@ function setHomeBackground(item = null) {
     layer.hidden = true;
     image.onload = () => {
       if (state.activeSection === 'home' && ['movies', 'series', 'topRated'].includes(state.homeTab)
-        && state.homeSelection?.tmdbBackgroundImageUrl === url) layer.hidden = false;
+        && state.homeSelection === item && homeBackgroundImage(item) === url) layer.hidden = false;
     };
-    image.onerror = () => { layer.hidden = true; };
+    image.onerror = () => {
+      layer.hidden = true;
+      item.backgroundFailedUrls ||= new Set();
+      item.backgroundFailedUrls.add(url);
+      if (state.homeSelection === item) setHomeBackground(item);
+    };
     image.src = url;
   }
   if (image.complete && image.naturalWidth > 0) layer.hidden = false;
@@ -4000,8 +4012,8 @@ async function hydrateHomeBackgroundArtwork(item, generation) {
   const imageUrl = await api.homeBackgroundArtwork(state.auth, state.session, item.kind, id, used).catch(() => '');
   if (generation !== state.homeLoadGeneration || state.activeSection !== 'home' || !state.session) return '';
   if (imageUrl && !used.includes(imageUrl)) item.tmdbBackgroundImageUrl = imageUrl;
-  if (state.homeSelection === item && item.tmdbBackgroundImageUrl) setHomeBackground(item);
-  return item.tmdbBackgroundImageUrl || '';
+  if (state.homeSelection === item) setHomeBackground(item);
+  return homeBackgroundImage(item);
 }
 
 function preloadHomeImage(url) {

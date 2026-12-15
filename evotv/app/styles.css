@@ -240,8 +240,8 @@ body.catalog-page .pc-app-shell {
 }
 .home-selection-backdrop { position: absolute; z-index: 0; inset: 0; overflow: hidden; pointer-events: none; background: #080d15; }
 .home-selection-backdrop[hidden] { display: none; }
-.home-selection-backdrop img { width: 100%; height: 100%; display: block; object-fit: cover; object-position: center; opacity: .58; filter: blur(3px) saturate(.86); transform: scale(1.025); }
-.home-selection-backdrop::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(5,8,13,.78), rgba(5,8,13,.56) 55%, rgba(5,8,13,.72)), linear-gradient(0deg, rgba(5,8,13,.65), transparent 32%, rgba(5,8,13,.38)); }
+.home-selection-backdrop img { width: 100%; height: 100%; display: block; object-fit: cover; object-position: center; }
+.home-selection-backdrop::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(5,8,13,.45), rgba(5,8,13,.32) 55%, rgba(5,8,13,.4)), linear-gradient(0deg, rgba(5,8,13,.3), transparent 32%, rgba(5,8,13,.18)); }
 
 .pc-sidebar {
   position: relative;
