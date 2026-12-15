@@ -26,7 +26,7 @@ const HOME_CARD_LIMIT = 5;
 const MEDIA_BACKEND_URL = APP_BACKEND_URL;
 const MEDIA_PROXY_ORIGIN = 'https://evotv-media-relay.evotechubdev.workers.dev';
 const TICKET_TIMEOUT_MS = 45_000;
-const MOVIE_TICKET_TIMEOUT_MS = 60_000;
+const MOVIE_TICKET_TIMEOUT_MS = 90_000;
 const APPLE_MOBILE_DEVICE = /iPhone|iPad|iPod/i.test(navigator.userAgent)
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const LINK_BRIDGE_PROBE_TIMEOUT_MS = APPLE_MOBILE_DEVICE ? 2_500 : 3_000;
@@ -80,7 +80,7 @@ const state = {
   view: storedView, auth: null, account: null, session: null, pendingProfile: 0,
   busy: false, adultView: false, profileSettings: null, parentalSettings: null,
   parentalMode: 'settings', sessionWatcher: null, sessionWatcherRetry: 0, noticeTimer: null, rememberDevice: true, extrasMenuOpen: false,
-  homeData: null, homeTab: '', homeSelection: null, homeLoadGeneration: 0, homeCarouselTimer: 0,
+  homeData: null, homeTab: '', homeSelection: null, homeLoadGeneration: 0, homeSelectionRequest: 0, homeCarouselTimer: 0,
   favorites: new Set(),
 };
 
@@ -417,9 +417,7 @@ async function refreshHomeFromServer(tab = state.homeTab) {
   await enterHomeView();
   const rows = homeRows();
   if (state.activeSection !== 'home' || !rows.some(row => row.key === tab)) return;
-  state.homeTab = tab;
-  state.homeSelection = rows.find(row => row.key === tab)?.items?.[0] || null;
-  renderHome();
+  await selectHomeSelection(rows.find(row => row.key === tab)?.items?.[0] || null, tab);
 }
 
 async function saveRating(kind, rating) {
@@ -3098,11 +3096,17 @@ async function openMediaWithLinkBridge(source, signal, contentItem = state.selec
   const defaultExtension = providerKind === 'live' ? 'ts' : 'mp4';
   const requestedExtension = String(contentItem?.container_extension || defaultExtension)
     .trim().toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8) || defaultExtension;
-  const requestId = linkBridgeRequestId(mediaKind);
-  const response = await linkBridgeMessage(`evotv-resolved-${mediaKind}-url`, requestId, {
-    type: `evotv-resolve-${mediaKind}-url`, requestId, mediaId,
-    mediaExtension: requestedExtension, providerKind, openPlayer: true,
-  }, signal, LINK_BRIDGE_REQUEST_TIMEOUT_MS);
+  let response;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const requestId = linkBridgeRequestId(mediaKind);
+    response = await linkBridgeMessage(`evotv-resolved-${mediaKind}-url`, requestId, {
+      type: `evotv-resolve-${mediaKind}-url`, requestId, mediaId,
+      mediaExtension: requestedExtension, providerKind, openPlayer: true,
+    }, signal, LINK_BRIDGE_REQUEST_TIMEOUT_MS);
+    if (response?.ok || response?.error !== 'PROVIDER_TIMEOUT' || attempt === 2) break;
+    await new Promise(resolve => window.setTimeout(resolve, 750 * (attempt + 1)));
+    if (signal?.aborted) throw new DOMException('A operacao foi cancelada.', 'AbortError');
+  }
   if (!response?.ok) {
     const failure = new Error(String(response?.error || 'LINK_BRIDGE_FAILED'));
     failure.code = String(response?.error || 'LINK_BRIDGE_FAILED');
@@ -3492,7 +3496,7 @@ function stopSessionWatcher() {
 
 function endLocalProfile() {
   stopSessionWatcher();
-  stopHomeCarousel(); state.homeLoadGeneration += 1; state.homeData = null; state.homeSelection = null;
+  stopHomeCarousel(); state.homeLoadGeneration += 1; state.homeSelectionRequest += 1; state.homeData = null; state.homeSelection = null;
   setHomeBackground();
   stopPlayback(); stopAllMiniLivePlayers(); stopAllOwnLiveScreens();
   void playbackProgress.flushRemote();
@@ -3557,7 +3561,7 @@ function setHomeBackground(item = null) {
   if (!shell) return;
   let layer = shell.querySelector(':scope > .home-selection-backdrop');
   const url = state.activeSection === 'home' && ['movies', 'series', 'topRated'].includes(state.homeTab)
-    ? homeBackgroundImage(item) : '';
+    && item?.homeVisualsReady ? item.homeReadyBackgroundUrl : '';
   if (!url) { if (layer) layer.hidden = true; return; }
   if (!layer) {
     layer = document.createElement('div'); layer.className = 'home-selection-backdrop'; layer.hidden = true;
@@ -3569,13 +3573,11 @@ function setHomeBackground(item = null) {
     layer.hidden = true;
     image.onload = () => {
       if (state.activeSection === 'home' && ['movies', 'series', 'topRated'].includes(state.homeTab)
-        && state.homeSelection === item && homeBackgroundImage(item) === url) layer.hidden = false;
+        && state.homeSelection === item && item.homeReadyBackgroundUrl === url) layer.hidden = false;
     };
     image.onerror = () => {
       layer.hidden = true;
-      item.backgroundFailedUrls ||= new Set();
-      item.backgroundFailedUrls.add(url);
-      if (state.homeSelection === item) setHomeBackground(item);
+      item.homeReadyBackgroundUrl = '';
     };
     image.src = url;
   }
@@ -3801,9 +3803,9 @@ function createHomeCard(item, index) {
   card.tabIndex = 0; card.setAttribute('role', 'button');
   card.setAttribute('aria-label', `Abrir ${item.title || 'conte\u00fado'}`);
   const poster = document.createElement('span'); poster.className = 'home-card-poster';
-  const image = document.createElement('img'); image.alt = ''; image.loading = 'lazy'; image.decoding = 'async';
+  const image = document.createElement('img'); image.alt = ''; image.loading = 'eager'; image.decoding = 'async';
   const fallback = item.source === 'show' ? './assets/fallback-shows.png' : './assets/media-placeholder.svg';
-  if (!assignImageSource(image, firstHomeImage(item.poster))) image.src = fallback;
+  if (!assignImageSource(image, item.homePosterPrepared ? item.homeReadyPosterUrl : firstHomeImage(item.poster))) image.src = fallback;
   image.addEventListener('error', () => { image.src = fallback; }, { once: true });
   const play = document.createElement('span'); play.className = 'poster-play'; poster.append(image, play);
   let visual = poster;
@@ -3827,7 +3829,7 @@ function createHomeCard(item, index) {
     copy.append(episodeCount);
   }
   card.append(visual, copy);
-  const activate = () => { state.homeSelection = item; renderHome(); };
+  const activate = () => { void selectHomeSelection(item, state.homeTab); };
   card.addEventListener('click', activate);
   card.addEventListener('keydown', event => { if (['Enter', ' '].includes(event.key)) { event.preventDefault(); activate(); } });
   return card;
@@ -3837,10 +3839,11 @@ function createHomeHero(item, rank) {
   const hero = document.createElement('section'); hero.className = 'home-hero';
   const artwork = document.createElement('div'); artwork.className = 'home-hero-artwork';
   const image = document.createElement('img'); image.alt = '';
-  const posterUrl = firstHomeImage(item.poster);
-  const featureUrl = firstHomeImage(item.tmdbFeatureImageUrl, item.featureImageUrl, item.backdrop);
+  const posterUrl = item.homePosterPrepared ? item.homeReadyPosterUrl : firstHomeImage(item.poster);
+  const featureUrl = item.homeVisualsReady ? item.homeReadyFeatureUrl
+    : firstHomeImage(item.tmdbFeatureImageUrl, item.featureImageUrl, item.backdrop);
   const fallback = item.source === 'show' ? './assets/fallback-shows.png' : './assets/media-placeholder.svg';
-  image.src = featureUrl && featureUrl !== posterUrl ? featureUrl : fallback;
+  image.src = featureUrl || posterUrl || fallback;
   image.addEventListener('error', () => { image.src = fallback; }, { once: true });
   artwork.append(image);
   const copy = document.createElement('div'); copy.className = 'home-hero-copy';
@@ -3884,7 +3887,7 @@ function renderHome() {
     const tab = document.createElement('button'); tab.type = 'button'; tab.className = `home-tab${row.key === active.key ? ' active' : ''}`;
     tab.textContent = String(rowIndex + 1); tab.title = row.title; tab.setAttribute('aria-label', row.title);
     tab.setAttribute('aria-pressed', String(row.key === active.key));
-    tab.addEventListener('click', () => { state.homeTab = row.key; state.homeSelection = row.items[0] || null; renderHome(); });
+    tab.addEventListener('click', () => { void selectHomeSelection(row.items[0] || null, row.key); });
     tabs.append(tab);
   }
   sectionNavigation.append(sectionTitle, tabs); root.append(sectionNavigation);
@@ -3916,19 +3919,9 @@ function renderHome() {
       const currentItems = homeRows().find(candidate => candidate.key === state.homeTab)?.items || [];
       if (!currentItems.length) return;
       const next = (currentItems.indexOf(state.homeSelection) + 1) % Math.min(currentItems.length, HOME_CARD_LIMIT);
-      state.homeSelection = currentItems[next]; renderHome();
+      stopHomeCarousel();
+      void selectHomeSelection(currentItems[next], state.homeTab);
     }, 15_000);
-  }
-  const selected = state.homeSelection;
-  if (selected && ['movie', 'series'].includes(selected.kind)) {
-    let featureRequest = Promise.resolve();
-    if (!selected.tmdbFeatureImageUrl && !selected.artworkRequested) {
-      selected.artworkRequested = true;
-      featureRequest = hydrateHomeFeatureArtwork(selected, state.homeLoadGeneration);
-    }
-    if (!featureShowcase && !selected.backgroundRequested) {
-      void featureRequest.then(() => hydrateHomeBackgroundArtwork(selected, state.homeLoadGeneration));
-    }
   }
 }
 
@@ -3994,7 +3987,6 @@ async function hydrateHomeFeatureArtwork(item, generation) {
     item.tmdbBackdropUrl = artwork.imageUrl || poster;
     if (artworkAlias === 'sea-of-love') item.backdrop = item.tmdbBackdropUrl;
     if (!item.tmdbFeatureImageUrl) item.artworkRequested = false;
-    if (item.tmdbFeatureImageUrl && state.homeSelection === item && elements.status.parentElement.hidden) renderHome();
     return item.tmdbFeatureImageUrl;
   }
   const providerBackdrop = firstHomeImage(item.backdrop);
@@ -4015,7 +4007,6 @@ async function hydrateHomeFeatureArtwork(item, generation) {
     return '';
   }
   item.tmdbFeatureImageUrl = imageUrl;
-  if (state.homeSelection === item && elements.status.parentElement.hidden) renderHome();
   return imageUrl;
 }
 
@@ -4028,28 +4019,93 @@ async function hydrateHomeBackgroundArtwork(item, generation) {
   const imageUrl = await api.homeBackgroundArtwork(state.auth, state.session, item.kind, id, used).catch(() => '');
   if (generation !== state.homeLoadGeneration || state.activeSection !== 'home' || !state.session) return '';
   if (imageUrl && !used.includes(imageUrl)) item.tmdbBackgroundImageUrl = imageUrl;
-  if (state.homeSelection === item) setHomeBackground(item);
   return homeBackgroundImage(item);
 }
 
+const homeImageLoads = new Map();
+
 function preloadHomeImage(url) {
   if (!url) return Promise.resolve(false);
-  return new Promise(resolve => {
+  if (homeImageLoads.has(url)) return homeImageLoads.get(url);
+  const request = new Promise(resolve => {
     const image = new Image();
-    try { new URL(url); } catch { return resolve(false); }
-    const timer = window.setTimeout(() => resolve(false), 15_000);
-    const finish = loaded => { window.clearTimeout(timer); resolve(loaded); };
-    image.addEventListener('load', () => finish(true), { once: true });
+    try { new URL(url, location.href); } catch { return resolve(false); }
+    let finished = false;
+    const finish = async loaded => {
+      if (finished) return;
+      finished = true;
+      window.clearTimeout(timer);
+      if (loaded && typeof image.decode === 'function') await image.decode().catch(() => {});
+      resolve(loaded);
+    };
+    const timer = window.setTimeout(() => { void finish(false); }, 15_000);
+    image.addEventListener('load', () => { void finish(true); }, { once: true });
     image.addEventListener('error', () => finish(false), { once: true });
     image.src = url;
-    if (image.complete) finish(image.naturalWidth > 0);
+    if (image.complete) void finish(image.naturalWidth > 0);
   });
+  homeImageLoads.set(url, request);
+  void request.then(loaded => { if (!loaded) homeImageLoads.delete(url); });
+  if (homeImageLoads.size > 120) homeImageLoads.delete(homeImageLoads.keys().next().value);
+  return request;
+}
+
+async function preloadHomeRowPosters(items) {
+  await Promise.all((items || []).slice(0, HOME_CARD_LIMIT).map(async item => {
+    const poster = firstHomeImage(item.poster);
+    item.homeReadyPosterUrl = await preloadHomeImage(poster) ? poster : '';
+    item.homePosterPrepared = true;
+  }));
+}
+
+async function prepareHomeSelection(item, generation, tab) {
+  if (!item) return;
+  const ranked = ['movies', 'series', 'topRated'].includes(tab);
+  if (item.homeVisualsReady && (!ranked || item.homeBackgroundPrepared)) return;
+  if (item.homeVisualsPromise) await item.homeVisualsPromise;
+  if (item.homeVisualsReady && (!ranked || item.homeBackgroundPrepared)) return;
+  item.homeVisualsPromise = (async () => {
+    if (['movie', 'series'].includes(item.kind)) {
+      await hydrateHomeFeatureArtwork(item, generation);
+      if (ranked) await hydrateHomeBackgroundArtwork(item, generation);
+    }
+    const poster = firstHomeImage(item.poster);
+    const feature = firstHomeImage(item.tmdbFeatureImageUrl, item.featureImageUrl, item.backdrop);
+    const background = ranked ? homeBackgroundImage(item) : '';
+    const [posterLoaded, featureLoaded, backgroundLoaded] = await Promise.all([
+      preloadHomeImage(poster), preloadHomeImage(feature), preloadHomeImage(background),
+    ]);
+    if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return;
+    item.homeReadyPosterUrl = posterLoaded ? poster : '';
+    item.homePosterPrepared = true;
+    item.homeReadyFeatureUrl = featureLoaded ? feature : item.homeReadyPosterUrl;
+    item.homeReadyBackgroundUrl = backgroundLoaded ? background
+      : item.homeReadyFeatureUrl || item.homeReadyPosterUrl;
+    item.homeVisualsReady = true;
+    item.homeBackgroundPrepared = ranked;
+  })();
+  try { await item.homeVisualsPromise; }
+  finally { item.homeVisualsPromise = null; }
+}
+
+async function selectHomeSelection(item, tab) {
+  const request = ++state.homeSelectionRequest;
+  const generation = state.homeLoadGeneration;
+  const row = homeRows().find(candidate => candidate.key === tab);
+  if (!row) return;
+  await Promise.all([preloadHomeRowPosters(row.items), prepareHomeSelection(item, generation, tab)]);
+  if (request !== state.homeSelectionRequest || generation !== state.homeLoadGeneration
+    || state.activeSection !== 'home' || !state.session) return;
+  state.homeTab = tab;
+  state.homeSelection = item;
+  renderHome();
 }
 
 async function enterHomeView() {
   if (!state.session) return;
   collapseExtraMenu();
   const generation = ++state.homeLoadGeneration;
+  state.homeSelectionRequest += 1;
   state.activeSection = 'home'; state.adultView = false; state.homeSelection = null;
   beginSectionNavigation();
   for (const nav of [elements.channelsNav, elements.moviesNav, elements.seriesNav, elements.showsNav, elements.adultNav]) nav.classList.remove('active');
@@ -4182,37 +4238,14 @@ async function enterHomeView() {
     state.homeTab = continueWatching.length ? 'continueWatching' : 'movies';
     const featured = (continueWatching.length ? continueWatching : movies)[0];
     state.homeSelection = featured || null;
-    if (featured && ['movie', 'series'].includes(featured.kind)) {
-      let artworkTimer = 0;
-      const firstItems = firstRow.slice(0, HOME_CARD_LIMIT);
-      await Promise.allSettled(firstItems.map(item => hydrateHomeFeatureArtwork(item, generation)));
-      if (generation !== state.homeLoadGeneration || state.activeSection !== 'home' || !state.session) return;
-      const imageRequest = Promise.allSettled(firstItems.flatMap(item => [
-        item.poster,
-        item.tmdbFeatureImageUrl,
-        item.backdrop,
-      ]).filter(Boolean).map(preloadHomeImage));
-      await Promise.race([imageRequest, new Promise(resolve => { artworkTimer = window.setTimeout(resolve, 15_000); })]);
-      window.clearTimeout(artworkTimer);
-      if (generation !== state.homeLoadGeneration || state.activeSection !== 'home' || !state.session) return;
-    }
+    await Promise.all([preloadHomeRowPosters(firstRow), prepareHomeSelection(featured, generation, state.homeTab)]);
+    if (generation !== state.homeLoadGeneration || state.activeSection !== 'home' || !state.session) return;
     elements.status.textContent = ''; elements.status.parentElement.hidden = true;
     renderHome();
-    const backgroundRows = [movies, series, sortHomeBestRated([...topRatedMovies, ...topRatedSeries])];
-    const backgroundItems = [...new Map(backgroundRows.flatMap(items => items.slice(0, HOME_CARD_LIMIT))
-      .filter(item => !firstRow.slice(0, HOME_CARD_LIMIT).some(primary => primary.kind === item.kind && primary.id === item.id))
-      .map(item => [`${item.kind}:${item.id}`, item])).values()];
-    void Promise.allSettled(backgroundItems.map(item => hydrateHomeItemFromIptv(item, idToken, generation)))
-      .then(() => Promise.allSettled(backgroundItems.map(item => hydrateHomeFeatureArtwork(item, generation))))
-      .then(() => Promise.allSettled(backgroundItems.flatMap(item => [item.poster, item.tmdbFeatureImageUrl, item.backdrop])
-        .filter(Boolean).map(preloadHomeImage)))
-      .then(() => {
-        if (generation === state.homeLoadGeneration && state.activeSection === 'home' && state.session) renderHome();
-      });
     const unresolvedSeries = continueWatching.filter(item => item.kind === 'series' && item.title === 'S\u00e9rie em andamento');
     if (unresolvedSeries.length) void postBackendJson('/api/tv', idToken, {
       action: 'get_series', extra: {}, adult: false,
-    }, AbortSignal.timeout(30_000)).then(fullCatalog => {
+    }, AbortSignal.timeout(30_000)).then(async fullCatalog => {
       const seriesById = new Map((Array.isArray(fullCatalog) ? fullCatalog : [])
         .map(seriesItem => [String(seriesItem.series_id || seriesItem.id || ''), seriesItem]));
       for (const item of unresolvedSeries) {
@@ -4223,8 +4256,12 @@ async function enterHomeView() {
           : firstHomeImage(item.tmdbPosterUrl, seriesItem.cover_big, seriesItem.cover, seriesItem.stream_icon, item.poster);
         if (artworkAlias === 'sea-of-love') { item.backdrop = ''; item.tmdbFeatureImageUrl = ''; }
         item.synopsis = synopsisText(seriesItem) || item.synopsis;
-        if (artworkAlias) void hydrateHomeFeatureArtwork(item, generation);
+        item.homePosterPrepared = false;
+        item.homeVisualsReady = false;
+        item.backgroundRequested = false;
       }
+      await Promise.all([preloadHomeRowPosters(continueWatching),
+        prepareHomeSelection(state.homeSelection, generation, state.homeTab)]);
       if (generation === state.homeLoadGeneration && state.activeSection === 'home' && state.session) renderHome();
     }).catch(() => {});
     return true;

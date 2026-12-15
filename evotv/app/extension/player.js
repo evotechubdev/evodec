@@ -20,6 +20,13 @@ const playerFeedback = document.querySelector('#player-feedback');
 let transportPlayer = null;
 let activeToken = '';
 let activeMediaKind = '';
+let activeMediaId = '';
+let nativeSourceUrl = '';
+let lastKnownPosition = 0;
+let resumeAfterRecovery = 0;
+let recoveryAttempts = 0;
+let recoveryTimer = 0;
+let recoveryStableTimer = 0;
 let lastProgressMessageAt = 0;
 let controlsHideTimer = 0;
 let embeddedFullscreenActive = false;
@@ -36,6 +43,8 @@ function destroyTransportPlayer() {
 }
 
 function fail(message) {
+  clearTimeout(recoveryTimer);
+  clearTimeout(recoveryStableTimer);
   status.textContent = message;
   destroyTransportPlayer();
   video.pause();
@@ -86,6 +95,7 @@ function revealSeriesControls() {
 }
 
 async function startNative(sourceUrl) {
+  nativeSourceUrl = sourceUrl;
   video.src = sourceUrl;
   video.load();
   try {
@@ -95,6 +105,7 @@ async function startNative(sourceUrl) {
 }
 
 function startTransportStream(sourceUrl, mediaKind) {
+  nativeSourceUrl = '';
   const mpegts = window.mpegts;
   if (!mpegts?.createPlayer || !mpegts?.getFeatureList?.().mseLivePlayback) {
     fail('Este Chrome não oferece o recurso necessário para reproduzir esta mídia.');
@@ -157,6 +168,7 @@ async function start() {
   }
   activeToken = token;
   activeMediaKind = mediaKind;
+  activeMediaId = String(response.mediaId || '');
   seriesControls.hidden = window.parent === window;
   video.controls = seriesControls.hidden;
   syncSeriesControls();
@@ -169,8 +181,24 @@ async function start() {
   else await startNative(sourceUrl);
 }
 
-video.addEventListener('playing', () => { status.textContent = ''; syncSeriesControls(); });
-video.addEventListener('waiting', () => { status.textContent = ''; });
+video.addEventListener('playing', () => {
+  status.textContent = '';
+  syncSeriesControls();
+  clearTimeout(recoveryStableTimer);
+  recoveryStableTimer = setTimeout(() => { recoveryAttempts = 0; }, 20_000);
+});
+video.addEventListener('waiting', () => { status.textContent = ''; clearTimeout(recoveryStableTimer); });
+video.addEventListener('timeupdate', () => {
+  if (Number.isFinite(video.currentTime) && video.currentTime > 0) lastKnownPosition = video.currentTime;
+});
+video.addEventListener('loadedmetadata', () => {
+  if (resumeAfterRecovery <= 0) return;
+  const position = resumeAfterRecovery;
+  resumeAfterRecovery = 0;
+  try { video.currentTime = Math.min(position, Math.max(0, Number(video.duration || position + 1) - 1)); }
+  catch { /* a mídia ainda não permite avançar */ }
+  void video.play().catch(() => {});
+});
 for (const eventName of ['loadedmetadata', 'timeupdate', 'pause', 'ended', 'volumechange']) {
   video.addEventListener(eventName, syncSeriesControls);
 }
@@ -353,8 +381,35 @@ window.addEventListener('message', event => {
     video.currentTime = duration > 0 ? Math.min(position, Math.max(0, duration - 1)) : position;
   } catch { /* o player ainda estÃ¡ inicializando */ }
 });
+function recoverNativeNetworkError() {
+  if (!nativeSourceUrl || !['movie', 'series', 'show'].includes(activeMediaKind)
+    || recoveryAttempts >= 2 || recoveryTimer) return false;
+  recoveryAttempts += 1;
+  clearTimeout(recoveryStableTimer);
+  resumeAfterRecovery = Math.max(lastKnownPosition, Number(video.currentTime) || 0);
+  status.textContent = `Reconectando a mídia (${recoveryAttempts}/2)...`;
+  recoveryTimer = setTimeout(async () => {
+    recoveryTimer = 0;
+    try {
+      if (recoveryAttempts > 1) {
+        const refreshed = await chrome.runtime.sendMessage({ type: 'evotv-player-refresh', token: activeToken });
+        if (!refreshed?.ok || refreshed.mediaKind !== activeMediaKind || String(refreshed.mediaId) !== activeMediaId
+          || !/^[a-z0-9]{2,8}$/.test(String(refreshed.mediaExtension || ''))) throw new Error('PLAYER_REFRESH_FAILED');
+        nativeSourceUrl = chrome.runtime.getURL(`media/${activeToken}/${activeMediaKind}/${activeMediaId}.${refreshed.mediaExtension}`);
+      }
+      video.src = nativeSourceUrl;
+      video.load();
+      if (resumeAfterRecovery <= 0) void video.play().catch(() => {});
+    } catch {
+      if (!recoverNativeNetworkError()) fail('Não foi possível reconectar a mídia pela conexão do Chrome.');
+    }
+  }, 1200 * recoveryAttempts);
+  return true;
+}
+
 video.addEventListener('error', () => {
   const code = Number(video.error?.code || 0);
+  if (code === 2 && recoverNativeNetworkError()) return;
   fail(`Não foi possível reproduzir a mídia pela conexão do Chrome${code ? ` (erro ${code})` : ''}.`);
 });
 closeButton.addEventListener('click', () => window.close());

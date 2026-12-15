@@ -224,6 +224,24 @@ async function playerTarget(token) {
   return { mediaKind, providerKind, mediaId, mediaExtension, url: target.url };
 }
 
+async function refreshPlayerTarget(token) {
+  const current = await playerTarget(token);
+  const refreshed = await resolveMediaUrl(current.mediaKind, current.mediaId,
+    current.mediaExtension, current.providerKind);
+  await chrome.storage.session.set({
+    [`player:${token}`]: {
+      mediaKind: refreshed.mediaKind,
+      providerKind: refreshed.providerKind,
+      mediaId: refreshed.mediaId,
+      mediaExtension: refreshed.mediaExtension,
+      url: refreshed.url,
+      expiresAt: Date.now() + PLAYER_TARGET_TTL_MS,
+    },
+  });
+  return { mediaKind: refreshed.mediaKind, mediaId: refreshed.mediaId,
+    mediaExtension: refreshed.mediaExtension };
+}
+
 function mediaRoute(url) {
   if (url.protocol !== 'chrome-extension:' || url.hostname !== chrome.runtime.id) return null;
   const match = /^\/media\/([a-f0-9]{32})\/(movie|live|series|show)\/(\d{1,20})\.([a-z0-9]{2,8})$/.exec(url.pathname);
@@ -332,6 +350,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         mediaExtension: result.mediaExtension,
       }))
       .catch(error => sendResponse({ ok: false, error: String(error?.message || 'PLAYER_FAILED') }));
+    return true;
+  }
+  if (message?.type === 'evotv-player-refresh') {
+    refreshPlayerTarget(message.token)
+      .then(result => sendResponse({ ok: true, ...result }))
+      .catch(error => sendResponse({ ok: false, error: String(error?.message || 'PLAYER_REFRESH_FAILED') }));
     return true;
   }
   return false;
