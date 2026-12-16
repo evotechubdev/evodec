@@ -878,6 +878,12 @@ body.catalog-page .media-content .status { margin: 10px 0 0; color: #727a87; fon
 .series-header h2 { margin: 8px 0 9px; font-size: 29px; letter-spacing: -.035em; }
 .series-source-rating { display: inline-flex; padding: 6px 10px; margin-bottom: 10px; border: 1px solid rgba(255, 198, 77, .35); border-radius: 8px; color: #ffd371; background: rgba(67, 45, 8, .45); font-size: 12px; font-weight: 750; }
 .series-source-rating[hidden] { display: none; }
+.series-evotv-metrics { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; width: fit-content; padding: 8px 11px; margin: 0 0 12px; border: 1px solid rgba(90, 173, 255, .34); border-radius: 9px; color: #d7eaff; background: rgba(7, 37, 70, .54); font-size: 12px; }
+.series-evotv-metrics[hidden] { display: none; }
+.series-evotv-metrics strong { color: #aee0ff; font-size: 12px; }
+.series-evotv-trophies { display: inline-flex; gap: 2px; }
+.series-evotv-trophies .rating-trophy-icon { width: 19px; height: 19px; }
+.series-evotv-summary { color: #e6eef7; font-weight: 700; }
 .series-header p { max-width: 720px; margin: 0; color: #b5bbc5; font-size: 13px; line-height: 1.65; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
 .series-detail-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 18px; }
 .series-detail-button { min-height: 40px; padding: 9px 17px; border: 1px solid #198fff; border-radius: 9px; color: #fff; background: linear-gradient(135deg, #25bfff, #006dff); font-size: 12px; font-weight: 750; cursor: pointer; }

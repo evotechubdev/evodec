@@ -515,18 +515,26 @@ function renderExtraSeriesEpisodeFields() {
     input.setAttribute('aria-label', `Link do Pixeldrain para temporada ${season}, episódio ${number}`);
     input.addEventListener('input', () => extraSeriesDraft.set(key, input.value.trim()));
     const durationLabel = document.createElement('label'); durationLabel.className = 'extra-series-duration';
-    durationLabel.textContent = 'Duração exata (opcional)';
+    durationLabel.textContent = 'Duração editável · HH:MM:SS';
     const duration = document.createElement('input'); duration.type = 'text'; duration.className = 'extra-series-duration-input';
     duration.placeholder = 'HH:MM:SS'; duration.maxLength = 8; duration.inputMode = 'numeric';
     duration.pattern = '[0-9]{2}:[0-5][0-9]:[0-5][0-9]';
-    duration.value = extraSeriesDurations.get(key) || '';
+    const savedDuration = extraSeriesDurations.get(key) || '';
+    const tmdbMinutes = Number(/^(\d{1,4})\s*min$/i.exec(String(episode?.duration || ''))?.[1] || 0);
+    const tmdbEstimate = tmdbMinutes > 0 && tmdbMinutes <= 5999
+      ? `${String(Math.floor(tmdbMinutes / 60)).padStart(2, '0')}:${String(tmdbMinutes % 60).padStart(2, '0')}:00` : '';
+    duration.value = savedDuration || tmdbEstimate;
+    duration.dataset.tmdbEstimate = savedDuration ? '' : tmdbEstimate;
     duration.setAttribute('aria-label', `Duração exata da temporada ${season}, episódio ${number}`);
-    duration.addEventListener('input', () => extraSeriesDurations.set(key, duration.value.trim()));
+    duration.addEventListener('input', () => {
+      duration.dataset.edited = 'true';
+      extraSeriesDurations.set(key, duration.value.trim());
+    });
     durationLabel.append(duration);
-    if (episode?.duration) {
-      const hint = document.createElement('small'); hint.textContent = `TMDB: ${episode.duration}`;
-      durationLabel.append(hint);
-    }
+    const hint = document.createElement('small');
+    hint.textContent = savedDuration ? 'Duração cadastrada. Edite se necessário.'
+      : tmdbEstimate ? 'TMDB aproximado: ajuste os segundos.' : 'Informe HH:MM:SS se souber a duração.';
+    durationLabel.append(hint);
     const maintenanceLabel = document.createElement('label'); maintenanceLabel.className = 'extra-series-maintenance';
     const maintenance = document.createElement('input'); maintenance.type = 'checkbox'; maintenance.checked = extraSeriesMaintenance.has(key);
     maintenance.setAttribute('aria-label', `Episódio ${number} em manutenção`);
@@ -612,7 +620,9 @@ $('#extra-series-save').addEventListener('click', async () => {
     const key = `${row.dataset.season}:${row.dataset.number}`;
     const maintenance = row.querySelector('.extra-series-maintenance input').checked;
     extraSeriesDraft.set(key, row.querySelector('.extra-series-link').value.trim());
-    extraSeriesDurations.set(key, row.querySelector('.extra-series-duration-input').value.trim());
+    const durationInput = row.querySelector('.extra-series-duration-input');
+    extraSeriesDurations.set(key, durationInput.dataset.tmdbEstimate && durationInput.dataset.edited !== 'true'
+      ? '' : durationInput.value.trim());
     if (maintenance) extraSeriesMaintenance.add(key);
     else extraSeriesMaintenance.delete(key);
   }

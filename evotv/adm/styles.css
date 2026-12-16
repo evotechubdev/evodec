@@ -119,14 +119,14 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .extra-series-setup { display: grid; grid-template-columns: 130px 190px auto; align-items: end; justify-content: start; gap: 12px; margin-bottom: 18px; }
 .extra-series-episodes { display: grid; gap: 8px; max-height: 600px; overflow-y: auto; padding-right: 5px; }
 .extra-series-season { position: sticky; z-index: 1; top: 0; margin: 12px 0 0; padding: 9px 12px; color: #8cecff; background: #0d1825; }
-.extra-series-episode { display: grid; grid-template-columns: 74px minmax(130px, 1fr) minmax(190px, 1.25fr) 126px; align-items: center; gap: 12px; padding: 8px; border: 1px solid #ffffff14; border-radius: 10px; background: #080c13; }
+.extra-series-episode { display: grid; grid-template-columns: 74px minmax(130px, 1fr) minmax(190px, 1.25fr) 172px; align-items: center; gap: 12px; padding: 8px; border: 1px solid #ffffff14; border-radius: 10px; background: #080c13; }
 .extra-series-episode img { width: 74px; height: 48px; border-radius: 6px; object-fit: cover; background: #131b29; }
 .extra-series-episode strong { display: block; font-size: 12px; }
 .extra-series-episode small { display: block; margin-top: 4px; color: #8e9aac; font-size: 11px; }
 .extra-series-episode input { min-width: 0; height: 40px; font-size: 12px; }
-.extra-series-duration { display: grid; gap: 4px; color: #ffd36e; font-size: 11px; font-weight: 700; }
-.extra-series-duration input { width: 100%; font-variant-numeric: tabular-nums; }
-.extra-series-duration small { margin: 0; color: #8e9aac; font-weight: 400; }
+.extra-series-duration { display: grid; gap: 5px; padding: 8px; border: 1px solid rgba(255, 211, 110, .55); border-radius: 8px; color: #ffd36e; background: rgba(255, 211, 110, .08); font-size: 12px; font-weight: 800; }
+.extra-series-duration input { width: 100%; border-color: rgba(255, 211, 110, .55); color: #fff5d9; font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+.extra-series-duration small { margin: 0; color: #e1cda2; font-size: 10px; font-weight: 400; line-height: 1.35; }
 .extra-series-maintenance { grid-column: 3 / -1; display: flex; align-items: center; gap: 8px; color: #ffd36e; font-size: 12px; }
 .extra-series-maintenance input { width: 16px; height: 16px; min-height: 0; accent-color: #ffd36e; }
 .extra-series-link:disabled { opacity: .45; }
