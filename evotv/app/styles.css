@@ -1493,15 +1493,20 @@ body.catalog-page:has(.home-dashboard.is-continue-watching) .home-card-copy stro
    PAINEL DO TÍTULO — "Continue Assistindo"
    Fundo em degradê radial que desaparece nas bordas
    ========================================================= */
+/* Painel do título — "Continue Assistindo"
+   Fundo escuro que se dissolve suavemente para a direita,
+   sem borda visível no lado direito */
 body.catalog-page .home-dashboard.is-continue-watching .home-hero-copy-panel {
-  background: radial-gradient(
-    ellipse 130% 140% at 18% 50%,
+  background: linear-gradient(
+    90deg,
     rgba(4, 7, 12, .92) 0%,
-    rgba(4, 7, 12, .78) 30%,
-    rgba(4, 7, 12, .38) 62%,
-    rgba(4, 7, 12, 0) 88%
+    rgba(4, 7, 12, .85) 25%,
+    rgba(4, 7, 12, .60) 50%,
+    rgba(4, 7, 12, .30) 72%,
+    rgba(4, 7, 12, .10) 88%,
+    rgba(4, 7, 12, 0) 100%
   ) !important;
-  border-radius: 20px !important;
-  padding: 18px 30px 18px 22px !important;
+  border-radius: 0 22px 22px 0 !important;
+  padding: 18px 34px 18px 22px !important;
   box-shadow: none !important;
 }
