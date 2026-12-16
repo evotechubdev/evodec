@@ -4123,8 +4123,10 @@ function createHomeHero(item, rank) {
   const posterUrl = item.homePosterPrepared ? item.homeReadyPosterUrl : firstHomeImage(item.poster);
   const verifiedMedia = ['movie', 'series'].includes(item.kind)
     && ['continueWatching', 'movies', 'series', 'topRated'].includes(state.homeTab);
-  const featureUrl = item.homeVisualsReady ? item.homeReadyFeatureUrl
-    : verifiedMedia ? posterUrl : firstHomeImage(item.tmdbFeatureImageUrl, item.featureImageUrl, item.backdrop);
+  const featureUrl = item.continueWatching
+    ? (item.homeVisualsReady ? item.homeReadyBackgroundUrl : posterUrl)
+    : item.homeVisualsReady ? item.homeReadyFeatureUrl
+      : verifiedMedia ? posterUrl : firstHomeImage(item.tmdbFeatureImageUrl, item.featureImageUrl, item.backdrop);
   const fallback = item.source === 'show' ? './assets/fallback-shows.png' : './assets/media-placeholder.svg';
   const source = featureUrl || posterUrl || fallback;
   const prepared = verifiedMedia && item.homeVisualsReady
@@ -4468,7 +4470,7 @@ async function prepareHomeSelection(item, generation, tab) {
     const background = verifiedMedia ? preferredBackground
       || await homeTmdbAlternative(item, usedUrls, usedKeys, generation) : '';
     if (background && !usedUrls.includes(background)) usedUrls.push(background);
-    let feature = verifiedMedia
+    let feature = verifiedMedia && tab !== 'continueWatching'
       ? await homeTmdbAlternative(item, usedUrls, usedKeys, generation) : '';
     if (!feature && !verifiedMedia) feature = await homeDistinctImage([
       item.tmdbFeatureImageUrl, item.featureImageUrl, item.backdrop, item.tmdbBackgroundImageUrl,
