@@ -9,7 +9,7 @@ import {
 import { clearLegacyCatalog, normalized } from './catalog-db.js';
 import { clearSeriesCatalogCache, episodesForSeries } from './series-catalog-db.js';
 import { episodeDurationClock } from './episode-duration.js';
-import { episodeDetailBadges } from './episode-media-info.js';
+import { episodeDetailBadges, premieredLabel } from './episode-media-info.js';
 import { PlaybackProgress } from './playback-progress.js';
 import {
   clearProfilePins,
@@ -146,21 +146,21 @@ const elements = {
   accountMenuProfileName: $('#account-menu-profile-name'), accountMenuType: $('#account-menu-type'), sidebarProfileName: $('#sidebar-profile-name'), paymentSystem: $('#payment-system'),
   switchProfile: $('#switch-profile'), logout: $('#logout-button'), accountType: $('#account-type'),
   adultNav: $('#adult-nav'), adultTypes: $('#adult-types'), adultChannelsNav: $('#adult-channels-nav'), adultSeriesNav: $('#adult-series-nav'), adultMoviesNav: $('#adult-movies-nav'),
-  extrasNav: $('#extras-nav'), extraTypes: $('#extra-types'), mininovelasNav: $('#vertical-mininovelas-nav'), extraSeriesNav: $('#series-extra-nav'), extraMoviesNav: $('#movies-extra-nav'), gamesNav: $('#games-nav'),
+  extrasNav: $('#extras-nav'), extraTypes: $('#extra-types'), mininovelasNav: $('#vertical-mininovelas-nav'), extraSeriesNav: $('#series-extra-nav'), extraMoviesNav: $('#movies-extra-nav'),
   homeNav: $('#home-nav'), channelsNav: $('#channels-nav'), moviesNav: $('#movies-nav'), seriesNav: $('#series-nav'), showsNav: $('#shows-nav'), heading: $('#catalog-heading'),
   notice: $('#app-notice'), search: $('#catalog-search'), searchLabel: $('.pc-search-box'), category: $('#category-filter'), categoryStrip: $('#category-strip'),
   grid: $('#catalog-grid'), status: $('#app-status'), sentinel: $('#load-sentinel'),
-  seriesDialog: $('#series-dialog'), seriesCover: $('#series-cover'), seriesTitle: $('#series-title'), seriesSourceRating: $('#series-source-rating'), seriesEvotvMetrics: $('#series-evotv-metrics'),
+  seriesDialog: $('#series-dialog'), seriesCover: $('#series-cover'), seriesTitle: $('#series-title'), seriesMetrics: $('#series-metrics'),
   seriesPlot: $('#series-plot'), seriesBackdrop: seriesBackdropImage, seriesLoading: $('#series-loading'), seasonTabs: $('#season-tabs'), episodeList: $('#episode-list'),
   rateSeries: seriesRatingUi.button, seriesRatingPanel: seriesRatingUi.panel, seriesRatingOptions: seriesRatingUi.options, seriesRatingStatus: seriesRatingUi.status,
   liveChoiceList: $('#live-choice-list'),
   showParts: null,
   closeSeries: $('#close-series'), favoriteSeries: $('#favorite-series'), favoriteEpisodesFilter: $('#favorite-episodes-filter'), seriesTrailer: $('#series-trailer'),
-  modal: $('#media-modal'), modalTitle: $('#media-title'), modalMeta: $('#media-meta'),
+  modal: $('#media-modal'), modalTitle: $('#media-title'), modalMeta: $('#media-meta'), mediaMetrics: $('#media-metrics'),
   modalImage: $('#media-image'), modalBackdrop: mediaBackdropImage, modalSynopsis: $('#media-synopsis'), video: $('#media-player'), trailerPlayer: $('#trailer-player'), extensionPlayer: extensionPlayerFrame, playerMessage: $('#player-message'),
   mediaKind: $('#media-kind'), playerSurface: $('.media-player-surface'), playerToolbar: $('#media-player-toolbar'),
   volumeButton: $('#media-volume-button'), volumeSlider: $('#media-volume'), maximizeScreen: $('#maximize-media-screen'),
-  mediaActions: $('.media-detail-actions'), play: $('#play-media'), trailer: $('#trailer-media'), openLiveScreen: $('#open-live-screen'), close: $('#close-modal'),
+  mediaActions: $('.media-detail-actions'), play: $('#play-media'), trailer: $('#trailer-media'), favoriteMovie: $('#favorite-movie'), downloadMovie: $('#download-movie'), openLiveScreen: $('#open-live-screen'), close: $('#close-modal'),
   rateMedia: mediaRatingUi.button, mediaRatingPanel: mediaRatingUi.panel, mediaRatingOptions: mediaRatingUi.options, mediaRatingStatus: mediaRatingUi.status,
   previousLiveChannel: $('#previous-live-channel'), nextLiveChannel: $('#next-live-channel'),
   miniLiveDock: $('#live-mini-dock'), viewButtons: $$('[data-view]'),
@@ -342,24 +342,84 @@ function ratingTrophyIcon(selected = false) {
   return svg;
 }
 
-function renderSeriesEvotvMetrics(data = {}) {
-  const votes = Math.max(0, Number(data.ratingVotes) || 0);
-  const stars = Math.max(0, Number(data.ratingStars) || 0);
-  const average = votes ? stars / votes : 0;
-  const filled = votes ? Math.max(1, Math.min(5, Number(data.ratingTrophies) || Math.ceil(average))) : 0;
-  const heading = document.createElement('strong'); heading.textContent = 'Avaliação na EVOTV';
-  const trophies = document.createElement('span'); trophies.className = 'series-evotv-trophies';
-  for (let index = 1; index <= 5; index += 1) trophies.append(ratingTrophyIcon(index <= filled));
-  const summary = document.createElement('span'); summary.className = 'series-evotv-summary';
-  summary.textContent = `${votes ? `${average.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}/5 · ` : ''}${votes.toLocaleString('pt-BR')} ${votes === 1 ? 'avaliação' : 'avaliações'}`;
-  const plays = Number(data.plays);
-  if (Number.isFinite(plays) && plays >= 0) {
-    const count = Math.floor(plays);
-    summary.append(` · ${count.toLocaleString('pt-BR')} ${count === 1 ? 'reprodução' : 'reproduções'}`);
+function sourceRatingValue(item = {}) {
+  for (const value of [item.sourceRating, item.tmdbRating, item.vote_average, item.rating,
+    Number(item.rating_5based) * 2]) {
+    const rating = Number(value);
+    if (Number.isFinite(rating) && rating > 0 && rating <= 10) return rating;
   }
-  const metrics = elements.seriesEvotvMetrics;
-  metrics.replaceChildren(heading, trophies, summary);
-  metrics.hidden = false;
+  return 0;
+}
+
+function mediaPremiere(item = {}) {
+  return premieredLabel(item.premiere, item.releasedate, item.releaseDate, item.release_date,
+    item.first_air_date, item.air_date, item.info?.releasedate, item.info?.releaseDate);
+}
+
+function metricChip(label, className = '') {
+  const chip = document.createElement('span');
+  if (className) chip.className = className;
+  chip.textContent = label;
+  return chip;
+}
+
+function createMediaMetrics(item = {}, data = {}) {
+  const metrics = [];
+  const premiere = mediaPremiere(item);
+  if (premiere) metrics.push(metricChip(premiere, 'metric-premiere'));
+  const sourceRating = sourceRatingValue(item);
+  if (sourceRating) metrics.push(metricChip(`Avaliação TMDB ★ ${sourceRating.toLocaleString('pt-BR', {
+    minimumFractionDigits: 1, maximumFractionDigits: 1,
+  })}/10`, 'metric-tmdb'));
+  const votes = Math.max(0, Number(data.ratingVotes ?? item.ratingVotes) || 0);
+  const stars = Math.max(0, Number(data.ratingStars ?? item.ratingStars) || 0);
+  const average = votes ? stars / votes : 0;
+  const filled = votes ? Math.max(1, Math.min(5,
+    Number(data.ratingTrophies ?? item.ratingTrophies) || Math.ceil(average))) : 0;
+  const evotv = metricChip('Avaliação EVOTV', 'metric-evotv');
+  const trophies = document.createElement('span'); trophies.className = 'metric-trophies';
+  trophies.title = `Quantidade de Avaliações EVOTV: ${votes.toLocaleString('pt-BR')}`;
+  trophies.setAttribute('aria-label', trophies.title);
+  for (let index = 1; index <= 5; index += 1) trophies.append(ratingTrophyIcon(index <= filled));
+  evotv.append(trophies);
+  metrics.push(evotv);
+  const plays = Math.max(0, Math.floor(Number(data.plays ?? item.plays) || 0));
+  metrics.push(metricChip(`${plays.toLocaleString('pt-BR')} ${plays === 1 ? 'Reprodução' : 'Reproduções'}`, 'metric-plays'));
+  if ((item.kind === 'series' || item.series_id != null)
+    && (Number(item.mappedEpisodeCount) > 0 || item.episodeCountLoaded)) {
+    const episodes = Math.max(0, Math.floor(Number(item.mappedEpisodeCount) || 0));
+    metrics.push(metricChip(`${episodes.toLocaleString('pt-BR')} ${episodes === 1 ? 'Episódio' : 'Episódios'}`, 'metric-episodes'));
+  }
+  return metrics;
+}
+
+function renderSeriesMetrics(series = state.activeSeries) {
+  elements.seriesMetrics.replaceChildren(...createMediaMetrics(series, series?.evoRatingData));
+  elements.seriesMetrics.hidden = !series;
+}
+
+function renderSeriesEvotvMetrics(data = {}) {
+  if (!state.activeSeries) return;
+  state.activeSeries.evoRatingData = data;
+  renderSeriesMetrics(state.activeSeries);
+}
+
+function renderMovieMetrics(item = state.selected) {
+  const isMovie = item?.kind === 'movie';
+  elements.mediaMetrics.replaceChildren(...(isMovie ? createMediaMetrics(item, item.evoRatingData) : []));
+  elements.mediaMetrics.hidden = !isMovie;
+}
+
+async function refreshMovieMetrics(item) {
+  const media = ratingMedia('movie');
+  if (!media || !state.session) return;
+  try {
+    const data = await loadHomeRating(media);
+    if (elements.modal.open && state.selected === item) {
+      item.evoRatingData = data;
+      renderMovieMetrics(item);
+    }
+  } catch { /* Os detalhes do filme continuam disponíveis. */ }
 }
 
 async function refreshSeriesEvotvMetrics(series) {
@@ -389,7 +449,7 @@ function renderRatingOptions(kind, selectedRating) {
 function formatRatingSummary(votes, average) {
   const count = Math.max(0, Number(votes) || 0);
   if (!count) return 'Esta mídia ainda não recebeu avaliações na EVOTV.';
-  return `Avaliação na EVOTV: média de ${(Number(average) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} taças · ${count.toLocaleString('pt-BR')} ${count === 1 ? 'voto' : 'votos'}`;
+  return `Avaliação EVOTV: média de ${(Number(average) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} taças.`;
 }
 
 async function loadHomeRatingFromData(media) {
@@ -436,7 +496,8 @@ async function toggleRating(kind) {
     const average = Number(result?.ratingAverage) || 0;
     renderRatingOptions(kind, selected);
     if (kind === 'series') { seriesEvotvMetricsRequest += 1; renderSeriesEvotvMetrics(result); }
-    view.status.textContent = `${formatRatingSummary(votes, average)}${selected ? ` · Sua avaliação na EVOTV: ${selected} ${selected === 1 ? 'taça' : 'taças'}.` : ''}`;
+    else if (state.selected?.kind === 'movie') { state.selected.evoRatingData = result; renderMovieMetrics(state.selected); }
+    view.status.textContent = `${formatRatingSummary(votes, average)}${selected ? ` Sua avaliação EVOTV: ${selected} ${selected === 1 ? 'taça' : 'taças'}.` : ''}`;
     view.options.querySelector('button')?.focus({ preventScroll: true });
   } catch (error) {
     if (view.panel.dataset.requestId === requestId) view.status.textContent = readableError(error);
@@ -470,7 +531,8 @@ async function saveRating(kind, rating) {
     const average = Number(entry.ratingAverage) || (votes ? (Number(entry.ratingStars) || 0) / votes : 0);
     renderRatingOptions(kind, selected);
     if (kind === 'series') { seriesEvotvMetricsRequest += 1; renderSeriesEvotvMetrics(entry); }
-    view.status.textContent = `${formatRatingSummary(votes, average)} · Sua avaliação na EVOTV: ${selected} ${selected === 1 ? 'taça' : 'taças'}.`;
+    else if (state.selected?.kind === 'movie') { state.selected.evoRatingData = entry; renderMovieMetrics(state.selected); }
+    view.status.textContent = `${formatRatingSummary(votes, average)} Sua avaliação EVOTV: ${selected} ${selected === 1 ? 'taça' : 'taças'}.`;
     // Re-read the aggregate from the backend so every device/profile sees the
     // Firebase value instead of a locally mutated Home snapshot.
     void refreshHomeFromServer(state.homeTab).catch(() => {});
@@ -911,7 +973,7 @@ function seriesArtworkAlias(title) {
 
 function seriesSynopsisFallback(title) {
   return seriesArtworkAlias(title) === 'elbow-room'
-    ? 'O empreiteiro e decorador Chip Wade ajuda famílias a ganhar mais espaço em casa com reformas, adaptações e ampliações criativas.'
+    ? 'Chip Wade ajuda famílias que amam suas casas e bairros, mas ao longo dos anos deixaram de atender às suas necessidades. Levando em conta os desejos da família, Chip e sua equipe repaginam todo o lar.'
     : '';
 }
 
@@ -1085,11 +1147,7 @@ function applyFilters() {
   void loadCatalogPage(generation, true);
 }
 
-let seriesCountObserver = null;
-
 function renderGrid() {
-  seriesCountObserver?.disconnect();
-  seriesCountObserver = null;
   if (state.activeSection === 'games') {
     renderGamesCatalog(state.filtered);
     elements.sentinel.hidden = true;
@@ -1097,7 +1155,6 @@ function renderGrid() {
   }
   elements.grid.classList.remove('game-mode');
   const items = state.filtered;
-  const countTargets = [];
   elements.grid.classList.toggle('list-view', state.view === 'list');
   elements.grid.replaceChildren(...items.map((item) => {
     const card = document.createElement('article'); card.className = 'catalog-card'; card.tabIndex = 0; card.setAttribute('role', 'button');
@@ -1130,7 +1187,7 @@ function renderGrid() {
       event.stopPropagation();
       if (item.kind === 'live') toggleLiveFavorite(item); else toggleFavorite(item);
     });
-    if (item.kind !== 'game') actions.append(favorite);
+    if (!['game', 'movie', 'series'].includes(item.kind)) actions.append(favorite);
     if (item.kind === 'live' && elements.category.value === LIVE_FAVORITES_CATEGORY) {
       for (const [offset, label, glyph] of [[-1, 'Mover canal para a esquerda', '←'], [1, 'Mover canal para a direita', '→']]) {
         const move = document.createElement('button'); move.type = 'button'; move.className = 'channel-favorite-move';
@@ -1139,50 +1196,23 @@ function renderGrid() {
         actions.append(move);
       }
     }
-    if (!['series', 'live', 'game'].includes(item.kind) && String(state.session?.accountType || state.account?.accountType || '').toUpperCase() === 'PREMIUM') {
+    if (item.kind === 'show' && String(state.session?.accountType || state.account?.accountType || '').toUpperCase() === 'PREMIUM') {
       const download = document.createElement('button'); download.type = 'button'; download.className = 'content-download';
-      download.title = 'Baixar filme · PREMIUM'; download.setAttribute('aria-label', `Baixar ${item.name || 'filme'}`);
+      download.title = 'Baixar show PREMIUM'; download.setAttribute('aria-label', `Baixar show: ${item.name || ''}`);
       download.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3h2v10.17l3.59-3.58L18 11l-6 6-6-6 1.41-1.41L11 13.17V3ZM5 19h14v2H5v-2Z"/></svg>';
-      if (item.kind === 'show') {
-        download.title = 'Baixar show PREMIUM';
-        download.setAttribute('aria-label', `Baixar show: ${item.name || ''}`);
-      }
       download.addEventListener('click', (event) => { event.stopPropagation(); void downloadItem(item, download); });
       actions.append(download);
     }
-    titleRow.append(title, actions);
-    const meta = document.createElement('small'); meta.textContent = item.kind === 'series'
-      ? `${item.category_name || 'Série'} · ${Number(item.mappedEpisodeCount) > 0 || item.episodeCountLoaded || item.evo_extra_series ? `${Number(item.mappedEpisodeCount) || 0} episódios` : 'carregando episódios...'}`
-      : item.kind === 'live' ? (item.category_name || 'Canal')
-        : item.category_name || 'Filme'; copy.append(titleRow, meta);
-    if (item.kind === 'series' && !(Number(item.mappedEpisodeCount) > 0 || item.episodeCountLoaded) && !item.evo_extra_series) countTargets.push({ card, item, meta });
+    titleRow.append(title);
+    if (actions.childElementCount) titleRow.append(actions);
+    copy.append(titleRow);
+    if (!['movie', 'series'].includes(item.kind)) {
+      const meta = document.createElement('small');
+      meta.textContent = item.category_name || (item.kind === 'live' ? 'Canal' : 'Show');
+      copy.append(meta);
+    }
     card.append(poster, copy); return card;
   }));
-  if (countTargets.length) {
-    const observer = new IntersectionObserver(entries => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        observer.unobserve(entry.target);
-        const target = countTargets.find(candidate => candidate.card === entry.target);
-        if (!target) continue;
-        const { card, item, meta } = target;
-        const session = state.session;
-        const adult = state.adultView;
-        void (async () => {
-          const idToken = await api.currentToken(state.auth);
-          const episodes = await episodesForSeries(state.seriesCatalog, item, idToken, session, adult);
-          if (!card.isConnected || state.session !== session) return;
-          item.mappedEpisodeCount = episodes.length;
-          item.episodeCountLoaded = true;
-          meta.textContent = `${item.category_name || 'Série'} · ${episodes.length} episódios`;
-        })().catch(() => {
-          if (card.isConnected) meta.textContent = `${item.category_name || 'Série'} · episódios indisponíveis`;
-        });
-      }
-    }, { root: elements.grid, rootMargin: '200px' });
-    seriesCountObserver = observer;
-    for (const { card } of countTargets) observer.observe(card);
-  }
   elements.sentinel.hidden = !state.page.hasMore;
 }
 
@@ -1260,7 +1290,10 @@ async function hydrateSeriesCatalogArtwork(items, generation, auth, session) {
   const results = await Promise.allSettled(targets.map(async item => {
     const artwork = await api.homeSeriesArtwork(auth, session, item.series_id);
     if (generation !== state.page.generation || state.activeSection !== 'series' || state.auth !== auth || state.session !== session) return false;
-    if (artwork.synopsis) item.plot = synopsisText({ overview: artwork.synopsis }) || item.plot;
+    if (artwork.synopsis) {
+      item.tmdbSynopsis = synopsisText({ overview: artwork.synopsis });
+      item.plot = item.tmdbSynopsis || item.plot;
+    }
     const poster = artwork.posterUrl || (seriesArtworkAlias(item.name) === 'elbow-room' ? artwork.imageUrl : '');
     if (poster) {
       item.tmdbPosterUrl = poster;
@@ -1422,7 +1455,7 @@ function syncGameMusicCards(games = state.extraCatalog?.games || []) {
     const playing = game.id === activeGameMusicId && !gameMusicAudio.paused;
     card.classList.toggle('is-music-playing', playing);
     const label = card.querySelector('[data-game-music-label]');
-    if (label) label.textContent = `${playing ? '♫ TOCANDO' : '♫ CLIQUE NO CARD PARA TOCAR'} · ${game.musicTitle || 'Música do game'}${game.musicArtist ? ` — ${game.musicArtist}` : ''}`;
+    if (label) label.textContent = `${playing ? '♫ TOCANDO' : '♫ CLIQUE NO CARD PARA TOCAR'} ${game.musicTitle || 'Música do game'}${game.musicArtist ? ` — ${game.musicArtist}` : ''}`;
   }
 }
 
@@ -1718,6 +1751,7 @@ async function hydrateMovieDetails(item) {
     if (!elements.modal.open || state.selected !== item) return;
     elements.modalTitle.textContent = item.name || 'Sem título';
     elements.modalSynopsis.textContent = synopsisFrom(item);
+    renderMovieMetrics(item);
     let featureImage = firstHomeImage(details.backdrop_path, details.backdrop);
     if (!featureImage) {
       featureImage = await api.homeFeatureArtwork(state.auth, state.session, 'movie', item.stream_id).catch(() => '');
@@ -1748,6 +1782,19 @@ async function hydrateShowDetails(item) {
   if (featureImage && featureImage !== posterImage && assignImageSource(elements.modalBackdrop, featureImage)) elements.modalBackdrop.hidden = false;
 }
 
+function syncMovieActions(item = state.selected) {
+  const isMovie = item?.kind === 'movie';
+  const favoriteId = item?.evo_extra_movie ? `movie-extra:${item.series_id}` : String(item?.stream_id || '');
+  const favorite = isMovie && state.favorites.has(favoriteId);
+  elements.favoriteMovie.hidden = !isMovie;
+  elements.favoriteMovie.textContent = favorite ? '★ Favoritado' : '☆ Favoritar';
+  elements.favoriteMovie.setAttribute('aria-pressed', String(favorite));
+  elements.favoriteMovie.setAttribute('aria-label', favorite ? 'Desfavoritar filme' : 'Favoritar filme');
+  const premium = String(state.session?.accountType || state.account?.accountType || '').toUpperCase() === 'PREMIUM';
+  elements.downloadMovie.hidden = !isMovie || !premium;
+  elements.downloadMovie.setAttribute('aria-label', `Baixar ${item?.name || 'filme'}`);
+}
+
 function openItem(item) {
   if (!state.session) return;
   if (item.kind === 'game') {
@@ -1767,6 +1814,8 @@ function openItem(item) {
   elements.modalTitle.textContent = item.name || 'Sem título';
   elements.play.textContent = 'Reproduzir';
   elements.modalMeta.textContent = item.category_name || (item.kind === 'show' ? 'Shows' : 'Filme');
+  renderMovieMetrics(item);
+  syncMovieActions(item);
   elements.modalSynopsis.hidden = false;
   elements.modalSynopsis.textContent = item.kind === 'movie' && !synopsisText(item)
     ? 'Carregando sinopse...' : synopsisFrom(item);
@@ -1813,7 +1862,10 @@ function openItem(item) {
   elements.video.controls = true;
   elements.play.textContent = parts.length ? 'Reproduzir faixa 1' : 'Reproduzir';
   elements.modal.showModal();
-  if (item.kind === 'movie' && !item.evo_extra_movie) void hydrateMovieDetails(item);
+  if (item.kind === 'movie') {
+    if (!item.evo_extra_movie) void hydrateMovieDetails(item);
+    void refreshMovieMetrics(item);
+  }
   else if (item.kind === 'show') void hydrateShowDetails(item);
 }
 
@@ -1830,7 +1882,7 @@ async function playCustomShowPart(index) {
   elements.showParts.querySelectorAll('[data-part-index]').forEach(button => {
     button.classList.toggle('active', Number(button.dataset.partIndex) === index);
   });
-  elements.mediaKind.textContent = `SHOW · FAIXA ${index + 1}/${item.parts.length}`;
+  elements.mediaKind.textContent = `SHOW FAIXA ${index + 1}/${item.parts.length}`;
   elements.modalMeta.textContent = part.title;
   elements.playerMessage.textContent = '';
   elements.playerMessage.classList.add('visually-hidden');
@@ -1982,6 +2034,7 @@ function openLiveChannel(item, navigation = null) {
   elements.openLiveScreen.hidden = false;
   elements.mediaKind.textContent = 'CANAL AO VIVO';
   elements.modalTitle.textContent = item.name || 'Canal';
+  renderMovieMetrics(null); syncMovieActions(null);
   elements.modalMeta.textContent = item.category_name || 'Televisão ao vivo';
   elements.modalSynopsis.textContent = '';
   elements.modalSynopsis.hidden = true;
@@ -2025,7 +2078,7 @@ function openLiveChannel(item, navigation = null) {
 
 function liveQualityNames(variants = []) {
   const labels = ['Padrão', 'SD', 'HD', 'FHD', '4K', '8K'];
-  return [...new Set(variants.map(item => labels[Number(item.quality)] || 'Padrão'))].join(' · ');
+  return [...new Set(variants.map(item => labels[Number(item.quality)] || 'Padrão'))].join(' ');
 }
 
 function syncSeriesFavoriteControls() {
@@ -2106,8 +2159,7 @@ async function openSeries(series) {
   state.favoriteEpisodesOnly = false;
   series.name = decodedMediaText(series.name || series.title);
   elements.seriesTitle.textContent = series.name || 'Série';
-  elements.seriesSourceRating.hidden = true;
-  elements.seriesEvotvMetrics.hidden = true;
+  renderSeriesMetrics(series);
   elements.seriesCover.src = safeImage(series.cover) || './assets/media-placeholder.svg';
   elements.seriesCover.classList.toggle('hidden', !safeImage(series.cover));
   elements.seriesBackdrop.hidden = true; elements.seriesBackdrop.removeAttribute('src');
@@ -2139,14 +2191,12 @@ async function openSeries(series) {
     const seriesFeature = artworkAlias === 'sea-of-love' ? firstHomeImage(series.tmdbBackdropUrl, series.tmdbPosterUrl)
       : firstHomeImage(series.tmdbBackdropUrl, seriesInfo.backdrop_path, seriesInfo.backdrop, seriesData.backdrop_path, seriesData.backdrop);
     if (seriesName && !artworkAlias) { series.name = seriesName; elements.seriesTitle.textContent = seriesName; }
-    const sourceRating = Number(series.evo_extra_series ? series.tmdbRating
-      : seriesInfo.rating || Number(seriesInfo.rating_5based) * 2 || series.rating);
-    if (Number.isFinite(sourceRating) && sourceRating > 0 && sourceRating <= 10) {
-      elements.seriesSourceRating.textContent = `Avaliação Externa · ${series.evo_extra_series ? 'TMDB' : 'Catálogo'} · ★ ${sourceRating.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}/10`;
-      elements.seriesSourceRating.hidden = false;
-    }
+    series.sourceRating = series.evo_extra_series ? sourceRatingValue(series)
+      : sourceRatingValue(seriesInfo) || sourceRatingValue(seriesData) || sourceRatingValue(series);
+    series.premiere = seriesInfo.releasedate || seriesInfo.releaseDate || seriesInfo.release_date
+      || seriesData.releasedate || seriesData.releaseDate || seriesData.release_date || series.premiere;
     if (seriesPoster) { series.cover = seriesPoster; assignImageSource(elements.seriesCover, seriesPoster); elements.seriesCover.classList.remove('hidden'); }
-    const seriesSynopsis = synopsisText(seriesInfo) || synopsisText(seriesData) || synopsisFrom(series);
+    const seriesSynopsis = series.tmdbSynopsis || synopsisText(seriesInfo) || synopsisText(seriesData) || synopsisFrom(series);
     if (seriesSynopsis) { series.plot = seriesSynopsis; elements.seriesPlot.textContent = seriesSynopsis; }
     updateSeriesTrailerButton(seriesInfo, seriesData, series);
     if (seriesFeature && seriesFeature !== seriesPoster && assignImageSource(elements.seriesBackdrop, seriesFeature)) elements.seriesBackdrop.hidden = false;
@@ -2159,6 +2209,7 @@ async function openSeries(series) {
     state.activeSeriesEpisodes = episodes;
     series.mappedEpisodeCount = episodes.length;
     series.episodeCountLoaded = true;
+    renderSeriesMetrics(series);
     renderSeriesDetails();
     void hydrateEpisodeArtwork(series, episodes);
     return episodes;
@@ -2277,7 +2328,7 @@ function renderEpisodes(season = state.seriesSeason) {
       const highlight = document.createElement('span');
       highlight.className = 'episode-meta-emphasis';
       highlight.textContent = metaHighlight;
-      meta.append(' · ', highlight);
+      meta.append(' ', highlight);
     }
     const description = document.createElement('span');
     description.className = 'episode-description';
@@ -2311,7 +2362,7 @@ function renderEpisodes(season = state.seriesSeason) {
       const download = document.createElement('button');
       download.type = 'button';
       download.className = 'content-download episode-download';
-      download.title = 'Baixar episódio · PREMIUM';
+      download.title = 'Baixar episódio PREMIUM';
       download.setAttribute('aria-label', `Baixar ${heading.textContent}`);
       download.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3h2v10.17l3.59-3.58L18 11l-6 6-6-6 1.41-1.41L11 13.17V3ZM5 19h14v2H5v-2Z"/></svg>';
       download.addEventListener('click', () => { void downloadItem({ ...episode, kind: 'series', name: heading.textContent }, download); });
@@ -2365,7 +2416,8 @@ function openSeriesEpisode(episode) {
   elements.video.disablePictureInPicture = true;
   elements.mediaKind.textContent = 'SÉRIE';
   elements.modalTitle.textContent = state.selected.seriesName;
-  elements.modalMeta.textContent = `Temporada ${episode.season} · Episódio ${episode.episode_num}`;
+  renderMovieMetrics(null); syncMovieActions(null);
+  elements.modalMeta.textContent = `Temporada ${episode.season} Episódio ${episode.episode_num}`;
   elements.modalSynopsis.hidden = false;
   elements.modalSynopsis.textContent = synopsisFrom(series);
   elements.modalImage.src = safeImage(series.cover) || './assets/media-placeholder.svg';
@@ -3743,6 +3795,9 @@ function mapHomeCatalog(items, kind, metrics) {
         raw.home_background_image_url, metric.backgroundImageUrl, raw.backdrop, raw.backdrop_path,
         raw.backdropPath, raw.info?.backdrop_path, raw.info?.backdropPath, raw.movie_image, raw.cover_big),
       synopsis: synopsisText(raw) || String(metric.synopsis || '') || seriesSynopsisFallback(title),
+      sourceRating: sourceRatingValue(raw) || sourceRatingValue(metric),
+      premiere: raw.releasedate || raw.releaseDate || raw.release_date || raw.first_air_date
+        || raw.info?.releasedate || raw.info?.releaseDate || metric.premiere || '',
       trailer: trailerFrom(raw),
       extension: String(raw.container_extension || metric.extension || 'mp4'),
       addedAt: Number(metric.addedAt ?? metric.updatedAt ?? raw.addedAt ?? raw.updatedAt) || 0,
@@ -3799,24 +3854,7 @@ function createHomeHeroMetrics(item) {
     metrics.append(news);
     return metrics;
   }
-  const plays = item.continueWatching
-    ? Math.max(1, Number(item.plays) || 0)
-    : Math.max(0, Number(item.plays) || 0);
-  const kind = item.kind === 'series' ? 'S\u00c9RIE' : 'FILME';
-  const watched = document.createElement('span'); watched.className = 'home-hero-watched-metric';
-  watched.textContent = `${item.continueWatching ? `${kind} \u00b7 ` : ''}${plays.toLocaleString('pt-BR')} ${plays === 1 ? 'reprodu\u00e7\u00e3o' : 'reprodu\u00e7\u00f5es'}`;
-  const votes = Math.max(0, Number(item.ratingVotes) || 0);
-  const average = votes ? (Number(item.ratingStars) || 0) / votes : 0;
-  const filledTrophies = votes ? Math.max(1, Math.min(5, Math.round(Number(item.ratingTrophies) || average))) : 0;
-  const rating = document.createElement('span'); rating.className = 'home-hero-rating-metric';
-  rating.setAttribute('aria-label', votes
-    ? `M\u00e9dia de ${average.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} em ${votes.toLocaleString('pt-BR')} ${votes === 1 ? 'avalia\u00e7\u00e3o' : 'avalia\u00e7\u00f5es'}`
-    : 'M\u00eddia ainda sem avalia\u00e7\u00f5es');
-  for (let trophy = 1; trophy <= 5; trophy += 1) rating.append(ratingTrophyIcon(trophy <= filledTrophies));
-  rating.append(document.createTextNode(` \u00b7 ${votes.toLocaleString('pt-BR')} ${votes === 1 ? 'avalia\u00e7\u00e3o' : 'avalia\u00e7\u00f5es'}`));
-  rating.setAttribute('aria-label', `Avaliação na EVOTV. ${rating.getAttribute('aria-label')}`);
-  rating.append(' na EVOTV');
-  metrics.append(watched, rating);
+  metrics.append(...createMediaMetrics(item));
   return metrics;
 }
 
@@ -3827,13 +3865,18 @@ function homeCatalogItem(item) {
       ...(item.extraSeries ? { evo_extra_series: true, sourceProvider: 'pixeldrain' } : {}),
       name: item.title, cover: item.poster, stream_icon: item.poster,
       tmdbPosterUrl: item.tmdbPosterUrl || '', tmdbBackdropUrl: item.tmdbFeatureImageUrl || '',
-      plot: item.synopsis || item.raw?.plot || '', mappedEpisodeCount: Number(item.mappedEpisodeCount || item.raw?.mappedEpisodeCount || 0),
+      plot: item.synopsis || item.raw?.plot || '', tmdbSynopsis: item.tmdbSynopsis || '',
+      mappedEpisodeCount: Number(item.mappedEpisodeCount || item.raw?.mappedEpisodeCount || 0),
+      sourceRating: item.sourceRating, premiere: item.premiere,
+      ratingVotes: item.ratingVotes, ratingStars: item.ratingStars, ratingTrophies: item.ratingTrophies, plays: item.plays,
     };
   }
   return {
     ...(item.raw || {}), kind: item.source === 'show' ? 'show' : 'movie', stream_id: item.id,
     name: item.title, stream_icon: item.poster, plot: item.synopsis || item.raw?.plot || '',
-    container_extension: item.extension || 'mp4', ...(item.source === 'show' ? { evo_show_kind: 'movie' } : {}),
+    container_extension: item.extension || 'mp4', sourceRating: item.sourceRating, premiere: item.premiere,
+    ratingVotes: item.ratingVotes, ratingStars: item.ratingStars, ratingTrophies: item.ratingTrophies, plays: item.plays,
+    ...(item.source === 'show' ? { evo_show_kind: 'movie' } : {}),
     ...(item.continueWatching ? { resumePosition: Number(item.position) || 0 } : {}),
   };
 }
@@ -3843,6 +3886,11 @@ function pinHomeItemToCatalog(item) {
   const index = state.filtered.findIndex(candidate => String(candidate[idField]) === String(item[idField]));
   const selected = index >= 0 ? state.filtered.splice(index, 1)[0] : item;
   if (item.kind === 'movie') selected.resumePosition = Number(item.resumePosition) || 0;
+  if (item.sourceRating) selected.sourceRating = item.sourceRating;
+  if (item.premiere) selected.premiere = item.premiere;
+  for (const field of ['ratingVotes', 'ratingStars', 'ratingTrophies', 'plays']) {
+    if (item[field] !== undefined) selected[field] = item[field];
+  }
   if (item.kind === 'series') {
     selected.evo_home_series = true;
     if (item.tmdbPosterUrl) { selected.tmdbPosterUrl = item.tmdbPosterUrl; selected.cover = item.tmdbPosterUrl; selected.stream_icon = item.tmdbPosterUrl; }
@@ -3862,6 +3910,7 @@ async function openHomeItem(item) {
     resetRatingUi('media');
     elements.mediaKind.textContent = 'NOVIDADE';
     elements.modalTitle.textContent = item.title || 'Novidade EVOTV';
+    renderMovieMetrics(null); syncMovieActions(null);
     elements.modalMeta.textContent = 'EVOTV';
     elements.modalSynopsis.hidden = false;
     elements.modalSynopsis.textContent = item.information || item.synopsis || '';
@@ -3919,12 +3968,8 @@ function createHomeCard(item, index) {
   meta.textContent = item.kind === 'news' ? 'Novidade EVOTV'
     : item.continueWatching ? (item.continueEpisodeLabel || item.episodeTitle || 'Continue de onde parou')
       : `\u25b6 ${Math.max(0, Number(item.plays) || 0).toLocaleString('pt-BR')} reprodu\u00e7\u00f5es`;
-  copy.append(title, meta);
-  if (item.kind === 'series' && Number(item.mappedEpisodeCount) > 0) {
-    const episodeCount = document.createElement('small');
-    episodeCount.textContent = `Série · ${item.mappedEpisodeCount} episódios`;
-    copy.append(episodeCount);
-  }
+  copy.append(title);
+  if (!['movies', 'series', 'topRated'].includes(state.homeTab)) copy.append(meta);
   card.append(visual, copy);
   const activate = () => { void selectHomeSelection(item, state.homeTab); };
   card.addEventListener('click', activate);
@@ -3954,7 +3999,7 @@ function createHomeHero(item, rank) {
   if (!item.continueWatching) {
     kicker = document.createElement('p'); kicker.className = 'home-hero-kicker';
     kicker.textContent = item.kind === 'news' ? 'NOVIDADE EVOTV'
-      : `${item.kind === 'series' ? 'S\u00c9RIE' : 'FILME'} \u00b7 RANK ${rank}`;
+      : `${item.kind === 'series' ? 'S\u00c9RIE' : 'FILME'} RANK ${rank}`;
   }
   const title = document.createElement('h2'); title.textContent = item.title || 'EVOTV';
   const synopsis = document.createElement('p'); synopsis.className = 'home-hero-synopsis';
@@ -4091,6 +4136,8 @@ async function hydrateHomeItemFromIptv(item, idToken, generation) {
       const info = details?.info && typeof details.info === 'object' ? details.info : {};
       if (!artworkAlias) item.title = String(info.name || info.title || item.title || '').trim();
       item.synopsis = synopsisText(info) || item.synopsis || seriesSynopsisFallback(item.title);
+      item.sourceRating = sourceRatingValue(info) || item.sourceRating;
+      item.premiere = info.releasedate || info.releaseDate || info.release_date || item.premiere;
       item.poster = artworkAlias === 'sea-of-love' ? firstHomeImage(item.tmdbPosterUrl)
         : firstHomeImage(item.tmdbPosterUrl, info.cover_big, info.cover, info.stream_icon, item.poster);
       item.backdrop = artworkAlias === 'sea-of-love' ? firstHomeImage(item.tmdbBackdropUrl)
@@ -4101,6 +4148,8 @@ async function hydrateHomeItemFromIptv(item, idToken, generation) {
       const details = await fetchMovieDetails(id, AbortSignal.timeout(12_000));
       if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return item;
       item.synopsis = synopsisFrom(details) || item.synopsis;
+      item.sourceRating = sourceRatingValue(details) || item.sourceRating;
+      item.premiere = details.releasedate || details.releaseDate || details.release_date || item.premiere;
       item.trailer = trailerFrom(details) || item.trailer;
       item.poster = firstHomeImage(details.stream_icon, details.movie_image, details.cover_big, details.cover, item.poster);
       item.backdrop = firstHomeImage(details.backdrop_path, details.backdrop, item.backdrop);
@@ -4118,15 +4167,19 @@ async function hydrateHomeItemFromIptv(item, idToken, generation) {
 }
 
 async function hydrateHomeFeatureArtwork(item, generation) {
-  if (!item || !['movie', 'series'].includes(item.kind) || item.tmdbFeatureImageUrl) return '';
+  if (!item || !['movie', 'series'].includes(item.kind)) return '';
   const artworkAlias = item.kind === 'series' ? seriesArtworkAlias(item.title) : '';
+  if (item.tmdbFeatureImageUrl && !artworkAlias) return item.tmdbFeatureImageUrl;
   if (artworkAlias) {
     const id = String(item.homeId || item.id || '');
     if (!/^\d{1,20}$/.test(id)) return '';
     item.artworkRequested = true;
     const artwork = await api.homeSeriesArtwork(state.auth, state.session, id).catch(() => ({ posterUrl: '', imageUrl: '' }));
     if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return '';
-    if (artwork.synopsis) item.synopsis = synopsisText({ overview: artwork.synopsis }) || item.synopsis;
+    if (artwork.synopsis) {
+      item.tmdbSynopsis = synopsisText({ overview: artwork.synopsis });
+      item.synopsis = item.tmdbSynopsis || item.synopsis;
+    }
     const poster = artwork.posterUrl || (artworkAlias === 'elbow-room' ? artwork.imageUrl : '');
     if (poster) { item.poster = poster; item.tmdbPosterUrl = poster; }
     item.tmdbFeatureImageUrl = artwork.imageUrl || poster;
@@ -4244,7 +4297,22 @@ async function prepareHomeSelection(item, generation, tab) {
     const posterLoaded = await preloadHomeImage(poster);
     const usedKeys = new Set(posterLoaded ? [homeImageKey(poster)] : []);
     const usedUrls = posterLoaded ? [poster] : [];
-    let feature = await homeDistinctImage([
+    const tmdbBackdrop = ranked && item.kind === 'series' && seriesArtworkAlias(item.title) === 'elbow-room'
+      ? firstHomeImage(item.tmdbBackdropUrl) : '';
+    const backdropKey = homeImageKey(tmdbBackdrop);
+    const reservedBackground = backdropKey && !usedKeys.has(backdropKey) && await preloadHomeImage(tmdbBackdrop)
+      ? tmdbBackdrop : '';
+    let feature = '';
+    if (reservedBackground) {
+      const featureKeys = new Set([...usedKeys, backdropKey]);
+      const featureExcludes = [...usedUrls, reservedBackground];
+      feature = await homeTmdbAlternative(item, featureExcludes, featureKeys, generation);
+      if (!feature) feature = await homeDistinctImage([
+        item.featureImageUrl, item.backdrop, ...(item.homeArtworkCandidates || []),
+      ], featureKeys);
+      if (feature) usedKeys.add(homeImageKey(feature));
+    }
+    if (!feature) feature = await homeDistinctImage([
       item.tmdbFeatureImageUrl, item.featureImageUrl, item.backdrop, item.tmdbBackgroundImageUrl,
       ...(item.homeArtworkCandidates || []),
     ], usedKeys);
@@ -4252,7 +4320,8 @@ async function prepareHomeSelection(item, generation, tab) {
     if (feature && !usedUrls.includes(feature)) usedUrls.push(feature);
     let background = '';
     if (ranked) {
-      background = await homeDistinctImage([
+      if (reservedBackground) background = await homeDistinctImage([reservedBackground], usedKeys);
+      if (!background) background = await homeDistinctImage([
         item.tmdbBackgroundImageUrl, item.backdrop, item.tmdbFeatureImageUrl, item.featureImageUrl,
         ...(item.homeArtworkCandidates || []),
       ], usedKeys);
@@ -4397,7 +4466,7 @@ async function enterHomeView(force = false) {
           item.episodeTitle = String(episode.name || item.episodeTitle || '').trim();
           item.season = String(episode.season || '1');
           item.episodeNumber = Number(episode.number) || '';
-          item.continueEpisodeLabel = `Temporada ${item.season} · Episódio ${item.episodeNumber || '?'}${item.episodeTitle ? ` · ${item.episodeTitle}` : ''}`;
+          item.continueEpisodeLabel = `Temporada ${item.season} Episódio ${item.episodeNumber || '?'}${item.episodeTitle ? ` ${item.episodeTitle}` : ''}`;
           return;
         }
         let details = null;
@@ -4422,7 +4491,7 @@ async function enterHomeView(force = false) {
         item.episodeTitle = String(episode?.title || episode?.info?.name || item.episodeTitle).trim();
         item.season = season;
         item.episodeNumber = episode?.episode_num || episode?.info?.episode_num || '';
-        item.continueEpisodeLabel = `Temporada ${season || '?'} \u00b7 Epis\u00f3dio ${item.episodeNumber || '?'}${item.episodeTitle ? ` \u00b7 ${item.episodeTitle}` : ''}`;
+        item.continueEpisodeLabel = `Temporada ${season || '?'} Epis\u00f3dio ${item.episodeNumber || '?'}${item.episodeTitle ? ` ${item.episodeTitle}` : ''}`;
         item.synopsis = synopsisText(info) || synopsisText(seriesData) || synopsisText(details)
           || item.synopsis || seriesSynopsisFallback(item.title);
         item.poster = artworkAlias === 'sea-of-love' ? firstHomeImage(item.tmdbPosterUrl)
@@ -4442,7 +4511,7 @@ async function enterHomeView(force = false) {
       if (!String(item.title || '').trim()) item.title = 'S\u00e9rie em andamento';
       if (!String(item.continueEpisodeLabel || '').trim()) {
         const episodeName = String(item.episodeTitle || '').trim();
-        item.continueEpisodeLabel = episodeName ? `Epis\u00f3dio \u00b7 ${episodeName}` : 'Epis\u00f3dio em andamento';
+        item.continueEpisodeLabel = episodeName ? `Epis\u00f3dio ${episodeName}` : 'Epis\u00f3dio em andamento';
       }
     }
     if (generation !== state.homeLoadGeneration || state.activeSection !== 'home' || !state.session) return;
@@ -4692,7 +4761,6 @@ async function enterExtraView(section, preferredCategory = 'reelshort') {
   elements.mininovelasNav.classList.toggle('active', section === 'extras' && preferredCategory === 'reelshort');
   elements.extraSeriesNav.classList.toggle('active', section === 'extras' && preferredCategory === 'series-extra');
   elements.extraMoviesNav.classList.toggle('active', section === 'extras' && preferredCategory === 'filmes-extra');
-  elements.gamesNav.classList.toggle('active', section === 'games');
   for (const nav of [elements.channelsNav, elements.moviesNav, elements.seriesNav, elements.showsNav, elements.adultNav]) nav.classList.remove('active');
   elements.heading.textContent = section === 'games' ? 'Games' : preferredCategory === 'series-extra' ? 'Séries Extra' : preferredCategory === 'filmes-extra' ? 'Filmes Extra' : 'Mininovelas Verticais';
   elements.searchLabel.setAttribute('aria-label', section === 'games' ? 'Buscar games' : preferredCategory === 'series-extra' ? 'Buscar Séries Extra' : preferredCategory === 'filmes-extra' ? 'Buscar Filmes Extra' : 'Buscar mininovelas verticais');
@@ -4764,7 +4832,6 @@ function collapseExtraMenu() {
   elements.mininovelasNav.classList.remove('active');
   elements.extraSeriesNav.classList.remove('active');
   elements.extraMoviesNav.classList.remove('active');
-  elements.gamesNav.classList.remove('active');
   elements.searchLabel.classList.remove('hidden');
   elements.categoryStrip.classList.remove('hidden');
   if (elements.viewButtons[0]) elements.viewButtons[0].parentElement.classList.remove('hidden');
@@ -4791,7 +4858,7 @@ function renderProfileSettings() {
     const number = document.createElement('strong'); number.textContent = String(profile.profile);
     const nameLabel = document.createElement('label'); nameLabel.className = 'field'; nameLabel.innerHTML = '<span>NOME</span>';
     const name = document.createElement('input'); name.className = 'profile-setting-name'; name.value = profile.name; name.maxLength = 60; name.required = true; nameLabel.append(name);
-    const pinLabel = document.createElement('label'); pinLabel.className = 'field'; pinLabel.innerHTML = '<span>NOVO PIN · OPCIONAL</span>';
+    const pinLabel = document.createElement('label'); pinLabel.className = 'field'; pinLabel.innerHTML = '<span>NOVO PIN OPCIONAL</span>';
     const pin = document.createElement('input'); pin.className = 'profile-setting-pin'; pin.type = 'password'; pin.maxLength = 128; pin.autocomplete = 'new-password'; pinLabel.append(pin);
     row.append(number, nameLabel, pinLabel); return row;
   }));
@@ -4800,7 +4867,7 @@ function renderProfileSettings() {
 function renderParentalProfiles() {
   elements.parentalProfiles.replaceChildren(...state.parentalSettings.profiles.map((profile) => {
     const row = document.createElement('label'); row.className = 'parental-profile';
-    const name = document.createElement('span'); name.textContent = `${profile.name}${profile.profile === 1 ? ' · principal' : ''}`;
+    const name = document.createElement('span'); name.textContent = `${profile.name}${profile.profile === 1 ? ' principal' : ''}`;
     const select = document.createElement('select'); select.dataset.profile = String(profile.profile);
     for (const [value, label] of [['free', 'Liberado'], ['pin', 'Pedir PIN'], ['hidden', 'Oculto e bloqueado']]) {
       const option = document.createElement('option'); option.value = value; option.textContent = label; select.append(option);
@@ -4830,7 +4897,7 @@ async function openParentalSettings() {
     elements.parentalOptions.hidden = false; elements.parentalCurrentField.hidden = !state.parentalSettings.configured;
     elements.parentalPin.disabled = !state.parentalSettings.configured; elements.parentalPin.required = state.parentalSettings.configured;
     elements.parentalNewPin.required = !state.parentalSettings.configured;
-    elements.parentalNewPinLabel.textContent = state.parentalSettings.configured ? 'Novo PIN · opcional' : 'Definir PIN · 4 a 8 números';
+    elements.parentalNewPinLabel.textContent = state.parentalSettings.configured ? 'Novo PIN opcional' : 'Definir PIN 4 a 8 números';
     elements.parentalSubmit.textContent = 'SALVAR PERMISSÕES'; elements.parentalPin.value = ''; elements.parentalNewPin.value = '';
     elements.parentalError.textContent = ''; elements.parentalDialog.showModal();
   } catch (error) { notice(readableError(error)); }
@@ -5029,7 +5096,6 @@ elements.extrasNav.addEventListener('click', () => {
 elements.mininovelasNav.addEventListener('click', () => { void enterExtraView('extras'); });
 elements.extraSeriesNav.addEventListener('click', () => { void enterExtraView('extras', 'series-extra'); });
 elements.extraMoviesNav.addEventListener('click', () => { void enterExtraView('extras', 'filmes-extra'); });
-elements.gamesNav.addEventListener('click', () => { void enterExtraView('games'); });
 elements.adultNav.addEventListener('click', () => { void openAdultSection(); });
 elements.adultChannelsNav.addEventListener('click', () => { setAdultMenuExpanded(true); void enterLiveView(true); });
 elements.adultSeriesNav.addEventListener('click', () => { setAdultMenuExpanded(true); void enterSeriesView(true); });
@@ -5074,6 +5140,14 @@ elements.play.addEventListener('click', () => {
   void tryCandidate();
 });
 elements.rateMedia.addEventListener('click', () => { void toggleRating('movie'); });
+elements.favoriteMovie.addEventListener('click', () => {
+  if (state.selected?.kind !== 'movie') return;
+  toggleFavorite(state.selected);
+  syncMovieActions(state.selected);
+});
+elements.downloadMovie.addEventListener('click', () => {
+  if (state.selected?.kind === 'movie') void downloadItem(state.selected, elements.downloadMovie);
+});
 elements.trailer.addEventListener('click', () => {
   const url = elements.trailer.dataset.url;
   if (!url) return;
