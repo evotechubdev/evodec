@@ -4,6 +4,7 @@ import { episodeDurationClock } from './episode-duration.js';
 
 test('normal series keeps exact seconds when the episode provides them', () => {
   assert.equal(episodeDurationClock({ info: { duration: '00:24:35' } }), '00:24:35');
+  assert.equal(episodeDurationClock({ info: { duration: '00:42:43', duration_secs: 2563 } }), '00:42:43');
   assert.equal(episodeDurationClock({ info: { duration: '00:24:00', duration_secs: 1475 } }), '00:24:35');
   assert.equal(episodeDurationClock({ info: { duration: '00:24:00' }, duration: '00:24:35' }), '00:24:35');
   assert.equal(episodeDurationClock({ info: { duration: '00:24:00' } }), '00:24:00');

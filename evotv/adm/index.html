@@ -7,7 +7,7 @@
   <title>EVOTV · Painel Administrativo</title>
   <link rel="icon" type="image/x-icon" href="assets/evotv.ico">
   <link rel="shortcut icon" type="image/x-icon" href="assets/evotv.ico">
-  <link rel="stylesheet" href="styles.css?v=20261215-extra-series-publish-button">
+  <link rel="stylesheet" href="styles.css?v=20261215-extra-series-duration">
 </head>
 <body>
   <header class="topbar">
@@ -78,7 +78,7 @@
       <footer class="actions"><span id="downloads-status" role="status"></span><button id="publish-downloads" type="button">Publicar Downloads</button></footer>
     </section>
     <section id="extra-series-panel" class="panel module-content" hidden>
-      <div class="editor-heading"><div><h2>Séries Extra</h2><p>Vincule a série ao TMDB e informe o link público de cada episódio em MP4 no Pixeldrain. Aceita /api/file/ID, /u/ID e o código iframe com ?embed. Capa, destaque, sinopse e imagens vêm do TMDB.</p></div></div>
+      <div class="editor-heading"><div><h2>Séries Extra</h2><p>Vincule a série ao TMDB e informe o link público de cada episódio em MP4 no Pixeldrain. Aceita /api/file/ID, /u/ID e o código iframe com ?embed. Capa, destaque, sinopse e imagens vêm do TMDB. Se souber a duração exata, informe HH:MM:SS em cada episódio.</p></div></div>
       <form id="extra-series-lookup" class="extra-series-lookup">
         <label>Link ou ID da série no TMDB<input id="extra-series-tmdb" type="text" placeholder="https://www.themoviedb.org/tv/336108-rauls?language=pt-BR" maxlength="300" required></label>
         <button id="extra-series-search" type="submit">Buscar no TMDB</button>
@@ -138,6 +138,6 @@
       <img class="download-image-preview" data-download-preview alt="Prévia da aplicação">
     </article>
   </template>
-  <script type="module" src="app.js?v=20261215-extra-series-links"></script>
+  <script type="module" src="app.js?v=20261215-extra-series-duration"></script>
 </body>
 </html>

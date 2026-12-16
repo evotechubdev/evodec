@@ -9,6 +9,7 @@ import {
 import { clearLegacyCatalog, normalized } from './catalog-db.js';
 import { clearSeriesCatalogCache, episodesForSeries } from './series-catalog-db.js';
 import { episodeDurationClock } from './episode-duration.js';
+import { episodeDetailBadges, episodeMediaBadges } from './episode-media-info.js';
 import { PlaybackProgress } from './playback-progress.js';
 import {
   clearProfilePins,
@@ -100,16 +101,16 @@ function createRatingUi(prefix, buttonClass, label) {
   button.setAttribute('aria-expanded', 'false'); button.setAttribute('aria-controls', `${prefix}-rating-panel`);
   const panel = document.createElement('div'); panel.id = `${prefix}-rating-panel`; panel.className = 'rating-panel'; panel.hidden = true;
   const options = document.createElement('div'); options.id = `${prefix}-rating-options`; options.className = 'rating-options';
-  options.setAttribute('role', 'group'); options.setAttribute('aria-label', 'Escolha a quantidade de taças');
+  options.setAttribute('role', 'group'); options.setAttribute('aria-label', 'Escolha a quantidade de taças da avaliação na EVOTV');
   const status = document.createElement('p'); status.id = `${prefix}-rating-status`; status.className = 'media-rating-status';
   status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
   panel.append(options, status);
   return { button, panel, options, status };
 }
-const mediaRatingUi = createRatingUi('media', 'detail-action', 'Avaliar');
+const mediaRatingUi = createRatingUi('media', 'detail-action', 'Avaliar na EVOTV');
 $('#trailer-media').insertAdjacentElement('afterend', mediaRatingUi.button);
 $('.media-detail-actions').insertAdjacentElement('afterend', mediaRatingUi.panel);
-const seriesRatingUi = createRatingUi('series', 'series-detail-button secondary', 'Avaliar a série');
+const seriesRatingUi = createRatingUi('series', 'series-detail-button secondary', 'Avaliar série na EVOTV');
 $('#favorite-series').insertAdjacentElement('afterend', seriesRatingUi.button);
 $('.series-detail-actions').insertAdjacentElement('afterend', seriesRatingUi.panel);
 const mediaBackdropImage = document.createElement('img');
@@ -149,7 +150,7 @@ const elements = {
   homeNav: $('#home-nav'), channelsNav: $('#channels-nav'), moviesNav: $('#movies-nav'), seriesNav: $('#series-nav'), showsNav: $('#shows-nav'), heading: $('#catalog-heading'),
   notice: $('#app-notice'), search: $('#catalog-search'), searchLabel: $('.pc-search-box'), category: $('#category-filter'), categoryStrip: $('#category-strip'),
   grid: $('#catalog-grid'), status: $('#app-status'), sentinel: $('#load-sentinel'),
-  seriesDialog: $('#series-dialog'), seriesCover: $('#series-cover'), seriesTitle: $('#series-title'),
+  seriesDialog: $('#series-dialog'), seriesCover: $('#series-cover'), seriesTitle: $('#series-title'), seriesSourceRating: $('#series-source-rating'),
   seriesPlot: $('#series-plot'), seriesBackdrop: seriesBackdropImage, seriesLoading: $('#series-loading'), seasonTabs: $('#season-tabs'), episodeList: $('#episode-list'),
   rateSeries: seriesRatingUi.button, seriesRatingPanel: seriesRatingUi.panel, seriesRatingOptions: seriesRatingUi.options, seriesRatingStatus: seriesRatingUi.status,
   liveChoiceList: $('#live-choice-list'),
@@ -346,7 +347,7 @@ function renderRatingOptions(kind, selectedRating) {
     const rating = index + 1;
     const button = document.createElement('button');
     button.type = 'button'; button.className = `rating-choice${rating <= selectedRating ? ' selected' : ''}`;
-    button.dataset.rating = String(rating); button.title = `Avaliar com ${rating} ${rating === 1 ? 'taça' : 'taças'}`;
+    button.dataset.rating = String(rating); button.title = `Avaliar na EVOTV com ${rating} ${rating === 1 ? 'taça' : 'taças'}`;
     button.setAttribute('aria-label', button.title); button.setAttribute('aria-pressed', String(rating === selectedRating));
     button.append(ratingTrophyIcon(rating <= selectedRating));
     button.addEventListener('click', () => { void saveRating(kind, rating); });
@@ -356,8 +357,8 @@ function renderRatingOptions(kind, selectedRating) {
 
 function formatRatingSummary(votes, average) {
   const count = Math.max(0, Number(votes) || 0);
-  if (!count) return 'Esta mídia ainda não recebeu votos.';
-  return `Média de ${(Number(average) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} taças · ${count.toLocaleString('pt-BR')} ${count === 1 ? 'voto' : 'votos'}`;
+  if (!count) return 'Esta mídia ainda não recebeu avaliações na EVOTV.';
+  return `Avaliação na EVOTV: média de ${(Number(average) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} taças · ${count.toLocaleString('pt-BR')} ${count === 1 ? 'voto' : 'votos'}`;
 }
 
 async function loadHomeRatingFromData(media) {
@@ -396,7 +397,7 @@ async function toggleRating(kind) {
   const requestId = String(++ratingRequestSequence);
   view.panel.dataset.requestId = requestId; view.panel.hidden = false;
   view.button.disabled = true; view.button.setAttribute('aria-expanded', 'true');
-  view.options.replaceChildren(); view.status.textContent = 'Carregando avaliações...';
+  view.options.replaceChildren(); view.status.textContent = 'Carregando avaliações na EVOTV...';
   try {
     const result = await loadHomeRating(media);
     if (view.panel.dataset.requestId !== requestId || ratingMedia(kind)?.id !== media.id) return;
@@ -404,7 +405,7 @@ async function toggleRating(kind) {
     const votes = Number(result?.ratingVotes) || 0;
     const average = Number(result?.ratingAverage) || 0;
     renderRatingOptions(kind, selected);
-    view.status.textContent = `${formatRatingSummary(votes, average)}${selected ? ` · Sua avaliação: ${selected} ${selected === 1 ? 'taça' : 'taças'}.` : ''}`;
+    view.status.textContent = `${formatRatingSummary(votes, average)}${selected ? ` · Sua avaliação na EVOTV: ${selected} ${selected === 1 ? 'taça' : 'taças'}.` : ''}`;
     view.options.querySelector('button')?.focus({ preventScroll: true });
   } catch (error) {
     if (view.panel.dataset.requestId === requestId) view.status.textContent = readableError(error);
@@ -428,7 +429,7 @@ async function saveRating(kind, rating) {
   const requestId = String(++ratingRequestSequence);
   view.panel.dataset.requestId = requestId;
   view.options.querySelectorAll('button').forEach(button => { button.disabled = true; });
-  view.button.disabled = true; view.status.textContent = 'Salvando sua avaliação...';
+  view.button.disabled = true; view.status.textContent = 'Salvando sua avaliação na EVOTV...';
   try {
     const result = await api.voteHome(state.auth, state.session, media.kind, media.id, rating, media);
     if (view.panel.dataset.requestId !== requestId || ratingMedia(kind)?.id !== media.id) return;
@@ -437,7 +438,7 @@ async function saveRating(kind, rating) {
     const votes = Number(entry.ratingVotes) || 0;
     const average = Number(entry.ratingAverage) || (votes ? (Number(entry.ratingStars) || 0) / votes : 0);
     renderRatingOptions(kind, selected);
-    view.status.textContent = `${formatRatingSummary(votes, average)} · Sua avaliação: ${selected} ${selected === 1 ? 'taça' : 'taças'}.`;
+    view.status.textContent = `${formatRatingSummary(votes, average)} · Sua avaliação na EVOTV: ${selected} ${selected === 1 ? 'taça' : 'taças'}.`;
     // Re-read the aggregate from the backend so every device/profile sees the
     // Firebase value instead of a locally mutated Home snapshot.
     void refreshHomeFromServer(state.homeTab).catch(() => {});
@@ -2065,6 +2066,7 @@ async function openSeries(series) {
   state.favoriteEpisodesOnly = false;
   series.name = decodedMediaText(series.name || series.title);
   elements.seriesTitle.textContent = series.name || 'Série';
+  elements.seriesSourceRating.hidden = true;
   elements.seriesCover.src = safeImage(series.cover) || './assets/media-placeholder.svg';
   elements.seriesCover.classList.toggle('hidden', !safeImage(series.cover));
   elements.seriesBackdrop.hidden = true; elements.seriesBackdrop.removeAttribute('src');
@@ -2095,6 +2097,12 @@ async function openSeries(series) {
     const seriesFeature = artworkAlias === 'sea-of-love' ? firstHomeImage(series.tmdbBackdropUrl, series.tmdbPosterUrl)
       : firstHomeImage(series.tmdbBackdropUrl, seriesInfo.backdrop_path, seriesInfo.backdrop, seriesData.backdrop_path, seriesData.backdrop);
     if (seriesName && !artworkAlias) { series.name = seriesName; elements.seriesTitle.textContent = seriesName; }
+    const sourceRating = Number(series.evo_extra_series ? series.tmdbRating
+      : seriesInfo.rating || Number(seriesInfo.rating_5based) * 2 || series.rating);
+    if (Number.isFinite(sourceRating) && sourceRating > 0 && sourceRating <= 10) {
+      elements.seriesSourceRating.textContent = `Avaliação Externa · ${series.evo_extra_series ? 'TMDB' : 'Catálogo'} · ★ ${sourceRating.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}/10`;
+      elements.seriesSourceRating.hidden = false;
+    }
     if (seriesPoster) { series.cover = seriesPoster; assignImageSource(elements.seriesCover, seriesPoster); elements.seriesCover.classList.remove('hidden'); }
     const seriesSynopsis = synopsisText(seriesInfo) || synopsisText(seriesData) || synopsisFrom(series);
     if (seriesSynopsis) { series.plot = seriesSynopsis; elements.seriesPlot.textContent = seriesSynopsis; }
@@ -2237,7 +2245,19 @@ function renderEpisodes(season = state.seriesSeason) {
     play.className = episode.maintenance ? 'episode-play episode-unavailable' : 'episode-play';
     play.setAttribute('aria-hidden', 'true');
     if (episode.maintenance) play.innerHTML = '<svg viewBox="0 0 24 24"><path d="M7 10V7a5 5 0 0 1 10 0v3m-12 0h14v11H5V10Zm7 4v3"/></svg>';
-    info.append(heading, meta, description);
+    info.append(heading, meta);
+    const mediaBadges = [...episodeDetailBadges(episode),
+      ...episodeMediaBadges(episode).map(text => ({ text, kind: 'language' }))];
+    if (mediaBadges.length) {
+      const badges = document.createElement('span'); badges.className = 'episode-media-badges';
+      badges.replaceChildren(...mediaBadges.map(({ text, kind }) => {
+        const badge = document.createElement('span'); badge.textContent = text;
+        badge.className = `episode-media-badge-${kind}`;
+        return badge;
+      }));
+      info.append(badges);
+    }
+    info.append(description);
     button.append(thumbnail, info, play);
     button.setAttribute('aria-label', episode.maintenance
       ? `Temporada ${state.seriesSeason}, episódio ${number}: ${heading.textContent}, em manutenção`
@@ -3683,7 +3703,7 @@ function homeRows(data = state.homeData || {}) {
     ...(data.continueWatching?.length ? [{ key: 'continueWatching', title: 'Continue Assistindo', items: data.continueWatching }] : []),
     { key: 'movies', title: 'Top Mais Assistidos - Filmes', items: data.movies || [] },
     { key: 'series', title: 'Top Mais Assistidos - S\u00e9ries', items: data.series || [] },
-    { key: 'topRated', title: 'Melhores Avaliados - Filmes e S\u00e9ries', items: data.topRated || [] },
+    { key: 'topRated', title: 'Melhores Avaliados na EVOTV - Filmes e S\u00e9ries', items: data.topRated || [] },
     { key: 'newItems', title: 'Novidades', items: data.newItems || [] },
   ];
 }
@@ -3710,6 +3730,8 @@ function createHomeHeroMetrics(item) {
     : 'M\u00eddia ainda sem avalia\u00e7\u00f5es');
   for (let trophy = 1; trophy <= 5; trophy += 1) rating.append(ratingTrophyIcon(trophy <= filledTrophies));
   rating.append(document.createTextNode(` \u00b7 ${votes.toLocaleString('pt-BR')} ${votes === 1 ? 'avalia\u00e7\u00e3o' : 'avalia\u00e7\u00f5es'}`));
+  rating.setAttribute('aria-label', `Avaliação na EVOTV. ${rating.getAttribute('aria-label')}`);
+  rating.append(' na EVOTV');
   metrics.append(watched, rating);
   return metrics;
 }

@@ -876,6 +876,8 @@ body.catalog-page .media-content .status { margin: 10px 0 0; color: #727a87; fon
 .series-header img.hidden { display: none; }
 .series-heading-copy { min-width: 0; }
 .series-header h2 { margin: 8px 0 9px; font-size: 29px; letter-spacing: -.035em; }
+.series-source-rating { display: inline-flex; padding: 6px 10px; margin-bottom: 10px; border: 1px solid rgba(255, 198, 77, .35); border-radius: 8px; color: #ffd371; background: rgba(67, 45, 8, .45); font-size: 12px; font-weight: 750; }
+.series-source-rating[hidden] { display: none; }
 .series-header p { max-width: 720px; margin: 0; color: #b5bbc5; font-size: 13px; line-height: 1.65; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
 .series-detail-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 18px; }
 .series-detail-button { min-height: 40px; padding: 9px 17px; border: 1px solid #198fff; border-radius: 9px; color: #fff; background: linear-gradient(135deg, #25bfff, #006dff); font-size: 12px; font-weight: 750; cursor: pointer; }
@@ -915,6 +917,9 @@ body.catalog-page .media-content .status { margin: 10px 0 0; color: #727a87; fon
 .episode-info strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .episode-info small { display: block; margin-top: 5px; color: #f4bd5e; font-size: 12px; font-weight: 400; }
 .episode-info small .episode-meta-emphasis { font-weight: 800; }
+.episode-media-badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.episode-media-badges span { padding: 3px 6px; border: 1px solid rgba(124, 216, 255, .24); border-radius: 5px; color: #a9e7ff; background: rgba(0, 139, 205, .12); font-size: 10px; font-weight: 700; }
+.episode-media-badges .episode-media-badge-rating { border-color: rgba(255, 198, 77, .3); color: #ffd371; background: rgba(110, 72, 8, .18); }
 .episode-description { display: -webkit-box; margin-top: 6px; overflow: hidden; color: #949ba6; font-size: 10px; line-height: 1.45; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .episode-play { width: 31px; height: 31px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: rgba(255,255,255,.06); }
 .episode-play::after { content: ""; margin-left: 2px; border-left: 7px solid currentColor; border-top: 5px solid transparent; border-bottom: 5px solid transparent; }

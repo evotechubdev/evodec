@@ -18,6 +18,7 @@ const APP_SHELL = [
   './catalog-db.js',
   './series-catalog-db.js',
   './episode-duration.js',
+  './episode-media-info.js',
   './live-screen.html',
   './live-screen.css',
   './live-screen.js',
