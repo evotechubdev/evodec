@@ -111,6 +111,37 @@ export class EvoAuthApi {
     return this.backend('/api/home/data', auth, { headers: sessionHeaders(session) });
   }
 
+  homeTmdbRatings(auth, session, items) {
+    const media = (Array.isArray(items) ? items : []).map(item => ({
+      kind: String(item?.kind || ''), id: String(item?.homeId || item?.id || ''),
+    })).filter(item => ['movie', 'series'].includes(item.kind)
+      && (/^\d{1,20}$/.test(item.id) || (item.kind === 'series' && /^tmdb-\d{1,20}$/.test(item.id)))).slice(0, 20);
+    return this.backend('/api/home/tmdb-ratings', auth, {
+      method: 'POST', headers: sessionHeaders(session), body: JSON.stringify({ items: media }),
+    });
+  }
+
+  homeRecommendations(auth, session, kind, id) {
+    const type = String(kind || '').trim();
+    const mediaId = String(id || '').trim();
+    if (!['movie', 'series'].includes(type)
+      || !(/^\d{1,20}$/.test(mediaId) || (type === 'series' && /^tmdb-\d{1,20}$/.test(mediaId)))) {
+      throw new EvoApiError('Conteúdo inválido para sugestões.');
+    }
+    return this.backend('/api/home/recommendations', auth, {
+      method: 'POST', headers: sessionHeaders(session),
+      body: JSON.stringify({ kind: type, id: mediaId }),
+    });
+  }
+
+  seriesTmdbHighlights(auth, session, { offset = 0, limit = 32, query = '' } = {}) {
+    return this.backend('/api/series/tmdb-highlights', auth, {
+      method: 'POST', headers: sessionHeaders(session),
+      body: JSON.stringify({ page: Math.floor(Math.max(0, Number(offset) || 0) / Math.max(1, Number(limit) || 32)) + 1,
+        limit, query: String(query || '').slice(0, 100) }),
+    });
+  }
+
   homeRating(auth, session, kind, id) {
     const type = String(kind || '').trim().toLowerCase();
     const mediaId = String(id || '').trim();
