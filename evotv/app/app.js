@@ -4461,8 +4461,8 @@ async function prepareHomeSelection(item, generation, tab) {
     if (verifiedMedia && item.kind === 'series' && seriesArtworkAlias(item.title)) await hydrateHomeFeatureArtwork(item, generation);
     const poster = firstHomeImage(item.poster);
     const posterLoaded = await preloadHomeImage(poster);
-    const usedKeys = new Set(posterLoaded ? [homeImageKey(poster)] : []);
-    const usedUrls = posterLoaded ? [poster] : [];
+    const usedKeys = new Set(poster ? [homeImageKey(poster)] : []);
+    const usedUrls = poster ? [poster] : [];
     const tmdbBackdrop = verifiedMedia && item.kind === 'series' && seriesArtworkAlias(item.title) === 'elbow-room'
       ? firstHomeImage(item.tmdbBackdropUrl) : '';
     const backdropKey = homeImageKey(tmdbBackdrop);
@@ -4470,7 +4470,11 @@ async function prepareHomeSelection(item, generation, tab) {
       ? tmdbBackdrop : '';
     if (preferredBackground) usedKeys.add(backdropKey);
     const background = verifiedMedia ? preferredBackground
-      || await homeTmdbAlternative(item, usedUrls, usedKeys, generation) : '';
+      || await homeTmdbAlternative(item, usedUrls, usedKeys, generation)
+      || (tab === 'continueWatching' ? await homeDistinctImage([
+        item.tmdbBackdropUrl, item.tmdbBackgroundImageUrl, item.backdrop,
+        item.tmdbFeatureImageUrl, item.featureImageUrl, ...(item.homeArtworkCandidates || []),
+      ], usedKeys) : '') : '';
     if (background && !usedUrls.includes(background)) usedUrls.push(background);
     let feature = verifiedMedia && tab !== 'continueWatching'
       ? await homeTmdbAlternative(item, usedUrls, usedKeys, generation) : '';
