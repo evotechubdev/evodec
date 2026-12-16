@@ -1488,3 +1488,20 @@ body.catalog-page:has(.home-dashboard.is-continue-watching) .home-card-copy stro
   border-radius: 18px;
   padding: 18px 26px 18px 22px;
 }
+
+/* =========================================================
+   PAINEL DO TÍTULO — "Continue Assistindo"
+   Fundo em degradê radial que desaparece nas bordas
+   ========================================================= */
+body.catalog-page .home-dashboard.is-continue-watching .home-hero-copy-panel {
+  background: radial-gradient(
+    ellipse 130% 140% at 18% 50%,
+    rgba(4, 7, 12, .92) 0%,
+    rgba(4, 7, 12, .78) 30%,
+    rgba(4, 7, 12, .38) 62%,
+    rgba(4, 7, 12, 0) 88%
+  ) !important;
+  border-radius: 20px !important;
+  padding: 18px 30px 18px 22px !important;
+  box-shadow: none !important;
+}
