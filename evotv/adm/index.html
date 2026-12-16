@@ -7,7 +7,7 @@
   <title>EVOTV · Painel Administrativo</title>
   <link rel="icon" type="image/x-icon" href="assets/evotv.ico">
   <link rel="shortcut icon" type="image/x-icon" href="assets/evotv.ico">
-  <link rel="stylesheet" href="styles.css?v=20261215-extra-series-duration-visible">
+  <link rel="stylesheet" href="styles.css?v=20261216-iptv-maintenance">
 </head>
 <body>
   <header class="topbar">
@@ -110,6 +110,17 @@
       <div class="catalog-heading"><div class="catalog-summary"><h3>Filmes Extra cadastrados</h3><strong id="extra-movies-total" class="catalog-total"></strong></div></div>
       <div id="extra-movies-catalog" class="reelshort-catalog"></div>
     </section>
+    <section id="iptv-maintenance-panel" class="panel module-content" hidden>
+      <div class="editor-heading"><div><h2>Manutenção de Conteúdo IPTV</h2><p>Conteúdos em manutenção continuam visíveis, com a reprodução bloqueada. Conteúdos desabilitados não aparecem no PWA.</p></div></div>
+      <form id="iptv-maintenance-search" class="iptv-maintenance-search">
+        <label>Tipo<select id="iptv-maintenance-kind"><option value="movie">Filmes</option><option value="series">Séries</option></select></label>
+        <label>Buscar conteúdo<input id="iptv-maintenance-query" type="search" maxlength="120" placeholder="Nome do filme ou série"></label>
+        <button type="submit">Buscar</button>
+      </form>
+      <p id="iptv-maintenance-status" class="extra-series-status" role="status" aria-live="polite"></p>
+      <div id="iptv-maintenance-results" class="iptv-maintenance-results"></div>
+      <button id="iptv-maintenance-more" class="secondary" type="button" hidden>Carregar mais</button>
+    </section>
   </main>
   <template id="card-template">
     <article class="news-card">
@@ -138,6 +149,6 @@
       <img class="download-image-preview" data-download-preview alt="Prévia da aplicação">
     </article>
   </template>
-  <script type="module" src="app.js?v=20261215-extra-series-duration-visible"></script>
+  <script type="module" src="app.js?v=20261216-iptv-maintenance"></script>
 </body>
 </html>

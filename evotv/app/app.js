@@ -158,10 +158,15 @@ const elements = {
   showParts: null,
   closeSeries: $('#close-series'), favoriteSeries: $('#favorite-series'), favoriteEpisodesFilter: $('#favorite-episodes-filter'), seriesTrailer: $('#series-trailer'),
   modal: $('#media-modal'), modalTitle: $('#media-title'), modalMeta: $('#media-meta'), mediaMetrics: $('#media-metrics'),
+  suggestionsDialog: $('#home-suggestions-dialog'), suggestionsTitle: $('#home-suggestions-title'),
+  suggestionsFor: $('#home-suggestions-for'), suggestionsStatus: $('#home-suggestions-status'),
+  suggestionsCarousel: $('.home-suggestions-carousel'), suggestionsTrack: $('#home-suggestions-track'),
+  suggestionsPrev: $('#home-suggestions-prev'), suggestionsNext: $('#home-suggestions-next'),
+  suggestionsClose: $('#home-suggestions-close'),
   modalImage: $('#media-image'), modalBackdrop: mediaBackdropImage, modalSynopsis: $('#media-synopsis'), video: $('#media-player'), trailerPlayer: $('#trailer-player'), extensionPlayer: extensionPlayerFrame, playerMessage: $('#player-message'),
   mediaKind: $('#media-kind'), playerSurface: $('.media-player-surface'), playerToolbar: $('#media-player-toolbar'),
   volumeButton: $('#media-volume-button'), volumeSlider: $('#media-volume'), maximizeScreen: $('#maximize-media-screen'),
-  mediaActions: $('.media-detail-actions'), play: $('#play-media'), trailer: $('#trailer-media'), favoriteMovie: $('#favorite-movie'), downloadMovie: $('#download-movie'), openLiveScreen: $('#open-live-screen'), close: $('#close-modal'),
+  mediaActions: $('.media-detail-actions'), play: $('#play-media'), trailer: $('#trailer-media'), favoriteMovie: $('#favorite-movie'), openLiveScreen: $('#open-live-screen'), close: $('#close-modal'),
   rateMedia: mediaRatingUi.button, mediaRatingPanel: mediaRatingUi.panel, mediaRatingOptions: mediaRatingUi.options, mediaRatingStatus: mediaRatingUi.status,
   previousLiveChannel: $('#previous-live-channel'), nextLiveChannel: $('#next-live-channel'),
   miniLiveDock: $('#live-mini-dock'), viewButtons: $$('[data-view]'),
@@ -510,12 +515,15 @@ async function toggleRating(kind) {
   }
 }
 
-async function refreshHomeFromServer(tab = state.homeTab) {
-  if (state.activeSection !== 'home' || !state.session) return;
-  await enterHomeView(true);
-  const rows = homeRows();
-  if (state.activeSection !== 'home' || !rows.some(row => row.key === tab)) return;
-  await selectHomeSelection(rows.find(row => row.key === tab)?.items?.[0] || null, tab);
+function updateHomeRating(media, entry) {
+  if (!state.homeData || !media) return;
+  for (const row of homeRows()) for (const item of row.items) {
+    if (item.kind !== media.kind || String(item.homeId || item.id) !== String(media.id)) continue;
+    for (const field of ['ratingVotes', 'ratingStars', 'ratingTrophies', 'ratingScore']) {
+      if (entry[field] != null) item[field] = Number(entry[field]) || 0;
+    }
+  }
+  if (state.activeSection === 'home') renderHomeSelection();
 }
 
 async function saveRating(kind, rating) {
@@ -537,9 +545,7 @@ async function saveRating(kind, rating) {
     if (kind === 'series') { seriesEvotvMetricsRequest += 1; renderSeriesEvotvMetrics(entry); }
     else if (state.selected?.kind === 'movie') { state.selected.evoRatingData = entry; renderMovieMetrics(state.selected); }
     view.status.textContent = `${formatRatingSummary(votes, average)} Sua avaliação EVOTV: ${selected} ${selected === 1 ? 'taça' : 'taças'}.`;
-    // Re-read the aggregate from the backend so every device/profile sees the
-    // Firebase value instead of a locally mutated Home snapshot.
-    void refreshHomeFromServer(state.homeTab).catch(() => {});
+    updateHomeRating(media, entry);
   } catch (error) {
     if (view.panel.dataset.requestId === requestId) view.status.textContent = readableError(error);
   } finally {
@@ -1163,6 +1169,7 @@ function renderGrid() {
   elements.grid.classList.toggle('list-view', state.view === 'list');
   elements.grid.replaceChildren(...items.map((item) => {
     const card = document.createElement('article'); card.className = 'catalog-card'; card.tabIndex = 0; card.setAttribute('role', 'button');
+    card.classList.toggle('is-maintenance', item.maintenance === true);
     card.setAttribute('aria-label', `Abrir ${item.name || (item.kind === 'series' ? 'série' : 'filme')}`); card.addEventListener('click', () => openItem(item));
     card.addEventListener('keydown', (event) => {
       if (event.target === card && ['Enter', ' '].includes(event.key)) { event.preventDefault(); openItem(item); }
@@ -1176,6 +1183,10 @@ function renderGrid() {
       image.src = item.kind === 'show' || item.evo_show_kind ? './assets/fallback-shows.png' : './assets/media-placeholder.svg';
     }, { once: true });
     const play = document.createElement('span'); play.className = 'poster-play'; poster.append(image, play);
+    if (item.maintenance === true) {
+      const badge = document.createElement('span'); badge.className = 'content-maintenance-badge';
+      badge.textContent = 'EM MANUTENÇÃO'; poster.append(badge);
+    }
     const copy = document.createElement('span'); copy.className = 'catalog-card-copy';
     const title = document.createElement('strong'); title.textContent = item.name || 'Sem título';
     const titleRow = document.createElement('span'); titleRow.className = 'catalog-title-row';
@@ -1201,13 +1212,6 @@ function renderGrid() {
         actions.append(move);
       }
     }
-    if (item.kind === 'show' && String(state.session?.accountType || state.account?.accountType || '').toUpperCase() === 'PREMIUM') {
-      const download = document.createElement('button'); download.type = 'button'; download.className = 'content-download';
-      download.title = 'Baixar show PREMIUM'; download.setAttribute('aria-label', `Baixar show: ${item.name || ''}`);
-      download.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3h2v10.17l3.59-3.58L18 11l-6 6-6-6 1.41-1.41L11 13.17V3ZM5 19h14v2H5v-2Z"/></svg>';
-      download.addEventListener('click', (event) => { event.stopPropagation(); void downloadItem(item, download); });
-      actions.append(download);
-    }
     titleRow.append(title);
     if (actions.childElementCount) titleRow.append(actions);
     copy.append(titleRow);
@@ -1230,10 +1234,6 @@ async function loadCatalogPage(generation = state.page.generation, firstPage = f
     offset, limit: PAGE_SIZE, query: elements.search.value.trim(), category: elements.category.value,
     adult: state.adultView, favoriteIds: state.favorites, liveFavoriteIds: selectedLiveFavorites(),
   };
-  if (firstPage && section === 'series' && params.category === SERIES_HIGHLIGHTS_CATEGORY) {
-    elements.status.textContent = 'Carregando Destaques do TMDB...';
-    elements.status.parentElement.hidden = false;
-  }
   state.page.loading = true; renderGrid();
   try {
     let page;
@@ -1808,9 +1808,6 @@ function syncMovieActions(item = state.selected) {
   elements.favoriteMovie.textContent = favorite ? '★ Favoritado' : '☆ Favoritar';
   elements.favoriteMovie.setAttribute('aria-pressed', String(favorite));
   elements.favoriteMovie.setAttribute('aria-label', favorite ? 'Desfavoritar filme' : 'Favoritar filme');
-  const premium = String(state.session?.accountType || state.account?.accountType || '').toUpperCase() === 'PREMIUM';
-  elements.downloadMovie.hidden = !isMovie || !premium;
-  elements.downloadMovie.setAttribute('aria-label', `Baixar ${item?.name || 'filme'}`);
 }
 
 function openItem(item) {
@@ -1831,6 +1828,7 @@ function openItem(item) {
   elements.mediaKind.textContent = item.kind === 'show' ? 'SHOW' : 'FILME';
   elements.modalTitle.textContent = item.name || 'Sem título';
   elements.play.textContent = 'Reproduzir';
+  elements.play.disabled = item.maintenance === true;
   elements.modalMeta.textContent = item.category_name || (item.kind === 'show' ? 'Shows' : 'Filme');
   renderMovieMetrics(item);
   syncMovieActions(item);
@@ -1867,7 +1865,8 @@ function openItem(item) {
   const initialFeatureImage = firstHomeImage(item.backdrop_path, item.backdrop, item.featureImageUrl, item.home_feature_image_url);
   if (initialFeatureImage && initialFeatureImage !== safeImage(item.stream_icon)
     && assignImageSource(elements.modalBackdrop, initialFeatureImage)) elements.modalBackdrop.hidden = false;
-  elements.playerMessage.textContent = '';
+  elements.playerMessage.textContent = item.maintenance ? 'Conteúdo em manutenção. Reprodução indisponível.' : '';
+  elements.playerMessage.classList.toggle('visually-hidden', !item.maintenance);
   const hasTrailer = item.kind !== 'show' && Boolean(trailerFrom(item));
   elements.trailer.dataset.url = hasTrailer ? trailerFrom(item) : '';
   elements.trailer.hidden = item.kind === 'show';
@@ -1878,7 +1877,7 @@ function openItem(item) {
   elements.video.preload = item.kind === 'movie' ? 'auto' : 'metadata';
   elements.trailerPlayer.removeAttribute('src'); elements.trailerPlayer.hidden = true;
   elements.video.controls = true;
-  elements.play.textContent = parts.length ? 'Reproduzir faixa 1' : 'Reproduzir';
+  elements.play.textContent = item.maintenance ? 'Em manutenção' : parts.length ? 'Reproduzir faixa 1' : 'Reproduzir';
   elements.modal.showModal();
   if (item.kind === 'movie') {
     if (!item.evo_extra_movie) void hydrateMovieDetails(item);
@@ -2194,6 +2193,7 @@ async function openSeries(series) {
   try {
     const episodes = await loadSeriesEpisodes(series);
     if (!elements.seriesDialog.open || state.activeSeries !== series) return;
+    if (series.maintenance === true) episodes.forEach(episode => { episode.maintenance = true; });
     const artworkAlias = seriesArtworkAlias(series.name);
     episodes.forEach(episode => {
       normalizeMediaPayload(episode);
@@ -2376,16 +2376,6 @@ function renderEpisodes(season = state.seriesSeason) {
 
     const actions = document.createElement('span');
     actions.className = 'episode-actions';
-    if (!episode.maintenance && String(state.session?.accountType || state.account?.accountType || '').toUpperCase() === 'PREMIUM') {
-      const download = document.createElement('button');
-      download.type = 'button';
-      download.className = 'content-download episode-download';
-      download.title = 'Baixar episódio PREMIUM';
-      download.setAttribute('aria-label', `Baixar ${heading.textContent}`);
-      download.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3h2v10.17l3.59-3.58L18 11l-6 6-6-6 1.41-1.41L11 13.17V3ZM5 19h14v2H5v-2Z"/></svg>';
-      download.addEventListener('click', () => { void downloadItem({ ...episode, kind: 'series', name: heading.textContent }, download); });
-      actions.append(download);
-    }
     const favorite = document.createElement('button');
     favorite.type = 'button';
     favorite.className = 'episode-favorite-toggle';
@@ -2413,7 +2403,7 @@ function renderEpisodes(season = state.seriesSeason) {
 
 function openSeriesEpisode(episode) {
   const series = state.activeSeries;
-  if (!series || episode.maintenance) return;
+  if (!series || series.maintenance || episode.maintenance) return;
   const episodeTitle = episode.title || `Episódio ${episode.episode_num}`;
   if (elements.seriesDialog.open) elements.seriesDialog.close();
   stopPlayback(state.selected?.kind === 'series' && isPlayerFullscreen());
@@ -3311,7 +3301,7 @@ function createLivePlayer(playbackUrl, attempt, isLive = true) {
 }
 
 async function tryCandidate() {
-  if (!state.selected || !state.session) return;
+  if (!state.selected || !state.session || state.selected.maintenance === true) return;
   stopPlayback(state.selected.kind === 'series' && isPlayerFullscreen());
   const attempt = state.playbackAttempt;
   syncEpisodeNavigation();
@@ -3449,26 +3439,6 @@ async function playShowVideo(attempt = state.playbackAttempt) {
   }
 }
 
-async function downloadItem(item, button) {
-  if (!item || String(state.session?.accountType || state.account?.accountType || '').toUpperCase() !== 'PREMIUM') return;
-  const source = mediaCandidates(item)[0];
-  if (!source) return;
-  button.disabled = true;
-  try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), TICKET_TIMEOUT_MS);
-    const url = await mediaTicket(source, controller.signal, true, item).finally(() => window.clearTimeout(timer));
-    const servedName = decodeURIComponent(new URL(url).pathname.split('/').pop() || '').replace(/^download-/i, '');
-    const extensionPosition = servedName.lastIndexOf('.');
-    const servedExtension = extensionPosition >= 0 ? servedName.slice(extensionPosition + 1) : '';
-    const extension = String(servedExtension || item.container_extension || item.extension || 'mp4').replace(/[^a-z0-9]/gi, '').toLowerCase() || 'mp4';
-    const fallbackName = item.kind === 'show' ? 'show' : 'filme';
-    const filename = String(item.name || fallbackName).replace(/[\\/:*?"<>|]/g, '_').trim() || fallbackName;
-    const anchor = document.createElement('a'); anchor.href = url; anchor.download = `${filename}.${extension}`;
-    anchor.rel = 'noopener'; document.body.append(anchor); anchor.click(); anchor.remove();
-  } catch (error) { notice(`Não foi possível iniciar o download (${readableError(error)}).`); }
-  finally { button.disabled = false; }
-}
 
 function renderProfiles() {
   elements.profileGrid.replaceChildren();
@@ -3620,8 +3590,12 @@ function stopSessionWatcher() {
 function endLocalProfile() {
   stopSessionWatcher();
   stopHomeCarousel(); state.homeLoadGeneration += 1; state.homeSelectionRequest += 1; state.homeData = null; state.homeSelection = null;
+  homeWarmPromise = null;
   homeImageLoads.clear();
   homeVisualCache.clear();
+  homeSuggestionCache.clear();
+  homeSuggestionRequest += 1;
+  if (elements.suggestionsDialog.open) elements.suggestionsDialog.close();
   setHomeBackground();
   stopPlayback(); stopAllMiniLivePlayers(); stopAllOwnLiveScreens();
   void playbackProgress.flushRemote();
@@ -3684,7 +3658,7 @@ function homeImageKey(value) {
 }
 
 function homeBackgroundUrl(item) {
-  if (!item || state.activeSection !== 'home' || !['movies', 'series', 'topRated'].includes(state.homeTab)) return '';
+  if (!item || state.activeSection !== 'home' || !['continueWatching', 'movies', 'series', 'topRated'].includes(state.homeTab)) return '';
   return item.homeVisualsReady
     ? firstHomeImage(item.homeReadyBackgroundUrl, item.homeReadyPosterUrl, item.poster)
     : firstHomeImage(item.homeReadyPosterUrl, item.poster);
@@ -3704,6 +3678,7 @@ function setHomeBackground(item = null) {
   const mediaKey = `${item.kind}:${item.homeId || item.id}`;
   if (layer.dataset.mediaKey !== mediaKey) {
     layer.hidden = true;
+    layer.replaceChildren();
     layer.dataset.mediaKey = mediaKey;
   }
   const cached = homeImageLoads.get(url)?.image;
@@ -3722,10 +3697,11 @@ function setHomeBackground(item = null) {
   if (image.getAttribute('src') !== url) {
     layer.hidden = true;
     image.onload = () => {
-      if (state.activeSection === 'home' && ['movies', 'series', 'topRated'].includes(state.homeTab)
+      if (state.activeSection === 'home' && ['continueWatching', 'movies', 'series', 'topRated'].includes(state.homeTab)
         && state.homeSelection === item && homeBackgroundUrl(item) === url) layer.hidden = false;
     };
     image.onerror = () => {
+      if (layer.dataset.mediaKey !== mediaKey || state.homeSelection !== item) return;
       layer.hidden = true;
       if (item.homeReadyBackgroundUrl === url) {
         const fallback = firstHomeImage(item.homeReadyPosterUrl, item.poster);
@@ -3737,7 +3713,8 @@ function setHomeBackground(item = null) {
     };
     image.src = url;
   }
-  if (image.complete && image.naturalWidth > 0) layer.hidden = false;
+  if (image.complete && image.naturalWidth > 0 && state.homeSelection === item
+    && homeBackgroundUrl(item) === url) layer.hidden = false;
 }
 
 function setHomeLayout(active) {
@@ -3746,6 +3723,7 @@ function setHomeLayout(active) {
   if (elements.viewButtons[0]) elements.viewButtons[0].parentElement.classList.toggle('hidden', active);
   elements.grid.classList.toggle('home-mode', active);
   if (!active) {
+    if (elements.suggestionsDialog.open) elements.suggestionsDialog.close();
     elements.grid.classList.remove('home-mode');
     stopHomeCarousel();
     setHomeBackground();
@@ -3799,11 +3777,60 @@ function seriesEpisodeCount(details) {
     ? episodes.filter(episode => /^\d{1,20}$/.test(String(episode?.id || episode?.stream_id || ''))).length : 0), 0);
 }
 
+function homeCleanTitle(value) {
+  return String(value || '').replace(/\s*[\[(]\s*(?:4k|uhd|fhd|full\s*hd|hd|sd|1080p|720p|2160p|l|leg|legendado|legendada|dub|dublado|dublada)\s*[\])]\s*/gi, ' ')
+    .replace(/\s{2,}/g, ' ').trim();
+}
+
+function homeDisplayTitle(value) {
+  return homeCleanTitle(value).replace(/\s*[\[(]\s*(?:19|20)\d{2}\s*[\])]\s*$/, '').trim();
+}
+
+function homeContentKey(item) {
+  const title = homeCleanTitle(item?.title || item?.name || '');
+  const year = title.match(/\b(?:19|20)\d{2}\b/)?.[0]
+    || String(item?.premiere || item?.releasedate || item?.releaseDate || '').match(/\b(?:19|20)\d{2}\b/)?.[0] || '';
+  const name = normalized(homeDisplayTitle(title)).replace(/[^a-z0-9]+/g, ' ').trim();
+  return name ? `${item?.kind || ''}:${name}:${year}` : '';
+}
+
+function homeCatalogTimestamp(raw, metric) {
+  for (const value of [raw.added, raw.added_at, raw.date_added, raw.addedAt,
+    metric.addedAt, metric.updatedAt]) {
+    const number = Number(value);
+    if (Number.isFinite(number) && number > 0) return number < 100_000_000_000 ? number * 1000 : number;
+    const date = Date.parse(String(value || ''));
+    if (Number.isFinite(date) && date > 0) return date;
+  }
+  return 0;
+}
+
+function uniqueHomeTitles(items) {
+  const groups = new Map();
+  for (const item of items) {
+    const key = homeContentKey(item) || `${item.kind}:${item.id}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(item);
+  }
+  return [...groups.values()].map(group => {
+    const newest = [...group].sort((a, b) => b.addedAt - a.addedAt || Number(b.id) - Number(a.id))[0];
+    if (group.length === 1) return newest;
+    newest.plays = group.reduce((sum, item) => sum + Math.max(0, Number(item.plays) || 0), 0);
+    newest.ratingVotes = group.reduce((sum, item) => sum + Math.max(0, Number(item.ratingVotes) || 0), 0);
+    newest.ratingStars = group.reduce((sum, item) => sum + Math.max(0, Number(item.ratingStars) || 0), 0);
+    newest.ratingScore = newest.ratingVotes ? (newest.ratingStars + 60) / (newest.ratingVotes + 20) : 0;
+    newest.ratingTrophies = newest.ratingVotes ? Math.max(1, Math.min(5,
+      Math.ceil(newest.ratingStars / newest.ratingVotes))) : 0;
+    return newest;
+  });
+}
+
 function mapHomeCatalog(items, kind, metrics) {
   const metricItems = Array.isArray(metrics) ? metrics : [];
   const metricsById = new Map(metricItems.map(item => [String(item.id || ''), item]));
   const unique = new Map();
-  for (const item of [...(Array.isArray(items) ? items : []), ...metricItems]) {
+  for (const item of [...(Array.isArray(items) ? items : []),
+    ...metricItems.filter(candidate => candidate.extraSeries === true)]) {
     const id = String(kind === 'series' ? (item.series_id ?? item.id ?? '') : (item.stream_id ?? item.id ?? ''));
     if ((/^\d{1,20}$/.test(id) || (kind === 'series' && item.extraSeries === true && /^tmdb-\d{1,20}$/.test(id))) && !unique.has(id)) unique.set(id, item);
   }
@@ -3818,6 +3845,7 @@ function mapHomeCatalog(items, kind, metrics) {
     const mapped = {
       id,
       kind,
+      maintenance: raw.maintenance === true || metric.maintenance === true,
       extraSeries: metric.extraSeries === true,
       title,
       poster,
@@ -3837,7 +3865,7 @@ function mapHomeCatalog(items, kind, metrics) {
         || raw.info?.releasedate || raw.info?.releaseDate || metric.premiere || '',
       trailer: trailerFrom(raw),
       extension: String(raw.container_extension || metric.extension || 'mp4'),
-      addedAt: Number(metric.addedAt ?? metric.updatedAt ?? raw.addedAt ?? raw.updatedAt) || 0,
+      addedAt: homeCatalogTimestamp(raw, metric),
       plays: Number(metric.plays) || 0,
       ratingStars: Number(metric.ratingStars) || 0,
       ratingVotes: Number(metric.ratingVotes) || 0,
@@ -3857,13 +3885,18 @@ function sortHomeMostWatched(items) {
 
 function uniqueContinueWatching(items) {
   const seenSeries = new Set();
+  const seenTitles = new Set();
   return [...(Array.isArray(items) ? items : [])]
     .sort((left, right) => Number(right?.updatedAt || 0) - Number(left?.updatedAt || 0))
     .filter(item => {
-      if (item?.kind !== 'series') return true;
-      const seriesId = String(item.homeId || item.id || '');
-      if (!seriesId || seenSeries.has(seriesId)) return false;
-      seenSeries.add(seriesId);
+      if (item?.kind === 'series') {
+        const seriesId = String(item.homeId || item.id || '');
+        if (!seriesId || seenSeries.has(seriesId)) return false;
+        seenSeries.add(seriesId);
+      }
+      const key = homeContentKey(item);
+      if (key && seenTitles.has(key)) return false;
+      if (key) seenTitles.add(key);
       return true;
     });
 }
@@ -3896,11 +3929,75 @@ function createHomeHeroMetrics(item) {
   return metrics;
 }
 
+const homeSuggestionCache = new Map();
+let homeSuggestionRequest = 0;
+
+function loadHomeSuggestions(item) {
+  const id = String(item.homeId || item.id || '');
+  const key = `${item.kind}:${id}`;
+  if (homeSuggestionCache.has(key)) return homeSuggestionCache.get(key);
+  const session = state.session;
+  const request = api.homeRecommendations(state.auth, session, item.kind, id)
+    .then(data => {
+      if (session !== state.session) return [];
+      return mapHomeCatalog(data?.items || [], item.kind, []);
+    }).catch(error => {
+      homeSuggestionCache.delete(key);
+      throw error;
+    });
+  homeSuggestionCache.set(key, request);
+  return request;
+}
+
+function renderHomeSuggestions(items) {
+  elements.suggestionsTrack.replaceChildren(...items.map(item => {
+    const card = document.createElement('button'); card.type = 'button'; card.className = 'home-suggestion-card';
+    card.setAttribute('aria-label', `Abrir ${item.title}`);
+    const image = document.createElement('img'); image.alt = ''; image.loading = 'lazy';
+    image.src = firstHomeImage(item.poster) || './assets/media-placeholder.svg';
+    image.addEventListener('error', () => { image.src = './assets/media-placeholder.svg'; }, { once: true });
+    const title = document.createElement('strong'); title.textContent = item.title;
+    card.append(image, title);
+    card.addEventListener('click', () => { elements.suggestionsDialog.close(); void openHomeItem(item); });
+    return card;
+  }));
+  elements.suggestionsCarousel.hidden = !items.length;
+  elements.suggestionsStatus.textContent = items.length ? '' : 'Nenhuma sugestão disponível no catálogo EVOTV para este título.';
+  elements.suggestionsTrack.scrollLeft = 0;
+}
+
+async function openHomeSuggestions(item) {
+  if (!item || !state.session || !['movie', 'series'].includes(item.kind)) return;
+  const request = ++homeSuggestionRequest;
+  elements.suggestionsFor.textContent = `Se você gostou de ${item.title}, poderá gostar de:`;
+  elements.suggestionsStatus.textContent = 'Buscando sugestões...';
+  elements.suggestionsCarousel.hidden = true;
+  elements.suggestionsTrack.replaceChildren();
+  if (!elements.suggestionsDialog.open) elements.suggestionsDialog.showModal();
+  try {
+    const items = await loadHomeSuggestions(item);
+    if (request === homeSuggestionRequest && elements.suggestionsDialog.open) renderHomeSuggestions(items);
+  } catch (error) {
+    if (request === homeSuggestionRequest && elements.suggestionsDialog.open) {
+      elements.suggestionsStatus.textContent = `Não foi possível carregar as sugestões (${readableError(error)}).`;
+    }
+  }
+}
+
+elements.suggestionsClose.addEventListener('click', () => elements.suggestionsDialog.close());
+elements.suggestionsDialog.addEventListener('close', () => { homeSuggestionRequest += 1; });
+for (const [button, direction] of [[elements.suggestionsPrev, -1], [elements.suggestionsNext, 1]]) {
+  button.addEventListener('click', () => elements.suggestionsTrack.scrollBy({
+    left: direction * Math.max(220, elements.suggestionsTrack.clientWidth * .8), behavior: 'smooth',
+  }));
+}
+
 function homeCatalogItem(item) {
   if (item.kind === 'series') {
     return {
       ...(item.raw || {}), kind: 'series', series_id: item.id, stream_id: item.id, evo_home_series: true,
       ...(item.extraSeries ? { evo_extra_series: true, sourceProvider: 'pixeldrain' } : {}),
+      maintenance: item.maintenance === true,
       name: item.title, cover: item.poster, stream_icon: item.poster,
       tmdbPosterUrl: item.tmdbPosterUrl || '', tmdbBackdropUrl: item.tmdbFeatureImageUrl || '',
       plot: item.synopsis || item.raw?.plot || '', tmdbSynopsis: item.tmdbSynopsis || '',
@@ -3911,6 +4008,7 @@ function homeCatalogItem(item) {
   }
   return {
     ...(item.raw || {}), kind: item.source === 'show' ? 'show' : 'movie', stream_id: item.id,
+    maintenance: item.maintenance === true,
     name: item.title, stream_icon: item.poster, plot: item.synopsis || item.raw?.plot || '',
     container_extension: item.extension || 'mp4', sourceRating: item.sourceRating, premiere: item.premiere,
     ratingVotes: item.ratingVotes, ratingStars: item.ratingStars, ratingTrophies: item.ratingTrophies, plays: item.plays,
@@ -3971,13 +4069,13 @@ async function openHomeItem(item) {
   const selected = pinHomeItemToCatalog(catalogItem);
   if (item.kind === 'series') {
     const episodes = await openSeries(selected);
-    if (item.continueWatching && Array.isArray(episodes) && state.activeSeries === selected) {
+    if (item.continueWatching && !item.maintenance && Array.isArray(episodes) && state.activeSeries === selected) {
       const episode = episodes.find(candidate => String(candidate.stream_id || candidate.id) === String(item.id));
       if (episode) openSeriesEpisode({ ...episode, position: Number(item.position) || 0 });
     }
   } else {
     openItem(selected);
-    void tryCandidate();
+    if (!item.maintenance) void tryCandidate();
   }
 }
 
@@ -3985,13 +4083,17 @@ function createHomeCard(item, index) {
   const card = document.createElement('article');
   card.className = `home-media-card${item === state.homeSelection ? ' is-selected' : ''}`;
   card.tabIndex = 0; card.setAttribute('role', 'button');
-  card.setAttribute('aria-label', `Abrir ${item.title || 'conte\u00fado'}`);
+  card.setAttribute('aria-label', `Abrir ${homeDisplayTitle(item.title) || 'conte\u00fado'}`);
   const poster = document.createElement('span'); poster.className = 'home-card-poster';
   const image = document.createElement('img'); image.alt = ''; image.loading = 'eager'; image.decoding = 'async';
   const fallback = item.source === 'show' ? './assets/fallback-shows.png' : './assets/media-placeholder.svg';
   if (!assignImageSource(image, item.homePosterPrepared ? item.homeReadyPosterUrl : firstHomeImage(item.poster))) image.src = fallback;
   image.addEventListener('error', () => { image.src = fallback; }, { once: true });
   const play = document.createElement('span'); play.className = 'poster-play'; poster.append(image, play);
+  if (item.maintenance === true) {
+    const badge = document.createElement('span'); badge.className = 'content-maintenance-badge';
+    badge.textContent = 'EM MANUTENÇÃO'; poster.append(badge);
+  }
   let visual = poster;
   if (!item.continueWatching && item.kind !== 'news') {
     const rank = document.createElement('strong'); rank.className = 'home-rank'; rank.textContent = String(index + 1);
@@ -4001,7 +4103,7 @@ function createHomeCard(item, index) {
     } else poster.append(rank);
   }
   const copy = document.createElement('span'); copy.className = 'home-card-copy';
-  const title = document.createElement('strong'); title.textContent = item.title || 'Conte\u00fado EVOTV';
+  const title = document.createElement('strong'); title.textContent = homeDisplayTitle(item.title) || 'Conte\u00fado EVOTV';
   const meta = document.createElement('small');
   meta.textContent = item.kind === 'news' ? 'Novidade EVOTV'
     : item.continueWatching ? (item.continueEpisodeLabel || item.episodeTitle || 'Continue de onde parou')
@@ -4019,12 +4121,13 @@ function createHomeHero(item, rank) {
   const hero = document.createElement('section'); hero.className = 'home-hero';
   const artwork = document.createElement('div'); artwork.className = 'home-hero-artwork';
   const posterUrl = item.homePosterPrepared ? item.homeReadyPosterUrl : firstHomeImage(item.poster);
-  const ranked = ['movies', 'series', 'topRated'].includes(state.homeTab);
+  const verifiedMedia = ['movie', 'series'].includes(item.kind)
+    && ['continueWatching', 'movies', 'series', 'topRated'].includes(state.homeTab);
   const featureUrl = item.homeVisualsReady ? item.homeReadyFeatureUrl
-    : ranked ? posterUrl : firstHomeImage(item.tmdbFeatureImageUrl, item.featureImageUrl, item.backdrop);
+    : verifiedMedia ? posterUrl : firstHomeImage(item.tmdbFeatureImageUrl, item.featureImageUrl, item.backdrop);
   const fallback = item.source === 'show' ? './assets/fallback-shows.png' : './assets/media-placeholder.svg';
   const source = featureUrl || posterUrl || fallback;
-  const prepared = ranked && item.homeVisualsReady
+  const prepared = verifiedMedia && item.homeVisualsReady
     ? homeImageLoads.get(source)?.image : null;
   const image = prepared?.complete && prepared.naturalWidth > 0 ? prepared : document.createElement('img');
   image.alt = '';
@@ -4040,16 +4143,25 @@ function createHomeHero(item, rank) {
     kicker.textContent = item.kind === 'news' ? 'NOVIDADE EVOTV'
       : `${item.kind === 'series' ? 'S\u00c9RIE' : 'FILME'} RANK ${rank}`;
   }
-  const title = document.createElement('h2'); title.textContent = item.title || 'EVOTV';
+  const title = document.createElement('h2'); title.textContent = homeDisplayTitle(item.title) || 'EVOTV';
   const synopsis = document.createElement('p'); synopsis.className = 'home-hero-synopsis';
   const summary = item.synopsis || item.information || 'Sinopse n\u00e3o informada para este conte\u00fado.';
   synopsis.textContent = item.continueEpisodeLabel ? `${item.continueEpisodeLabel} \u2014 ${summary}` : summary;
   const metrics = createHomeHeroMetrics(item);
   const button = document.createElement('button'); button.type = 'button'; button.className = 'home-hero-play';
-  button.textContent = item.kind === 'news' ? 'Mais informa\u00e7\u00f5es' : item.continueWatching ? '\u25b6 Continuar assistindo' : '\u25b6 Reproduzir';
+  button.disabled = item.maintenance === true;
+  button.textContent = item.maintenance ? 'Em manutenção'
+    : item.kind === 'news' ? 'Mais informa\u00e7\u00f5es' : item.continueWatching ? '\u25b6 Continuar assistindo' : '\u25b6 Reproduzir';
   button.addEventListener('click', () => openHomeItem(item));
   if (kicker) copy.append(kicker);
-  copy.append(title, metrics, synopsis, button); hero.append(artwork, copy);
+  const actions = document.createElement('div'); actions.className = 'home-hero-actions'; actions.append(button);
+  if (item.continueWatching) {
+    const suggestions = document.createElement('button'); suggestions.type = 'button';
+    suggestions.className = 'home-suggestions-toggle'; suggestions.textContent = 'Sugestões de Conteúdo  ▾';
+    suggestions.addEventListener('click', () => { void openHomeSuggestions(item); });
+    actions.append(suggestions);
+  }
+  copy.append(title, metrics, synopsis, actions); hero.append(artwork, copy);
   return hero;
 }
 
@@ -4170,7 +4282,7 @@ async function hydrateHomeItemFromIptv(item, idToken, generation) {
       const details = await postBackendJson('/api/tv', idToken, {
         action: 'get_series_info', extra: { series_id: id }, adult: false,
       }, AbortSignal.timeout(12_000));
-      if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return item;
+      if (generation !== state.homeLoadGeneration) return item;
       item.mappedEpisodeCount = seriesEpisodeCount(details);
       const info = details?.info && typeof details.info === 'object' ? details.info : {};
       if (!artworkAlias) item.title = String(info.name || info.title || item.title || '').trim();
@@ -4185,7 +4297,7 @@ async function hydrateHomeItemFromIptv(item, idToken, generation) {
         details?.series_data?.backdrop_path, details?.series_data?.backdrop, item.homeArtworkCandidates);
     } else {
       const details = await fetchMovieDetails(id, AbortSignal.timeout(12_000));
-      if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return item;
+      if (generation !== state.homeLoadGeneration) return item;
       item.synopsis = synopsisFrom(details) || item.synopsis;
       item.sourceRating = item.tmdbRating || sourceRatingValue(details) || item.sourceRating;
       item.premiere = details.releasedate || details.releaseDate || details.release_date || item.premiere;
@@ -4214,7 +4326,7 @@ async function hydrateHomeFeatureArtwork(item, generation) {
     if (!/^\d{1,20}$/.test(id)) return '';
     item.artworkRequested = true;
     const artwork = await api.homeSeriesArtwork(state.auth, state.session, id).catch(() => ({ posterUrl: '', imageUrl: '' }));
-    if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return '';
+    if (generation !== state.homeLoadGeneration) return '';
     if (artwork.synopsis) {
       item.tmdbSynopsis = synopsisText({ overview: artwork.synopsis });
       item.synopsis = item.tmdbSynopsis || item.synopsis;
@@ -4237,10 +4349,10 @@ async function hydrateHomeFeatureArtwork(item, generation) {
   item.artworkRequested = true;
   let imageUrl = '';
   for (let attempt = 0; attempt < 3 && !imageUrl; attempt += 1) {
-    if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return '';
+    if (generation !== state.homeLoadGeneration) return '';
     imageUrl = await api.homeFeatureArtwork(state.auth, state.session, item.kind, id).catch(() => '');
   }
-  if (!imageUrl || generation !== state.homeLoadGeneration || state.activeSection !== 'home') {
+  if (!imageUrl || generation !== state.homeLoadGeneration) {
     item.artworkRequested = false;
     return '';
   }
@@ -4266,7 +4378,7 @@ async function homeTmdbAlternative(item, usedUrls, usedKeys, generation) {
   if (!['movie', 'series'].includes(item.kind)
     || !(/^\d{1,20}$/.test(id) || (item.kind === 'series' && /^tmdb-\d{1,20}$/.test(id)))) return '';
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return '';
+    if (generation !== state.homeLoadGeneration) return '';
     const url = await api.homeBackgroundArtwork(state.auth, state.session, item.kind, id, usedUrls).catch(() => '');
     const key = homeImageKey(url);
     if (!key) continue;
@@ -4286,6 +4398,7 @@ async function homeTmdbAlternative(item, usedUrls, usedKeys, generation) {
 // Mantém as imagens decodificadas em memória enquanto o perfil está aberto.
 const homeImageLoads = new Map();
 const homeVisualCache = new Map();
+let homeWarmPromise = null;
 
 function homeVisualCacheKey(item) {
   return `${item.kind}:${item.homeId || item.id}`;
@@ -4331,49 +4444,44 @@ async function preloadHomeRowPosters(items) {
 
 async function prepareHomeSelection(item, generation, tab) {
   if (!item) return;
-  const ranked = ['movies', 'series', 'topRated'].includes(tab);
-  const cacheKey = ranked ? homeVisualCacheKey(item) : '';
+  const verifiedMedia = ['movie', 'series'].includes(item.kind)
+    && ['continueWatching', 'movies', 'series', 'topRated'].includes(tab);
+  const cacheKey = verifiedMedia ? homeVisualCacheKey(item) : '';
   const cached = cacheKey ? homeVisualCache.get(cacheKey) : null;
   if (cached) { Object.assign(item, cached); return; }
-  if (item.homeVisualsReady && (!ranked || item.homeBackgroundPrepared)) return;
+  if (item.homeVisualsReady && (!verifiedMedia || item.homeBackgroundPrepared)) return;
   if (item.homeVisualsPromise) await item.homeVisualsPromise;
-  if (item.homeVisualsReady && (!ranked || item.homeBackgroundPrepared)) return;
+  if (item.homeVisualsReady && (!verifiedMedia || item.homeBackgroundPrepared)) return;
   item.homeVisualsPromise = (async () => {
-    if (!ranked && ['movie', 'series'].includes(item.kind)) await hydrateHomeFeatureArtwork(item, generation);
-    if (ranked && item.kind === 'series' && seriesArtworkAlias(item.title)) await hydrateHomeFeatureArtwork(item, generation);
+    if (!verifiedMedia && ['movie', 'series'].includes(item.kind)) await hydrateHomeFeatureArtwork(item, generation);
+    if (verifiedMedia && item.kind === 'series' && seriesArtworkAlias(item.title)) await hydrateHomeFeatureArtwork(item, generation);
     const poster = firstHomeImage(item.poster);
     const posterLoaded = await preloadHomeImage(poster);
     const usedKeys = new Set(posterLoaded ? [homeImageKey(poster)] : []);
     const usedUrls = posterLoaded ? [poster] : [];
-    const tmdbBackdrop = ranked && item.kind === 'series' && seriesArtworkAlias(item.title) === 'elbow-room'
+    const tmdbBackdrop = verifiedMedia && item.kind === 'series' && seriesArtworkAlias(item.title) === 'elbow-room'
       ? firstHomeImage(item.tmdbBackdropUrl) : '';
     const backdropKey = homeImageKey(tmdbBackdrop);
-    const preferredBackground = backdropKey && await preloadHomeImage(tmdbBackdrop)
+    const preferredBackground = backdropKey && !usedKeys.has(backdropKey) && await preloadHomeImage(tmdbBackdrop)
       ? tmdbBackdrop : '';
-    let feature = '';
-    if (preferredBackground) {
-      const featureKeys = new Set([...usedKeys, backdropKey]);
-      const featureExcludes = [...usedUrls, preferredBackground];
-      feature = await homeTmdbAlternative(item, featureExcludes, featureKeys, generation);
-      if (feature) usedKeys.add(homeImageKey(feature));
-    }
-    if (!feature && ranked) feature = await homeTmdbAlternative(item, usedUrls, usedKeys, generation);
-    if (!feature && !ranked) feature = await homeDistinctImage([
+    if (preferredBackground) usedKeys.add(backdropKey);
+    const background = verifiedMedia ? preferredBackground
+      || await homeTmdbAlternative(item, usedUrls, usedKeys, generation) : '';
+    if (background && !usedUrls.includes(background)) usedUrls.push(background);
+    let feature = verifiedMedia
+      ? await homeTmdbAlternative(item, usedUrls, usedKeys, generation) : '';
+    if (!feature && !verifiedMedia) feature = await homeDistinctImage([
       item.tmdbFeatureImageUrl, item.featureImageUrl, item.backdrop, item.tmdbBackgroundImageUrl,
       ...(item.homeArtworkCandidates || []),
     ], usedKeys);
-    if (feature && !usedUrls.includes(feature)) usedUrls.push(feature);
-    // Imagens grandes das abas ranqueadas só vêm do TMDB deste título.
-    const background = ranked ? preferredBackground
-      || await homeTmdbAlternative(item, usedUrls, usedKeys, generation) || feature : '';
-    if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return;
+    if (generation !== state.homeLoadGeneration) return;
     item.homeReadyPosterUrl = posterLoaded ? poster : '';
     item.homePosterPrepared = true;
-    item.homeReadyFeatureUrl = feature || item.homeReadyPosterUrl;
+    item.homeReadyFeatureUrl = feature || background || item.homeReadyPosterUrl;
     item.homeReadyBackgroundUrl = background || item.homeReadyPosterUrl;
     if (background) item.tmdbBackgroundImageUrl = background;
     item.homeVisualsReady = true;
-    item.homeBackgroundPrepared = ranked;
+    item.homeBackgroundPrepared = verifiedMedia;
     if (cacheKey) {
       homeVisualCache.set(cacheKey, {
         poster: item.poster, tmdbPosterUrl: item.tmdbPosterUrl, tmdbBackdropUrl: item.tmdbBackdropUrl,
@@ -4394,14 +4502,16 @@ async function prepareHomeSelection(item, generation, tab) {
 }
 
 async function selectHomeSelection(item, tab) {
+  if (elements.suggestionsDialog.open) elements.suggestionsDialog.close();
   const request = ++state.homeSelectionRequest;
   const generation = state.homeLoadGeneration;
   const row = homeRows().find(candidate => candidate.key === tab);
   if (!row) return;
-  if (['movies', 'series', 'topRated'].includes(tab)) {
+  if (['continueWatching', 'movies', 'series', 'topRated'].includes(tab)) {
     state.homeTab = tab;
     state.homeSelection = item;
     renderHomeSelection();
+    if (tab === 'continueWatching' && item) void loadHomeSuggestions(item).catch(() => {});
     void preloadHomeRowPosters(row.items);
     if (item && (!item.homeIptvHydrated || !item.homeVisualsReady || !item.homeBackgroundPrepared)) {
       void (async () => {
@@ -4450,7 +4560,7 @@ async function hydrateHomeTmdbRatings() {
 }
 
 async function warmRankedHomeRows(generation, idToken = '') {
-  const rankedRows = homeRows().filter(row => ['movies', 'series', 'topRated'].includes(row.key));
+  const rankedRows = homeRows().filter(row => ['continueWatching', 'movies', 'series', 'topRated'].includes(row.key));
   const targets = rankedRows.flatMap(row => row.items.slice(0, HOME_CARD_LIMIT).map(item => ({ item, tab: row.key })));
   if (!targets.length) return;
   void Promise.allSettled(rankedRows.map(row => preloadHomeRowPosters(row.items)));
@@ -4459,31 +4569,38 @@ async function warmRankedHomeRows(generation, idToken = '') {
   if (!token) return;
   let next = 0;
   await Promise.allSettled(Array.from({ length: Math.min(4, targets.length) }, async () => {
-    while (next < targets.length && generation === state.homeLoadGeneration && state.activeSection === 'home') {
+    while (next < targets.length && generation === state.homeLoadGeneration) {
       const { item, tab } = targets[next++];
       try {
         await hydrateHomeItemFromIptv(item, token, generation);
-        if (state.homeTab === tab && state.homeSelection === item) renderHomeSelection();
+        if (state.activeSection === 'home' && state.homeTab === tab && state.homeSelection === item) renderHomeSelection();
       } catch { /* Os demais títulos continuam carregando. */ }
     }
   }));
   next = 0;
   await Promise.allSettled(Array.from({ length: Math.min(4, targets.length) }, async () => {
-    while (next < targets.length && generation === state.homeLoadGeneration && state.activeSection === 'home') {
+    while (next < targets.length && generation === state.homeLoadGeneration) {
       const { item, tab } = targets[next++];
       try {
         await prepareHomeSelection(item, generation, tab);
-        if (state.homeTab === tab && state.homeSelection === item) renderHomeSelection();
+        if (state.activeSection === 'home' && state.homeTab === tab && state.homeSelection === item) renderHomeSelection();
       } catch { /* Um título indisponível não bloqueia o preparo dos demais. */ }
     }
   }));
+}
+
+function startHomeWarm(generation, idToken = '') {
+  if (homeWarmPromise) return;
+  const pending = warmRankedHomeRows(generation, idToken);
+  homeWarmPromise = pending;
+  void pending.finally(() => { if (homeWarmPromise === pending) homeWarmPromise = null; });
 }
 
 async function enterHomeView(force = false) {
   if (!state.session) return;
   collapseExtraMenu();
   const cachedSelection = state.homeSelection;
-  const generation = ++state.homeLoadGeneration;
+  const generation = state.homeData && !force ? state.homeLoadGeneration : ++state.homeLoadGeneration;
   state.homeSelectionRequest += 1;
   state.activeSection = 'home'; state.adultView = false; state.homeSelection = null;
   beginSectionNavigation();
@@ -4491,14 +4608,17 @@ async function enterHomeView(force = false) {
   elements.homeNav.classList.add('active');
   elements.heading.textContent = 'Home';
   setHomeLayout(true);
-  elements.status.textContent = 'Carregando sua Home...'; elements.status.parentElement.hidden = false; elements.status.classList.remove('error');
-  if (state.homeData && !force && ['movies', 'series', 'topRated'].includes(state.homeTab)) {
+  if (state.homeData && !force) {
     state.homeSelection = cachedSelection;
     elements.status.textContent = ''; elements.status.parentElement.hidden = true;
     renderHome();
-    void warmRankedHomeRows(generation);
+    if (state.homeTab === 'continueWatching' && state.homeSelection) {
+      void loadHomeSuggestions(state.homeSelection).catch(() => {});
+    }
+    startHomeWarm(generation);
     return true;
   }
+  elements.status.textContent = 'Carregando sua Home...'; elements.status.parentElement.hidden = false; elements.status.classList.remove('error');
   try {
     const idToken = await api.currentToken(state.auth);
     const [metrics, continuing, news] = await Promise.all([
@@ -4525,10 +4645,10 @@ async function enterHomeView(force = false) {
       ...continuingRows.filter(item => item.kind === 'series' && item.extraSeries === true).map(item => ({
         ...item, id: item.homeId, plays: 0,
       }))]);
-    const movies = sortHomeMostWatched(movieCatalog);
-    const series = sortHomeMostWatched(seriesCatalog);
-    const topRatedMovies = sortHomeBestRated(mapHomeCatalog(moviesRaw, 'movie', metrics.topRatedMovies || []));
-    const topRatedSeries = sortHomeBestRated(mapHomeCatalog(seriesRaw, 'series', metrics.topRatedSeries || []));
+    const movies = sortHomeMostWatched(uniqueHomeTitles(movieCatalog));
+    const series = sortHomeMostWatched(uniqueHomeTitles(seriesCatalog));
+    const topRatedMovies = sortHomeBestRated(uniqueHomeTitles(mapHomeCatalog(moviesRaw, 'movie', metrics.topRatedMovies || [])));
+    const topRatedSeries = sortHomeBestRated(uniqueHomeTitles(mapHomeCatalog(seriesRaw, 'series', metrics.topRatedSeries || [])));
     const catalogByKey = new Map([...movieCatalog, ...seriesCatalog].map(item => [`${item.kind}:${item.id}`, item]));
     const continueWatching = continuingRows.slice(0, HOME_CARD_LIMIT).map(raw => {
       const kind = raw.kind === 'series' ? 'series' : 'movie';
@@ -4536,6 +4656,7 @@ async function enterHomeView(force = false) {
       const catalog = catalogByKey.get(`${kind}:${homeId}`) || {};
       return {
         ...catalog, id: String(raw.id || ''), homeId, kind, source: String(raw.source || kind),
+        maintenance: raw.maintenance === true || catalog.maintenance === true,
         extraSeries: raw.extraSeries === true || catalog.extraSeries === true,
         title: String(catalog.title || raw.title || raw.episodeTitle || ''), episodeTitle: String(raw.episodeTitle || ''),
         poster: kind === 'series' && seriesArtworkAlias(catalog.title || raw.title) === 'sea-of-love'
@@ -4625,13 +4746,14 @@ async function enterHomeView(force = false) {
     state.homeTab = continueWatching.length ? 'continueWatching' : 'movies';
     const featured = (continueWatching.length ? continueWatching : movies)[0];
     state.homeSelection = featured || null;
-    void warmRankedHomeRows(generation, idToken);
+    startHomeWarm(generation, idToken);
     if (continueWatching.length) {
       await Promise.all([preloadHomeRowPosters(firstRow), prepareHomeSelection(featured, generation, state.homeTab)]);
       if (generation !== state.homeLoadGeneration || state.activeSection !== 'home' || !state.session) return;
     }
     elements.status.textContent = ''; elements.status.parentElement.hidden = true;
     renderHome();
+    if (continueWatching.length && featured) void loadHomeSuggestions(featured).catch(() => {});
     if (!continueWatching.length) {
       void Promise.all([preloadHomeRowPosters(firstRow), prepareHomeSelection(featured, generation, state.homeTab)])
         .then(() => {
@@ -5236,9 +5358,6 @@ elements.favoriteMovie.addEventListener('click', () => {
   if (state.selected?.kind !== 'movie') return;
   toggleFavorite(state.selected);
   syncMovieActions(state.selected);
-});
-elements.downloadMovie.addEventListener('click', () => {
-  if (state.selected?.kind === 'movie') void downloadItem(state.selected, elements.downloadMovie);
 });
 elements.trailer.addEventListener('click', () => {
   const url = elements.trailer.dataset.url;

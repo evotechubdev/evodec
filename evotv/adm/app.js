@@ -5,7 +5,7 @@ const LOGIN_DOMAIN = 'evotv.com.br';
 const BACKEND = 'https://multimideas-evo-backend.onrender.com';
 const RELAY_JOB_PREFIX = 'cloudflare:';
 const BACKEND_JOB_PREFIX = 'backend:';
-const MODULE_LOADERS = { 'home-news': loadNewsModule, 'extra-reelshort': loadReelShortModule, 'extra-series': loadExtraSeriesModule, 'extra-movies': loadExtraMoviesModule, 'site-downloads': loadDownloadsModule };
+const MODULE_LOADERS = { 'home-news': loadNewsModule, 'extra-reelshort': loadReelShortModule, 'extra-series': loadExtraSeriesModule, 'extra-movies': loadExtraMoviesModule, 'site-downloads': loadDownloadsModule, 'iptv-maintenance': loadIptvMaintenanceModule };
 const $ = selector => document.querySelector(selector);
 let token = '';
 let items = [];
@@ -197,6 +197,7 @@ function hideModulePanels() {
   $('#reelshort-panel').hidden = true;
   $('#extra-series-panel').hidden = true;
   $('#extra-movies-panel').hidden = true;
+  $('#iptv-maintenance-panel').hidden = true;
   $('#downloads-panel').hidden = true;
 }
 function reelShortLinks() {
@@ -428,6 +429,24 @@ function renderExtraSeriesCatalog(series) {
     const count = document.createElement('span'); count.textContent = `${item.totalEpisodes} episódio(s) · ${item.category || 'Geral'} · TMDB ${item.tmdbId}${item.disabled ? ' · Desabilitada' : ''}`;
     copy.append(title, count);
     const actions = document.createElement('div'); actions.className = 'reelshort-card-actions';
+    const nameEditor = document.createElement('div'); nameEditor.className = 'streaming-editor';
+    const nameInput = document.createElement('input'); nameInput.type = 'text'; nameInput.maxLength = 180;
+    nameInput.value = item.name; nameInput.setAttribute('aria-label', `Nome de ${item.name}`);
+    const saveName = document.createElement('button'); saveName.className = 'secondary'; saveName.type = 'button'; saveName.textContent = 'Salvar nome';
+    saveName.addEventListener('click', async () => {
+      const name = nameInput.value.trim();
+      if (!name) { extraSeriesStatus('Informe o nome da série.', 'error'); return; }
+      saveName.disabled = true;
+      try {
+        await request(`/api/admin/extra-series/${encodeURIComponent(item.id)}/name`, {
+          method: 'PATCH', body: JSON.stringify({ name }),
+        });
+        const data = await request('/api/admin/extra-series');
+        renderExtraSeriesCatalog(data.series || []);
+        extraSeriesStatus(`Nome atualizado para ${name}.`, 'success');
+      } catch (error) { extraSeriesStatus(error.message, 'error'); saveName.disabled = false; }
+    });
+    nameEditor.append(nameInput, saveName);
     const categoryEditor = document.createElement('div'); categoryEditor.className = 'streaming-editor';
     const categoryInput = document.createElement('input'); categoryInput.type = 'text'; categoryInput.maxLength = 64;
     categoryInput.value = item.category || 'Geral'; categoryInput.setAttribute('aria-label', `Categoria de ${item.name}`);
@@ -473,7 +492,7 @@ function renderExtraSeriesCatalog(series) {
         extraSeriesStatus('Série Extra excluída.', 'success');
       } catch (error) { extraSeriesStatus(error.message, 'error'); remove.disabled = false; }
     });
-    actions.append(categoryEditor, edit, visibility, remove);
+    actions.append(nameEditor, categoryEditor, edit, visibility, remove);
     card.append(cover, copy, actions);
     root.append(card);
   }
@@ -665,6 +684,24 @@ function renderExtraMoviesCatalog(movies) {
     detail.textContent = `${item.category || 'Geral'} · TMDB ${item.tmdbId}${item.disabled ? ' · Desabilitado' : ''}`;
     copy.append(title, detail);
     const actions = document.createElement('div'); actions.className = 'reelshort-card-actions';
+    const nameEditor = document.createElement('div'); nameEditor.className = 'streaming-editor';
+    const nameInput = document.createElement('input'); nameInput.type = 'text'; nameInput.maxLength = 180;
+    nameInput.value = item.name; nameInput.setAttribute('aria-label', `Nome de ${item.name}`);
+    const saveName = document.createElement('button'); saveName.className = 'secondary'; saveName.type = 'button'; saveName.textContent = 'Salvar nome';
+    saveName.addEventListener('click', async () => {
+      const name = nameInput.value.trim();
+      if (!name) { extraMovieStatus('Informe o nome do filme.', 'error'); return; }
+      saveName.disabled = true;
+      try {
+        await request(`/api/admin/extra-movies/${encodeURIComponent(item.id)}/name`, {
+          method: 'PATCH', body: JSON.stringify({ name }),
+        });
+        const data = await request('/api/admin/extra-movies');
+        renderExtraMoviesCatalog(data.movies || []);
+        extraMovieStatus(`Nome atualizado para ${name}.`, 'success');
+      } catch (error) { extraMovieStatus(error.message, 'error'); saveName.disabled = false; }
+    });
+    nameEditor.append(nameInput, saveName);
     const editor = document.createElement('div'); editor.className = 'streaming-editor';
     const categoryInput = document.createElement('input'); categoryInput.type = 'text'; categoryInput.maxLength = 64;
     categoryInput.value = item.category || 'Geral'; categoryInput.setAttribute('aria-label', `Categoria de ${item.name}`);
@@ -710,7 +747,7 @@ function renderExtraMoviesCatalog(movies) {
         extraMovieStatus('Filme Extra excluído.', 'success');
       } catch (error) { extraMovieStatus(error.message, 'error'); remove.disabled = false; }
     });
-    actions.append(editor, edit, visibility, remove);
+    actions.append(nameEditor, editor, edit, visibility, remove);
     card.append(cover, copy, actions); root.append(card);
   }
 }
@@ -842,6 +879,80 @@ async function loadDownloadsModule() {
   $('#downloads-panel').hidden = false;
   renderDownloads();
 }
+let iptvMaintenancePage = 0;
+let iptvMaintenanceRequest = 0;
+
+async function loadIptvMaintenancePage(reset = false) {
+  const requestId = ++iptvMaintenanceRequest;
+  const page = reset ? 1 : iptvMaintenancePage + 1;
+  const kind = $('#iptv-maintenance-kind').value;
+  const query = $('#iptv-maintenance-query').value.trim();
+  const status = $('#iptv-maintenance-status');
+  const more = $('#iptv-maintenance-more');
+  more.disabled = true;
+  status.textContent = 'Carregando catálogo IPTV...';
+  try {
+    const params = new URLSearchParams({ kind, query, page: String(page) });
+    const data = await request(`/api/admin/iptv-maintenance?${params}`);
+    if (requestId !== iptvMaintenanceRequest || $('#iptv-maintenance-panel').hidden) return;
+    const root = $('#iptv-maintenance-results');
+    if (reset) root.replaceChildren();
+    for (const item of data.items || []) {
+      const row = document.createElement('article'); row.className = 'iptv-maintenance-item';
+      const image = document.createElement('img'); image.alt = ''; image.src = item.poster || '';
+      const copy = document.createElement('div');
+      const title = document.createElement('strong'); title.textContent = item.name;
+      const info = document.createElement('small'); info.textContent = `ID ${item.id}`;
+      copy.append(title, info);
+      const mode = document.createElement('select'); mode.setAttribute('aria-label', `Estado de ${item.name}`);
+      for (const [value, label] of [['active', 'Habilitado'], ['maintenance', 'Em manutenção'], ['disabled', 'Desabilitado']]) {
+        mode.append(new Option(label, value));
+      }
+      mode.value = item.mode;
+      mode.addEventListener('change', async () => {
+        const previous = item.mode;
+        mode.disabled = true;
+        try {
+          await request(`/api/admin/iptv-maintenance/${kind}/${encodeURIComponent(item.id)}`, {
+            method: 'PATCH', body: JSON.stringify({ mode: mode.value }),
+          });
+          item.mode = mode.value;
+          status.textContent = `${item.name}: ${mode.selectedOptions[0].textContent}.`;
+          status.className = 'extra-series-status success';
+        } catch (error) {
+          mode.value = previous;
+          status.textContent = error.message;
+          status.className = 'extra-series-status error';
+        } finally { mode.disabled = false; }
+      });
+      row.append(image, copy, mode); root.append(row);
+    }
+    iptvMaintenancePage = page;
+    more.hidden = !data.hasMore;
+    status.textContent = `${Number(data.total) || 0} conteúdo(s) encontrado(s).`;
+    status.className = 'extra-series-status';
+  } catch (error) {
+    if (requestId === iptvMaintenanceRequest) {
+      status.textContent = error.message;
+      status.className = 'extra-series-status error';
+    }
+  } finally { if (requestId === iptvMaintenanceRequest) more.disabled = false; }
+}
+
+async function loadIptvMaintenanceModule() {
+  hideModulePanels();
+  $('#page-title').textContent = 'Manutenção de Conteúdo IPTV';
+  $('#iptv-maintenance-panel').hidden = false;
+  await loadIptvMaintenancePage(true);
+}
+
+$('#iptv-maintenance-search').addEventListener('submit', event => {
+  event.preventDefault();
+  void loadIptvMaintenancePage(true);
+});
+$('#iptv-maintenance-kind').addEventListener('change', () => { void loadIptvMaintenancePage(true); });
+$('#iptv-maintenance-more').addEventListener('click', () => { void loadIptvMaintenancePage(); });
+
 async function openModule(moduleId) {
   if (moduleId !== 'extra-reelshort' && currentImportJob) await cancelActiveImport();
   if (!moduleId) {
