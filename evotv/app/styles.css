@@ -564,7 +564,7 @@ body.catalog-page .catalog-grid.home-mode.home-ranked { padding-top: 0; padding-
 .home-hero-metrics .rating-trophy-icon { width: 15px; height: 15px; flex: 0 0 15px; }
 .home-hero-synopsis { display: -webkit-box; max-width: 720px; margin: 13px 0 20px; overflow: hidden; color: #9da5b2; font-size: 12px; line-height: 1.55; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
 .home-dashboard.is-continue-watching .home-hero-synopsis { width: min(100%, 620px); max-width: 620px; height: 4.65em; max-height: 4.65em; display: block; overflow-x: hidden; overflow-y: auto; padding-right: 7px; scrollbar-width: thin; scrollbar-color: #596273 rgba(255,255,255,.08); -webkit-line-clamp: unset; }
-.home-dashboard.is-continue-watching .home-hero-copy { background: linear-gradient(90deg, rgba(4,7,12,.9), rgba(4,7,12,.68) 72%, transparent); }
+.home-dashboard.is-continue-watching .home-hero-copy-panel { width: fit-content; max-width: 100%; padding: 14px 18px; background: linear-gradient(90deg, rgba(4,7,12,.9), rgba(4,7,12,.74) 78%, rgba(4,7,12,.3)); }
 .home-dashboard.is-feature-showcase.is-continue-watching,
 .home-dashboard.is-feature-showcase.is-continue-watching > .home-hero { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .home-hero-play { min-height: 38px; padding: 0 18px; border: 1px solid #078bff; border-radius: 9px; color: #fff; background: linear-gradient(135deg, #168fff, #0759d8); font-size: 11px; font-weight: 850; }

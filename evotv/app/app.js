@@ -4140,6 +4140,8 @@ function createHomeHero(item, rank) {
     hero.append(artwork);
   }
   const copy = document.createElement('div'); copy.className = 'home-hero-copy';
+  const copyContent = item.continueWatching ? document.createElement('div') : copy;
+  if (item.continueWatching) { copyContent.className = 'home-hero-copy-panel'; copy.append(copyContent); }
   let kicker = null;
   if (!item.continueWatching) {
     kicker = document.createElement('p'); kicker.className = 'home-hero-kicker';
@@ -4156,7 +4158,7 @@ function createHomeHero(item, rank) {
   button.textContent = item.maintenance ? 'Em manutenção'
     : item.kind === 'news' ? 'Mais informa\u00e7\u00f5es' : item.continueWatching ? '\u25b6 Continuar assistindo' : '\u25b6 Reproduzir';
   button.addEventListener('click', () => openHomeItem(item));
-  if (kicker) copy.append(kicker);
+  if (kicker) copyContent.append(kicker);
   const actions = document.createElement('div'); actions.className = 'home-hero-actions'; actions.append(button);
   if (item.continueWatching) {
     const suggestions = document.createElement('button'); suggestions.type = 'button';
@@ -4164,7 +4166,7 @@ function createHomeHero(item, rank) {
     suggestions.addEventListener('click', () => { void openHomeSuggestions(item); });
     actions.append(suggestions);
   }
-  copy.append(title, metrics, synopsis, actions);
+  copyContent.append(title, metrics, synopsis, actions);
   hero.append(copy);
   return hero;
 }
