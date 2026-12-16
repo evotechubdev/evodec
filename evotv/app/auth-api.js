@@ -188,13 +188,17 @@ export class EvoAuthApi {
   }
 
   async homeSeriesArtwork(auth, session, id) {
-    if (!/^\d{1,20}$/.test(String(id || ''))) return { posterUrl: '', imageUrl: '' };
+    if (!/^\d{1,20}$/.test(String(id || ''))) return { posterUrl: '', imageUrl: '', synopsis: '' };
     const data = await this.backend('/api/home/feature-artwork', auth, {
       method: 'POST',
       headers: sessionHeaders(session),
       body: JSON.stringify({ kind: 'series', id: String(id) }),
     });
-    return { posterUrl: tmdbImageUrl(data.posterUrl), imageUrl: httpsImageUrl(data.imageUrl) };
+    return {
+      posterUrl: tmdbImageUrl(data.posterUrl), imageUrl: httpsImageUrl(data.imageUrl),
+      synopsis: typeof data.overview === 'string' ? data.overview.trim()
+        : typeof data.synopsis === 'string' ? data.synopsis.trim() : '',
+    };
   }
 
   async seriesEpisodeArtwork(auth, session, seriesId, episodes) {

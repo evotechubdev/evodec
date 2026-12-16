@@ -447,7 +447,7 @@ async function toggleRating(kind) {
 
 async function refreshHomeFromServer(tab = state.homeTab) {
   if (state.activeSection !== 'home' || !state.session) return;
-  await enterHomeView();
+  await enterHomeView(true);
   const rows = homeRows();
   if (state.activeSection !== 'home' || !rows.some(row => row.key === tab)) return;
   await selectHomeSelection(rows.find(row => row.key === tab)?.items?.[0] || null, tab);
@@ -858,7 +858,7 @@ function synopsisText(item = {}) {
 }
 
 function synopsisFrom(item = {}) {
-  return synopsisText(item) || 'Sinopse não informada neste catálogo.';
+  return synopsisText(item) || seriesSynopsisFallback(item.name || item.title) || 'Sinopse não informada neste catálogo.';
 }
 
 function trailerFrom(item = {}) {
@@ -907,6 +907,12 @@ function seriesArtworkAlias(title) {
   if (/^\(a\)\s*mar$/i.test(clean)) return 'sea-of-love';
   const plain = clean.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   return plain === 'reformas incriveis' ? 'elbow-room' : '';
+}
+
+function seriesSynopsisFallback(title) {
+  return seriesArtworkAlias(title) === 'elbow-room'
+    ? 'O empreiteiro e decorador Chip Wade ajuda famílias a ganhar mais espaço em casa com reformas, adaptações e ampliações criativas.'
+    : '';
 }
 
 function assignImageSource(image, value) {
@@ -1254,6 +1260,7 @@ async function hydrateSeriesCatalogArtwork(items, generation, auth, session) {
   const results = await Promise.allSettled(targets.map(async item => {
     const artwork = await api.homeSeriesArtwork(auth, session, item.series_id);
     if (generation !== state.page.generation || state.activeSection !== 'series' || state.auth !== auth || state.session !== session) return false;
+    if (artwork.synopsis) item.plot = synopsisText({ overview: artwork.synopsis }) || item.plot;
     const poster = artwork.posterUrl || (seriesArtworkAlias(item.name) === 'elbow-room' ? artwork.imageUrl : '');
     if (poster) {
       item.tmdbPosterUrl = poster;
@@ -1262,6 +1269,7 @@ async function hydrateSeriesCatalogArtwork(items, generation, auth, session) {
     }
     if (artwork.imageUrl) item.tmdbBackdropUrl = artwork.imageUrl;
     if (state.activeSeries === item && elements.seriesDialog.open) {
+      if (artwork.synopsis) elements.seriesPlot.textContent = item.plot;
       if (poster) { assignImageSource(elements.seriesCover, poster); elements.seriesCover.classList.remove('hidden'); }
       if (artwork.imageUrl && assignImageSource(elements.seriesBackdrop, artwork.imageUrl)) elements.seriesBackdrop.hidden = false;
     }
@@ -3542,6 +3550,7 @@ function stopSessionWatcher() {
 function endLocalProfile() {
   stopSessionWatcher();
   stopHomeCarousel(); state.homeLoadGeneration += 1; state.homeSelectionRequest += 1; state.homeData = null; state.homeSelection = null;
+  homeImageLoads.clear();
   setHomeBackground();
   stopPlayback(); stopAllMiniLivePlayers(); stopAllOwnLiveScreens();
   void playbackProgress.flushRemote();
@@ -3597,7 +3606,9 @@ function stopHomeCarousel() {
 function homeImageKey(value) {
   const url = firstHomeImage(value);
   if (!url) return '';
-  const tmdb = /^https:\/\/image\.tmdb\.org\/t\/p\/(?:original|w\d+)(\/[\w./-]+)$/i.exec(url);
+  const parsed = new URL(url);
+  const tmdb = parsed.hostname === 'image.tmdb.org'
+    ? /^\/t\/p\/(?:original|w\d+)(\/[\w./-]+)$/i.exec(parsed.pathname) : null;
   return tmdb ? `tmdb:${tmdb[1].toLowerCase()}` : url;
 }
 
@@ -3613,7 +3624,19 @@ function setHomeBackground(item = null) {
     const image = document.createElement('img'); image.alt = '';
     layer.append(image); shell.prepend(layer);
   }
-  const image = layer.querySelector('img');
+  const cached = homeImageLoads.get(url)?.image;
+  if (cached?.complete && cached.naturalWidth > 0
+    && (cached === layer.querySelector('img') || !cached.isConnected)) {
+    cached.alt = '';
+    if (cached !== layer.querySelector('img')) layer.replaceChildren(cached);
+    layer.hidden = false;
+    return;
+  }
+  let image = layer.querySelector('img');
+  if (!image) {
+    image = document.createElement('img'); image.alt = '';
+    layer.append(image);
+  }
   if (image.getAttribute('src') !== url) {
     layer.hidden = true;
     image.onload = () => {
@@ -3664,6 +3687,25 @@ function firstHomeImage(...values) {
   return '';
 }
 
+function collectHomeImages(...values) {
+  const images = [];
+  const seen = new Set();
+  const add = value => {
+    if (Array.isArray(value)) { value.forEach(add); return; }
+    if (typeof value === 'string' && value.trim().startsWith('[')) {
+      try {
+        const parsed = JSON.parse(value);
+        if (Array.isArray(parsed)) { parsed.forEach(add); return; }
+      } catch { /* Usa o valor original. */ }
+    }
+    const url = safeImage(value);
+    const key = homeImageKey(url);
+    if (key && !seen.has(key)) { seen.add(key); images.push(url); }
+  };
+  values.forEach(add);
+  return images;
+}
+
 function seriesEpisodeCount(details) {
   return Object.values(details?.episodes || {}).reduce((total, episodes) => total + (Array.isArray(episodes)
     ? episodes.filter(episode => /^\d{1,20}$/.test(String(episode?.id || episode?.stream_id || ''))).length : 0), 0);
@@ -3692,7 +3734,15 @@ function mapHomeCatalog(items, kind, metrics) {
       title,
       poster,
       backdrop: distinctAnimation ? '' : firstHomeImage(raw.backdrop, raw.backdrop_path, raw.backdropPath, raw.info?.backdrop_path, raw.info?.backdropPath),
-      synopsis: synopsisText(raw) || String(metric.synopsis || ''),
+      featureImageUrl: distinctAnimation ? '' : firstHomeImage(raw.featureImageUrl, raw.home_feature_image_url,
+        metric.featureImageUrl),
+      tmdbBackgroundImageUrl: distinctAnimation ? '' : firstHomeImage(raw.backgroundImageUrl,
+        raw.home_background_image_url, metric.backgroundImageUrl),
+      homeArtworkCandidates: distinctAnimation ? [] : collectHomeImages(raw.featureImageUrl,
+        raw.home_feature_image_url, metric.featureImageUrl, raw.backgroundImageUrl,
+        raw.home_background_image_url, metric.backgroundImageUrl, raw.backdrop, raw.backdrop_path,
+        raw.backdropPath, raw.info?.backdrop_path, raw.info?.backdropPath, raw.movie_image, raw.cover_big),
+      synopsis: synopsisText(raw) || String(metric.synopsis || '') || seriesSynopsisFallback(title),
       trailer: trailerFrom(raw),
       extension: String(raw.container_extension || metric.extension || 'mp4'),
       addedAt: Number(metric.addedAt ?? metric.updatedAt ?? raw.addedAt ?? raw.updatedAt) || 0,
@@ -3885,13 +3935,19 @@ function createHomeCard(item, index) {
 function createHomeHero(item, rank) {
   const hero = document.createElement('section'); hero.className = 'home-hero';
   const artwork = document.createElement('div'); artwork.className = 'home-hero-artwork';
-  const image = document.createElement('img'); image.alt = '';
   const posterUrl = item.homePosterPrepared ? item.homeReadyPosterUrl : firstHomeImage(item.poster);
   const featureUrl = item.homeVisualsReady ? item.homeReadyFeatureUrl
     : firstHomeImage(item.tmdbFeatureImageUrl, item.featureImageUrl, item.backdrop);
   const fallback = item.source === 'show' ? './assets/fallback-shows.png' : './assets/media-placeholder.svg';
-  image.src = featureUrl || posterUrl || fallback;
-  image.addEventListener('error', () => { image.src = fallback; }, { once: true });
+  const source = featureUrl || posterUrl || fallback;
+  const prepared = ['movies', 'series', 'topRated'].includes(state.homeTab) && item.homeVisualsReady
+    ? homeImageLoads.get(source)?.image : null;
+  const image = prepared?.complete && prepared.naturalWidth > 0 ? prepared : document.createElement('img');
+  image.alt = '';
+  if (image !== prepared) {
+    image.src = source;
+    image.addEventListener('error', () => { image.src = fallback; }, { once: true });
+  }
   artwork.append(image);
   const copy = document.createElement('div'); copy.className = 'home-hero-copy';
   let kicker = null;
@@ -3923,6 +3979,7 @@ function renderHome() {
   const root = document.createElement('div');
   const featureShowcase = ['continueWatching', 'newItems'].includes(active.key);
   root.className = `home-dashboard${featureShowcase ? ' is-feature-showcase' : ' is-ranked'}${active.key === 'continueWatching' ? ' is-continue-watching' : ''}${active.key === 'newItems' ? ' is-news-showcase' : ''}`;
+  root.dataset.homeTab = active.key;
   const sectionNavigation = document.createElement('div'); sectionNavigation.className = 'home-section-navigation';
   const sectionTitle = document.createElement('p'); sectionTitle.className = 'home-section-title'; sectionTitle.textContent = active.title;
   const tabs = document.createElement('nav'); tabs.className = 'home-tabs'; tabs.setAttribute('aria-label', 'Se\u00e7\u00f5es da Home');
@@ -3959,6 +4016,10 @@ function renderHome() {
   elements.grid.classList.add('home-mode'); elements.grid.classList.remove('list-view', 'game-mode');
   elements.grid.classList.toggle('home-ranked', !featureShowcase);
   setHomeBackground(state.homeSelection);
+  scheduleHomeCarousel(items);
+}
+
+function scheduleHomeCarousel(items) {
   stopHomeCarousel();
   if (items.length > 1) {
     state.homeCarouselTimer = window.setInterval(() => {
@@ -3970,6 +4031,30 @@ function renderHome() {
       void selectHomeSelection(currentItems[next], state.homeTab);
     }, 15_000);
   }
+}
+
+function renderHomeSelection() {
+  const root = elements.grid.querySelector('.home-dashboard');
+  if (!root || root.dataset.homeTab !== state.homeTab) { renderHome(); return; }
+  const items = homeRows().find(row => row.key === state.homeTab)?.items || [];
+  const cards = root.querySelectorAll('.home-media-card');
+  cards.forEach((card, index) => {
+    const selected = items[index] === state.homeSelection;
+    card.classList.toggle('is-selected', selected);
+    if (!selected) return;
+    const image = card.querySelector('.home-card-poster img');
+    const poster = state.homeSelection.homePosterPrepared
+      ? state.homeSelection.homeReadyPosterUrl : firstHomeImage(state.homeSelection.poster);
+    if (image && poster && image.src !== poster) assignImageSource(image, poster);
+  });
+  const currentHero = root.querySelector(':scope > .home-hero');
+  const nextHero = state.homeSelection
+    ? createHomeHero(state.homeSelection, Math.max(1, items.indexOf(state.homeSelection) + 1)) : null;
+  if (currentHero && nextHero) currentHero.replaceWith(nextHero);
+  else if (currentHero) currentHero.remove();
+  else if (nextHero) root.append(nextHero);
+  setHomeBackground(state.homeSelection);
+  scheduleHomeCarousel(items);
 }
 
 async function requestHomeCatalog(kind, idToken) {
@@ -3992,6 +4077,9 @@ async function requestHomeCatalogByIds(kind, ids, idToken) {
 async function hydrateHomeItemFromIptv(item, idToken, generation) {
   const id = String(item?.homeId || item?.id || '');
   if (!item || !['movie', 'series'].includes(item.kind) || !/^\d{1,20}$/.test(id)) return item;
+  if (item.homeIptvHydrated) return item;
+  const previousPoster = item.poster;
+  const previousBackdrop = item.backdrop;
   try {
     if (item.kind === 'series') {
       const artworkAlias = seriesArtworkAlias(item.title);
@@ -4002,11 +4090,13 @@ async function hydrateHomeItemFromIptv(item, idToken, generation) {
       item.mappedEpisodeCount = seriesEpisodeCount(details);
       const info = details?.info && typeof details.info === 'object' ? details.info : {};
       if (!artworkAlias) item.title = String(info.name || info.title || item.title || '').trim();
-      item.synopsis = synopsisText(info) || item.synopsis;
+      item.synopsis = synopsisText(info) || item.synopsis || seriesSynopsisFallback(item.title);
       item.poster = artworkAlias === 'sea-of-love' ? firstHomeImage(item.tmdbPosterUrl)
         : firstHomeImage(item.tmdbPosterUrl, info.cover_big, info.cover, info.stream_icon, item.poster);
       item.backdrop = artworkAlias === 'sea-of-love' ? firstHomeImage(item.tmdbBackdropUrl)
         : firstHomeImage(item.tmdbBackdropUrl, info.backdrop_path, info.backdrop, item.backdrop);
+      item.homeArtworkCandidates = collectHomeImages(info.backdrop_path, info.backdrop,
+        details?.series_data?.backdrop_path, details?.series_data?.backdrop, item.homeArtworkCandidates);
     } else {
       const details = await fetchMovieDetails(id, AbortSignal.timeout(12_000));
       if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return item;
@@ -4014,6 +4104,14 @@ async function hydrateHomeItemFromIptv(item, idToken, generation) {
       item.trailer = trailerFrom(details) || item.trailer;
       item.poster = firstHomeImage(details.stream_icon, details.movie_image, details.cover_big, details.cover, item.poster);
       item.backdrop = firstHomeImage(details.backdrop_path, details.backdrop, item.backdrop);
+      item.homeArtworkCandidates = collectHomeImages(details.backdrop_path, details.backdrop,
+        details.movie_image, item.homeArtworkCandidates);
+    }
+    item.homeIptvHydrated = true;
+    if (item.poster !== previousPoster || item.backdrop !== previousBackdrop) {
+      item.homePosterPrepared = false;
+      item.homeVisualsReady = false;
+      item.homeBackgroundPrepared = false;
     }
   } catch { /* O catálogo do IPTV já fornece os dados básicos do card. */ }
   return item;
@@ -4028,6 +4126,7 @@ async function hydrateHomeFeatureArtwork(item, generation) {
     item.artworkRequested = true;
     const artwork = await api.homeSeriesArtwork(state.auth, state.session, id).catch(() => ({ posterUrl: '', imageUrl: '' }));
     if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return '';
+    if (artwork.synopsis) item.synopsis = synopsisText({ overview: artwork.synopsis }) || item.synopsis;
     const poster = artwork.posterUrl || (artworkAlias === 'elbow-room' ? artwork.imageUrl : '');
     if (poster) { item.poster = poster; item.tmdbPosterUrl = poster; }
     item.tmdbFeatureImageUrl = artwork.imageUrl || poster;
@@ -4092,13 +4191,15 @@ async function homeTmdbAlternative(item, usedUrls, usedKeys, generation) {
   return '';
 }
 
+// Mantém as imagens decodificadas em memória enquanto o perfil está aberto.
 const homeImageLoads = new Map();
 
 function preloadHomeImage(url) {
   if (!url) return Promise.resolve(false);
-  if (homeImageLoads.has(url)) return homeImageLoads.get(url);
+  const cached = homeImageLoads.get(url);
+  if (cached) return cached.request;
+  const image = new Image();
   const request = new Promise(resolve => {
-    const image = new Image();
     try { new URL(url, location.href); } catch { return resolve(false); }
     let finished = false;
     const finish = async loaded => {
@@ -4114,16 +4215,19 @@ function preloadHomeImage(url) {
     image.src = url;
     if (image.complete) void finish(image.naturalWidth > 0);
   });
-  homeImageLoads.set(url, request);
+  homeImageLoads.set(url, { image, request });
   void request.then(loaded => { if (!loaded) homeImageLoads.delete(url); });
-  if (homeImageLoads.size > 120) homeImageLoads.delete(homeImageLoads.keys().next().value);
+  if (homeImageLoads.size > 80) homeImageLoads.delete(homeImageLoads.keys().next().value);
   return request;
 }
 
 async function preloadHomeRowPosters(items) {
   await Promise.all((items || []).slice(0, HOME_CARD_LIMIT).map(async item => {
     const poster = firstHomeImage(item.poster);
-    item.homeReadyPosterUrl = await preloadHomeImage(poster) ? poster : '';
+    if (item.homePosterPrepared && item.homeReadyPosterUrl === poster) return;
+    const loaded = await preloadHomeImage(poster);
+    if (poster !== firstHomeImage(item.poster)) return;
+    item.homeReadyPosterUrl = loaded ? poster : '';
     item.homePosterPrepared = true;
   }));
 }
@@ -4142,6 +4246,7 @@ async function prepareHomeSelection(item, generation, tab) {
     const usedUrls = posterLoaded ? [poster] : [];
     let feature = await homeDistinctImage([
       item.tmdbFeatureImageUrl, item.featureImageUrl, item.backdrop, item.tmdbBackgroundImageUrl,
+      ...(item.homeArtworkCandidates || []),
     ], usedKeys);
     if (!feature && ranked) feature = await homeTmdbAlternative(item, usedUrls, usedKeys, generation);
     if (feature && !usedUrls.includes(feature)) usedUrls.push(feature);
@@ -4149,6 +4254,7 @@ async function prepareHomeSelection(item, generation, tab) {
     if (ranked) {
       background = await homeDistinctImage([
         item.tmdbBackgroundImageUrl, item.backdrop, item.tmdbFeatureImageUrl, item.featureImageUrl,
+        ...(item.homeArtworkCandidates || []),
       ], usedKeys);
       if (!background) background = await homeTmdbAlternative(item, usedUrls, usedKeys, generation);
     }
@@ -4170,6 +4276,19 @@ async function selectHomeSelection(item, tab) {
   const generation = state.homeLoadGeneration;
   const row = homeRows().find(candidate => candidate.key === tab);
   if (!row) return;
+  if (['movies', 'series', 'topRated'].includes(tab)) {
+    state.homeTab = tab;
+    state.homeSelection = item;
+    renderHomeSelection();
+    void preloadHomeRowPosters(row.items);
+    if (item && (!item.homeVisualsReady || !item.homeBackgroundPrepared)) {
+      void prepareHomeSelection(item, generation, tab).then(() => {
+        if (request === state.homeSelectionRequest && generation === state.homeLoadGeneration
+          && state.activeSection === 'home' && state.homeTab === tab && state.homeSelection === item) renderHomeSelection();
+      }).catch(() => {});
+    }
+    return;
+  }
   await Promise.all([preloadHomeRowPosters(row.items), prepareHomeSelection(item, generation, tab)]);
   if (request !== state.homeSelectionRequest || generation !== state.homeLoadGeneration
     || state.activeSection !== 'home' || !state.session) return;
@@ -4178,9 +4297,31 @@ async function selectHomeSelection(item, tab) {
   renderHome();
 }
 
-async function enterHomeView() {
+async function warmRankedHomeRows(generation, idToken = '') {
+  const rankedRows = homeRows().filter(row => ['movies', 'series', 'topRated'].includes(row.key));
+  const targets = rankedRows.flatMap(row => row.items.slice(0, HOME_CARD_LIMIT).map(item => ({ item, tab: row.key })));
+  if (!targets.length) return;
+  void Promise.allSettled(rankedRows.map(row => preloadHomeRowPosters(row.items)));
+  const token = idToken || await api.currentToken(state.auth).catch(() => '');
+  if (!token) return;
+  let next = 0;
+  await Promise.allSettled(Array.from({ length: Math.min(4, targets.length) }, async () => {
+    while (next < targets.length && generation === state.homeLoadGeneration && state.activeSection === 'home') {
+      const { item, tab } = targets[next++];
+      try {
+        await hydrateHomeItemFromIptv(item, token, generation);
+        if (generation !== state.homeLoadGeneration || state.activeSection !== 'home') return;
+        await prepareHomeSelection(item, generation, tab);
+        if (state.homeTab === tab && state.homeSelection === item) renderHomeSelection();
+      } catch { /* Um título indisponível não bloqueia o preparo dos demais. */ }
+    }
+  }));
+}
+
+async function enterHomeView(force = false) {
   if (!state.session) return;
   collapseExtraMenu();
+  const cachedSelection = state.homeSelection;
   const generation = ++state.homeLoadGeneration;
   state.homeSelectionRequest += 1;
   state.activeSection = 'home'; state.adultView = false; state.homeSelection = null;
@@ -4190,6 +4331,13 @@ async function enterHomeView() {
   elements.heading.textContent = 'Home';
   setHomeLayout(true);
   elements.status.textContent = 'Carregando sua Home...'; elements.status.parentElement.hidden = false; elements.status.classList.remove('error');
+  if (state.homeData && !force && ['movies', 'series', 'topRated'].includes(state.homeTab)) {
+    state.homeSelection = cachedSelection;
+    elements.status.textContent = ''; elements.status.parentElement.hidden = true;
+    renderHome();
+    void warmRankedHomeRows(generation);
+    return true;
+  }
   try {
     const idToken = await api.currentToken(state.auth);
     const [metrics, continuing, news] = await Promise.all([
@@ -4275,7 +4423,8 @@ async function enterHomeView() {
         item.season = season;
         item.episodeNumber = episode?.episode_num || episode?.info?.episode_num || '';
         item.continueEpisodeLabel = `Temporada ${season || '?'} \u00b7 Epis\u00f3dio ${item.episodeNumber || '?'}${item.episodeTitle ? ` \u00b7 ${item.episodeTitle}` : ''}`;
-        item.synopsis = synopsisText(info) || synopsisText(seriesData) || synopsisText(details) || item.synopsis;
+        item.synopsis = synopsisText(info) || synopsisText(seriesData) || synopsisText(details)
+          || item.synopsis || seriesSynopsisFallback(item.title);
         item.poster = artworkAlias === 'sea-of-love' ? firstHomeImage(item.tmdbPosterUrl)
           : firstHomeImage(item.tmdbPosterUrl, info.cover_big, info.cover, seriesData.cover_big, seriesData.cover, item.poster);
         item.backdrop = artworkAlias === 'sea-of-love' ? firstHomeImage(item.tmdbBackdropUrl)
@@ -4315,10 +4464,20 @@ async function enterHomeView() {
     state.homeTab = continueWatching.length ? 'continueWatching' : 'movies';
     const featured = (continueWatching.length ? continueWatching : movies)[0];
     state.homeSelection = featured || null;
-    await Promise.all([preloadHomeRowPosters(firstRow), prepareHomeSelection(featured, generation, state.homeTab)]);
-    if (generation !== state.homeLoadGeneration || state.activeSection !== 'home' || !state.session) return;
+    void warmRankedHomeRows(generation, idToken);
+    if (continueWatching.length) {
+      await Promise.all([preloadHomeRowPosters(firstRow), prepareHomeSelection(featured, generation, state.homeTab)]);
+      if (generation !== state.homeLoadGeneration || state.activeSection !== 'home' || !state.session) return;
+    }
     elements.status.textContent = ''; elements.status.parentElement.hidden = true;
     renderHome();
+    if (!continueWatching.length) {
+      void Promise.all([preloadHomeRowPosters(firstRow), prepareHomeSelection(featured, generation, state.homeTab)])
+        .then(() => {
+          if (generation === state.homeLoadGeneration && state.activeSection === 'home'
+            && state.homeSelection === featured) renderHome();
+        }).catch(() => {});
+    }
     const unresolvedSeries = continueWatching.filter(item => item.kind === 'series' && item.title === 'S\u00e9rie em andamento');
     if (unresolvedSeries.length) void postBackendJson('/api/tv', idToken, {
       action: 'get_series', extra: {}, adult: false,
