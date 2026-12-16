@@ -4119,25 +4119,26 @@ function createHomeCard(item, index) {
 
 function createHomeHero(item, rank) {
   const hero = document.createElement('section'); hero.className = 'home-hero';
-  const artwork = document.createElement('div'); artwork.className = 'home-hero-artwork';
-  const posterUrl = item.homePosterPrepared ? item.homeReadyPosterUrl : firstHomeImage(item.poster);
-  const verifiedMedia = ['movie', 'series'].includes(item.kind)
-    && ['continueWatching', 'movies', 'series', 'topRated'].includes(state.homeTab);
-  const featureUrl = item.continueWatching
-    ? (item.homeVisualsReady ? item.homeReadyBackgroundUrl : posterUrl)
-    : item.homeVisualsReady ? item.homeReadyFeatureUrl
+  if (!item.continueWatching) {
+    const artwork = document.createElement('div'); artwork.className = 'home-hero-artwork';
+    const posterUrl = item.homePosterPrepared ? item.homeReadyPosterUrl : firstHomeImage(item.poster);
+    const verifiedMedia = ['movie', 'series'].includes(item.kind)
+      && ['movies', 'series', 'topRated'].includes(state.homeTab);
+    const featureUrl = item.homeVisualsReady ? item.homeReadyFeatureUrl
       : verifiedMedia ? posterUrl : firstHomeImage(item.tmdbFeatureImageUrl, item.featureImageUrl, item.backdrop);
-  const fallback = item.source === 'show' ? './assets/fallback-shows.png' : './assets/media-placeholder.svg';
-  const source = featureUrl || posterUrl || fallback;
-  const prepared = verifiedMedia && item.homeVisualsReady
-    ? homeImageLoads.get(source)?.image : null;
-  const image = prepared?.complete && prepared.naturalWidth > 0 ? prepared : document.createElement('img');
-  image.alt = '';
-  if (image !== prepared) {
-    image.src = source;
-    image.addEventListener('error', () => { image.src = fallback; }, { once: true });
+    const fallback = item.source === 'show' ? './assets/fallback-shows.png' : './assets/media-placeholder.svg';
+    const source = featureUrl || posterUrl || fallback;
+    const prepared = verifiedMedia && item.homeVisualsReady
+      ? homeImageLoads.get(source)?.image : null;
+    const image = prepared?.complete && prepared.naturalWidth > 0 ? prepared : document.createElement('img');
+    image.alt = '';
+    if (image !== prepared) {
+      image.src = source;
+      image.addEventListener('error', () => { image.src = fallback; }, { once: true });
+    }
+    artwork.append(image);
+    hero.append(artwork);
   }
-  artwork.append(image);
   const copy = document.createElement('div'); copy.className = 'home-hero-copy';
   let kicker = null;
   if (!item.continueWatching) {
@@ -4163,7 +4164,8 @@ function createHomeHero(item, rank) {
     suggestions.addEventListener('click', () => { void openHomeSuggestions(item); });
     actions.append(suggestions);
   }
-  copy.append(title, metrics, synopsis, actions); hero.append(artwork, copy);
+  copy.append(title, metrics, synopsis, actions);
+  hero.append(copy);
   return hero;
 }
 
@@ -4403,7 +4405,7 @@ const homeVisualCache = new Map();
 let homeWarmPromise = null;
 
 function homeVisualCacheKey(item) {
-  return `${item.kind}:${item.homeId || item.id}`;
+  return `${item.kind}:${item.homeId || item.id}:${item.continueWatching ? 'continue' : 'ranked'}`;
 }
 
 function preloadHomeImage(url) {
@@ -4479,8 +4481,13 @@ async function prepareHomeSelection(item, generation, tab) {
     if (generation !== state.homeLoadGeneration) return;
     item.homeReadyPosterUrl = posterLoaded ? poster : '';
     item.homePosterPrepared = true;
-    item.homeReadyFeatureUrl = feature || background || item.homeReadyPosterUrl;
-    item.homeReadyBackgroundUrl = background || item.homeReadyPosterUrl;
+    const swapRankedArtwork = ['movies', 'series', 'topRated'].includes(tab);
+    item.homeReadyFeatureUrl = swapRankedArtwork
+      ? background || feature || item.homeReadyPosterUrl
+      : feature || background || item.homeReadyPosterUrl;
+    item.homeReadyBackgroundUrl = swapRankedArtwork
+      ? feature || background || item.homeReadyPosterUrl
+      : background || item.homeReadyPosterUrl;
     if (background) item.tmdbBackgroundImageUrl = background;
     item.homeVisualsReady = true;
     item.homeBackgroundPrepared = verifiedMedia;
