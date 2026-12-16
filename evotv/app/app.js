@@ -4300,12 +4300,12 @@ async function prepareHomeSelection(item, generation, tab) {
     const tmdbBackdrop = ranked && item.kind === 'series' && seriesArtworkAlias(item.title) === 'elbow-room'
       ? firstHomeImage(item.tmdbBackdropUrl) : '';
     const backdropKey = homeImageKey(tmdbBackdrop);
-    const reservedBackground = backdropKey && !usedKeys.has(backdropKey) && await preloadHomeImage(tmdbBackdrop)
+    const preferredBackground = backdropKey && await preloadHomeImage(tmdbBackdrop)
       ? tmdbBackdrop : '';
     let feature = '';
-    if (reservedBackground) {
+    if (preferredBackground) {
       const featureKeys = new Set([...usedKeys, backdropKey]);
-      const featureExcludes = [...usedUrls, reservedBackground];
+      const featureExcludes = [...usedUrls, preferredBackground];
       feature = await homeTmdbAlternative(item, featureExcludes, featureKeys, generation);
       if (!feature) feature = await homeDistinctImage([
         item.featureImageUrl, item.backdrop, ...(item.homeArtworkCandidates || []),
@@ -4320,7 +4320,7 @@ async function prepareHomeSelection(item, generation, tab) {
     if (feature && !usedUrls.includes(feature)) usedUrls.push(feature);
     let background = '';
     if (ranked) {
-      if (reservedBackground) background = await homeDistinctImage([reservedBackground], usedKeys);
+      if (preferredBackground) background = preferredBackground;
       if (!background) background = await homeDistinctImage([
         item.tmdbBackgroundImageUrl, item.backdrop, item.tmdbFeatureImageUrl, item.featureImageUrl,
         ...(item.homeArtworkCandidates || []),
