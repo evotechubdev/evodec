@@ -1414,3 +1414,63 @@ body.catalog-page .input-shell input { height: 42px; }
 .show-part-number { flex: 0 0 auto; color: #56dff5; font-size: 10px; font-weight: 800; letter-spacing: .08em; }
 .show-part-button strong { font-size: 13px; }
 .show-next-part { justify-self: end; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; color: inherit; background: rgba(255,255,255,.06); cursor: pointer; }
+
+/* =========================================================
+   Aba "Continue Assistindo" — imagem de fundo limpa
+   (sem véu escuro), mantendo as demais abas inalteradas
+   ========================================================= */
+
+/* 1) Remove o véu escuro do backdrop (::after) só nessa aba */
+body.catalog-page:has(.home-dashboard.is-continue-watching) .home-selection-backdrop::after {
+  background: none !important;
+}
+
+/* 2) Garante que a imagem do backdrop fique 100% opaca e sem filtro */
+body.catalog-page:has(.home-dashboard.is-continue-watching) .home-selection-backdrop img {
+  opacity: 1 !important;
+  filter: none !important;
+}
+
+/* 3) Remove o degradê escuro da base do herói (aquele que escurece atrás dos cards) */
+body.catalog-page:has(.home-dashboard.is-continue-watching) .home-hero-artwork::after {
+  background: linear-gradient(90deg, rgba(6,9,14,.92) 0%, rgba(6,9,14,.64) 42%, rgba(6,9,14,.08) 78%) !important;
+}
+
+/* 4) Remove o fundo da faixa de cards (.home-row) */
+body.catalog-page:has(.home-dashboard.is-continue-watching) .home-dashboard.is-feature-showcase > .home-row,
+body.catalog-page:has(.home-dashboard.is-continue-watching) .home-row {
+  background: transparent !important;
+}
+
+/* 5) Painel de texto (título/sinopse/botões) — deixa transparente,
+   mas com leve sombra para o texto continuar legível sobre a imagem */
+body.catalog-page:has(.home-dashboard.is-continue-watching) .home-hero-copy-panel {
+  background: transparent !important;
+  padding: 0 !important;
+}
+
+body.catalog-page:has(.home-dashboard.is-continue-watching) .home-hero-copy-panel h2,
+body.catalog-page:has(.home-dashboard.is-continue-watching) .home-hero-copy-panel .home-hero-synopsis,
+body.catalog-page:has(.home-dashboard.is-continue-watching) .home-hero-copy-panel .home-hero-kicker,
+body.catalog-page:has(.home-dashboard.is-continue-watching) .home-hero-copy-panel .home-hero-metrics > span {
+  text-shadow: 0 2px 8px rgba(0, 0, 0, .85), 0 0 2px rgba(0, 0, 0, .9);
+}
+
+/* 6) Pequeno reforço de contraste só nos chips de métrica
+   (mantém o visual de "pílula", mas discreto sobre a imagem) */
+body.catalog-page:has(.home-dashboard.is-continue-watching) .home-hero-metrics > span {
+  background: rgba(0, 0, 0, .38);
+  border-color: rgba(255, 255, 255, .14);
+  backdrop-filter: blur(4px);
+}
+
+/* 7) Cards: remove qualquer fundo/borda de "container" e usa sombra
+   para o card continuar destacado sobre a imagem */
+body.catalog-page:has(.home-dashboard.is-continue-watching) .home-card-poster {
+  border-color: rgba(255, 255, 255, .12);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .55);
+}
+
+body.catalog-page:has(.home-dashboard.is-continue-watching) .home-card-copy strong {
+  text-shadow: 0 2px 6px rgba(0, 0, 0, .9);
+}
