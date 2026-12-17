@@ -112,7 +112,7 @@ const mediaRatingUi = createRatingUi('media', 'detail-action', 'Avaliar na EVOTV
 $('#trailer-media').insertAdjacentElement('afterend', mediaRatingUi.button);
 $('.media-detail-actions').insertAdjacentElement('afterend', mediaRatingUi.panel);
 const seriesRatingUi = createRatingUi('series', 'series-detail-button secondary', 'Avaliar série na EVOTV');
-$('#favorite-series').insertAdjacentElement('afterend', seriesRatingUi.button);
+$('#suggestions-series').insertAdjacentElement('afterend', seriesRatingUi.button);
 $('.series-detail-actions').insertAdjacentElement('afterend', seriesRatingUi.panel);
 const mediaBackdropImage = document.createElement('img');
 mediaBackdropImage.id = 'media-backdrop'; mediaBackdropImage.className = 'media-backdrop';
@@ -159,6 +159,7 @@ const elements = {
   closeSeries: $('#close-series'), favoriteSeries: $('#favorite-series'), favoriteEpisodesFilter: $('#favorite-episodes-filter'), seriesTrailer: $('#series-trailer'),
   modal: $('#media-modal'), modalTitle: $('#media-title'), modalMeta: $('#media-meta'), mediaMetrics: $('#media-metrics'),
   suggestionsDialog: $('#home-suggestions-dialog'), suggestionsTitle: $('#home-suggestions-title'),
+  suggestionsEyebrow: $('.home-suggestions-heading .eyebrow'),
   suggestionsFor: $('#home-suggestions-for'), suggestionsStatus: $('#home-suggestions-status'),
   suggestionsCarousel: $('.home-suggestions-carousel'), suggestionsTrack: $('#home-suggestions-track'),
   suggestionsPrev: $('#home-suggestions-prev'), suggestionsNext: $('#home-suggestions-next'),
@@ -166,7 +167,8 @@ const elements = {
   modalImage: $('#media-image'), modalBackdrop: mediaBackdropImage, modalSynopsis: $('#media-synopsis'), video: $('#media-player'), trailerPlayer: $('#trailer-player'), extensionPlayer: extensionPlayerFrame, playerMessage: $('#player-message'),
   mediaKind: $('#media-kind'), playerSurface: $('.media-player-surface'), playerToolbar: $('#media-player-toolbar'),
   volumeButton: $('#media-volume-button'), volumeSlider: $('#media-volume'), maximizeScreen: $('#maximize-media-screen'),
-  mediaActions: $('.media-detail-actions'), play: $('#play-media'), trailer: $('#trailer-media'), favoriteMovie: $('#favorite-movie'), openLiveScreen: $('#open-live-screen'), close: $('#close-modal'),
+  mediaActions: $('.media-detail-actions'), play: $('#play-media'), trailer: $('#trailer-media'), favoriteMovie: $('#favorite-movie'),
+  suggestionsMedia: $('#suggestions-media'), suggestionsSeries: $('#suggestions-series'), openLiveScreen: $('#open-live-screen'), close: $('#close-modal'),
   rateMedia: mediaRatingUi.button, mediaRatingPanel: mediaRatingUi.panel, mediaRatingOptions: mediaRatingUi.options, mediaRatingStatus: mediaRatingUi.status,
   previousLiveChannel: $('#previous-live-channel'), nextLiveChannel: $('#next-live-channel'),
   miniLiveDock: $('#live-mini-dock'), viewButtons: $$('[data-view]'),
@@ -1804,7 +1806,9 @@ function syncMovieActions(item = state.selected) {
   const isMovie = item?.kind === 'movie';
   const favoriteId = item?.evo_extra_movie ? `movie-extra:${item.series_id}` : String(item?.stream_id || '');
   const favorite = isMovie && state.favorites.has(favoriteId);
+  const suggestionId = String(item?.homeId || item?.stream_id || '');
   elements.favoriteMovie.hidden = !isMovie;
+  elements.suggestionsMedia.hidden = !isMovie || Boolean(item?.evo_extra_movie) || !/^\d{1,20}$/.test(suggestionId);
   elements.favoriteMovie.textContent = favorite ? '★ Favoritado' : '☆ Favoritar';
   elements.favoriteMovie.setAttribute('aria-pressed', String(favorite));
   elements.favoriteMovie.setAttribute('aria-label', favorite ? 'Desfavoritar filme' : 'Favoritar filme');
@@ -2101,6 +2105,9 @@ function liveQualityNames(variants = []) {
 function syncSeriesFavoriteControls() {
   const series = state.activeSeries;
   const seriesFavorite = Boolean(series && state.favorites.has(`series:${series.series_id}`));
+  const seriesId = String(series?.homeId || series?.series_id || series?.id || '');
+  const canSuggest = /^\d{1,20}$/.test(seriesId) || (series?.evo_extra_series === true && /^tmdb-\d{1,20}$/.test(seriesId));
+  elements.suggestionsSeries.hidden = !series || !canSuggest;
   elements.favoriteSeries.textContent = seriesFavorite ? '★ Série favoritada' : '☆ Favoritar série';
   elements.favoriteSeries.classList.toggle('active', seriesFavorite);
   elements.favoriteSeries.setAttribute('aria-pressed', String(seriesFavorite));
@@ -3966,9 +3973,10 @@ function renderHomeSuggestions(items) {
   elements.suggestionsTrack.scrollLeft = 0;
 }
 
-async function openHomeSuggestions(item) {
+async function openHomeSuggestions(item, source = 'home') {
   if (!item || !state.session || !['movie', 'series'].includes(item.kind)) return;
   const request = ++homeSuggestionRequest;
+  elements.suggestionsEyebrow.textContent = source === 'details' ? 'CONTEÚDOS RELACIONADOS' : 'CONTINUE ASSISTINDO';
   elements.suggestionsFor.textContent = `Se você gostou de ${item.title}, poderá gostar de:`;
   elements.suggestionsStatus.textContent = 'Buscando sugestões...';
   elements.suggestionsCarousel.hidden = true;
@@ -5339,6 +5347,16 @@ elements.favoriteSeries.addEventListener('click', () => {
   toggleFavorite({ ...state.activeSeries, kind: 'series' });
   syncSeriesFavoriteControls();
 });
+elements.suggestionsSeries.addEventListener('click', () => {
+  const series = state.activeSeries;
+  const id = String(series?.homeId || series?.series_id || series?.id || '');
+  const supportedId = /^\d{1,20}$/.test(id) || (series?.evo_extra_series === true && /^tmdb-\d{1,20}$/.test(id));
+  if (!series || !supportedId) return;
+  void openHomeSuggestions({
+    ...series, id, homeId: id, kind: 'series', title: series.name || series.title || 'esta série',
+    poster: firstHomeImage(series.cover, series.cover_big, series.stream_icon, series.poster),
+  }, 'details');
+});
 elements.rateSeries.addEventListener('click', () => { void toggleRating('series'); });
 elements.favoriteEpisodesFilter.addEventListener('click', () => {
   state.favoriteEpisodesOnly = !state.favoriteEpisodesOnly;
@@ -5373,6 +5391,12 @@ elements.favoriteMovie.addEventListener('click', () => {
   if (state.selected?.kind !== 'movie') return;
   toggleFavorite(state.selected);
   syncMovieActions(state.selected);
+});
+elements.suggestionsMedia.addEventListener('click', () => {
+  const item = state.selected;
+  const id = String(item?.homeId || item?.stream_id || '');
+  if (item?.kind !== 'movie' || !/^\d{1,20}$/.test(id) || item.evo_extra_movie) return;
+  void openHomeSuggestions({ ...item, id, homeId: id, kind: 'movie', title: item.name || item.title || 'este filme' }, 'details');
 });
 elements.trailer.addEventListener('click', () => {
   const url = elements.trailer.dataset.url;
