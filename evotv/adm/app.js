@@ -108,6 +108,21 @@ async function uploadImage(file, path = '/api/admin/news/image') {
   if (!response.ok || !data.imageUrl) throw new Error(data.error || 'Não foi possível enviar a imagem.');
   return data.imageUrl;
 }
+async function uploadAndroidApk(file, version) {
+  if (!file || !file.name.toLowerCase().endsWith('.apk') || file.size > 100 * 1024 * 1024) {
+    throw new Error('Selecione um arquivo APK de até 100 MB.');
+  }
+  if (!/^\d{1,3}\.\d{1,2}\.\d{1,2}$/.test(String(version || '').trim())) {
+    throw new Error('Informe a versão Android no formato X.Y.Z antes de enviar o APK.');
+  }
+  const params = new URLSearchParams({ version: String(version).trim() });
+  const response = await fetch(`${BACKEND}/api/admin/site-downloads/android-apk?${params}`, {
+    method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/vnd.android.package-archive' }, body: file,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.downloadUrl) throw new Error(data.error || 'Não foi possível enviar o APK ao GitHub.');
+  return data;
+}
 async function resizedImage(file, field, mode, width, height) {
   if (mode === 'original') return file;
   const automatic = field === 'featureImage' ? [1125, 400] : [600, 825];
@@ -840,6 +855,43 @@ function renderDownloads() {
         input.title = 'Versão obtida automaticamente do manifest.json da extensão.';
       }
       input.addEventListener('input', () => { item[field] = input.value; });
+    }
+    const androidApkUpload = node.querySelector('[data-download-apk-upload]');
+    const androidApkInput = node.querySelector('[data-download-apk]');
+    const androidApkStatus = node.querySelector('[data-download-apk-status]');
+    const androidApkLink = node.querySelector('[data-download-apk-link]');
+    const downloadUrlInput = node.querySelector('[data-download-field="downloadUrl"]');
+    if (item.platform === 'android') {
+      androidApkUpload.hidden = false;
+      downloadUrlInput.readOnly = true;
+      downloadUrlInput.required = false;
+      downloadUrlInput.placeholder = 'Será preenchido pelo upload do APK';
+      node.querySelector('[data-download-url-label]').childNodes[0].textContent = 'Link gerado para download';
+      if (item.downloadUrl) {
+        androidApkLink.href = item.downloadUrl;
+        androidApkLink.hidden = false;
+        androidApkStatus.textContent = 'APK cadastrado. Use o link acima para testar ou envie outra versão.';
+      }
+      androidApkInput.addEventListener('change', async () => {
+        const file = androidApkInput.files?.[0]; if (!file) return;
+        uploads += 1; $('#publish-downloads').disabled = true; androidApkInput.disabled = true;
+        androidApkStatus.textContent = 'Enviando APK ao GitHub…';
+        try {
+          const uploaded = await uploadAndroidApk(file, item.version);
+          item.downloadUrl = uploaded.downloadUrl;
+          downloadUrlInput.value = uploaded.downloadUrl;
+          androidApkLink.href = uploaded.downloadUrl;
+          androidApkLink.hidden = false;
+          androidApkStatus.textContent = `APK enviado ao GitHub (${uploaded.assetName}). Link gerado para teste.`;
+        } catch (error) {
+          androidApkInput.value = '';
+          androidApkStatus.textContent = error.message;
+        } finally {
+          uploads -= 1; androidApkInput.disabled = false; $('#publish-downloads').disabled = uploads > 0;
+        }
+      });
+    } else {
+      androidApkUpload.hidden = true;
     }
     const preview = node.querySelector('[data-download-preview]');
     if (item.imageUrl) preview.src = item.imageUrl; else preview.hidden = true;

@@ -107,6 +107,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .download-editors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 24px; }
 .platform-badge { padding: 6px 9px; border: 1px solid #25d8ff55; border-radius: 999px; color: #8cecff; background: #082039; font-size: 11px; font-weight: 900; }
 .download-image-preview { width: 100%; aspect-ratio: 16 / 9; margin-top: 16px; border: 1px solid #ffffff17; border-radius: 11px; object-fit: cover; background: #030509; }
+.download-editor [data-download-apk-link] { color: #8cecff; font-size: 12px; font-weight: 800; }
 .extra-series-lookup { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; margin: 24px 0 12px; }
 .extra-series-lookup button { white-space: nowrap; }
 .extra-series-status { min-height: 22px; margin: 0 0 16px !important; font-size: 13px; }

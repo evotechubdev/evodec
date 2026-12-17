@@ -142,13 +142,14 @@
         <label>Título<input data-download-field="title" maxlength="80" required></label>
         <label>Versão<input data-download-field="version" maxlength="30" required></label>
         <label class="wide">Descrição<textarea data-download-field="description" maxlength="240" rows="3" required></textarea></label>
-        <label class="wide">Link de download<input data-download-field="downloadUrl" type="url" maxlength="1000" placeholder="https://..." required></label>
+        <label class="wide" data-download-url-label>Link de download<input data-download-field="downloadUrl" type="url" maxlength="1000" placeholder="https://..." required></label>
+        <label class="wide" data-download-apk-upload hidden>Arquivo APK Android<input data-download-apk type="file" accept=".apk,application/vnd.android.package-archive"><small data-download-apk-status>Selecione o APK para enviar ao GitHub e gerar o link.</small><a data-download-apk-link target="_blank" rel="noopener noreferrer" hidden>Testar link do APK</a></label>
         <label>Texto do botão<input data-download-field="buttonLabel" maxlength="40" required></label>
         <label class="wide">Imagem real da aplicação<input data-download-image type="file" accept="image/jpeg,image/png,image/webp"><small data-download-upload-status>Selecione uma imagem JPEG, PNG ou WebP.</small></label>
       </div>
       <img class="download-image-preview" data-download-preview alt="Prévia da aplicação">
     </article>
   </template>
-  <script type="module" src="app.js?v=20261216-iptv-maintenance"></script>
+  <script type="module" src="app.js?v=20261217-android-apk-upload"></script>
 </body>
 </html>
