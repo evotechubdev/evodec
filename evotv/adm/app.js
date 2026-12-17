@@ -108,14 +108,14 @@ async function uploadImage(file, path = '/api/admin/news/image') {
   if (!response.ok || !data.imageUrl) throw new Error(data.error || 'Não foi possível enviar a imagem.');
   return data.imageUrl;
 }
-async function uploadAndroidApk(file, version) {
+async function uploadAndroidApk(file, version, title) {
   if (!file || !file.name.toLowerCase().endsWith('.apk') || file.size > 100 * 1024 * 1024) {
     throw new Error('Selecione um arquivo APK de até 100 MB.');
   }
   if (!/^\d{1,3}\.\d{1,2}\.\d{1,2}$/.test(String(version || '').trim())) {
     throw new Error('Informe a versão Android no formato X.Y.Z antes de enviar o APK.');
   }
-  const params = new URLSearchParams({ version: String(version).trim() });
+  const params = new URLSearchParams({ version: String(version).trim(), title: String(title || '').trim() });
   const response = await fetch(`${BACKEND}/api/admin/site-downloads/android-apk?${params}`, {
     method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/vnd.android.package-archive' }, body: file,
   });
@@ -877,12 +877,14 @@ function renderDownloads() {
         uploads += 1; $('#publish-downloads').disabled = true; androidApkInput.disabled = true;
         androidApkStatus.textContent = 'Enviando APK ao GitHub…';
         try {
-          const uploaded = await uploadAndroidApk(file, item.version);
+          const uploaded = await uploadAndroidApk(file, item.version, item.title);
           item.downloadUrl = uploaded.downloadUrl;
           downloadUrlInput.value = uploaded.downloadUrl;
           androidApkLink.href = uploaded.downloadUrl;
           androidApkLink.hidden = false;
-          androidApkStatus.textContent = `APK enviado ao GitHub (${uploaded.assetName}). Link gerado para teste.`;
+          androidApkStatus.textContent = uploaded.historicalCleanupComplete === false
+            ? `APK atual (${uploaded.assetName}) publicado no GitHub e no site. Link pronto para teste; alguns APKs antigos não puderam ser removidos.`
+            : `APK atual (${uploaded.assetName}) publicado no GitHub e no site. ${uploaded.historicalApksRemoved || 0} APKs antigos removidos. Link pronto para teste.`;
         } catch (error) {
           androidApkInput.value = '';
           androidApkStatus.textContent = error.message;
