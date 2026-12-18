@@ -23,6 +23,10 @@ const safeUrl = value => {
     return url.protocol === 'https:' ? url.href : '';
   } catch { return ''; }
 };
+async function publicAssetExists(url) {
+  try { return (await fetch(url, { method: 'HEAD', cache: 'no-store' })).ok; }
+  catch { return false; }
+}
 
 function renderDownloads(items) {
   const root = document.querySelector('#downloads');
@@ -58,6 +62,7 @@ function renderDownloads(items) {
 
 async function loadDownloads() {
   const extensionZipUrl = new URL('./app/public/extensao-de-compartilhamento.zip', document.baseURI).href;
+  const androidImageUrl = new URL('/public/imagens/img-apk-download.png', document.baseURI).href;
   DEFAULT_EXTENSION_DOWNLOAD.downloadUrl = extensionZipUrl;
   try {
     const manifestResponse = await fetch('./app/extension/manifest.json', { cache: 'no-store' });
@@ -71,6 +76,8 @@ async function loadDownloads() {
     if (!response.ok) throw new Error();
     const items = (await response.json()).items;
     const extension = Array.isArray(items) ? items.find(item => item?.platform === 'browser-extension') : null;
+    const android = Array.isArray(items) ? items.find(item => item?.platform === 'android') : null;
+    if (android) android.imageUrl = await publicAssetExists(androidImageUrl) ? androidImageUrl : '';
     if (extension) {
       extension.downloadUrl = extensionZipUrl;
       extension.buttonLabel = 'Baixar Extensão EVOTV Link Bridge';

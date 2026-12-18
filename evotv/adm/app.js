@@ -52,6 +52,10 @@ window.addEventListener('pagehide', () => {
 });
 
 function message(text = '', type = '') { const node = $('#status'); node.textContent = text; node.className = type; }
+async function publicAssetExists(url) {
+  try { return (await fetch(url, { method: 'HEAD', cache: 'no-store' })).ok; }
+  catch { return false; }
+}
 function setReelShortImportBusy(busy) {
   $('#import-reelshort').disabled = busy;
 }
@@ -974,17 +978,25 @@ function renderDownloads() {
     if (item.imageUrl) preview.src = item.imageUrl; else preview.hidden = true;
     const fileInput = node.querySelector('[data-download-image]');
     const uploadStatus = node.querySelector('[data-download-upload-status]');
-    if (item.imageUrl) uploadStatus.textContent = 'Imagem atual cadastrada. Selecione outra para substituir.';
-    fileInput.addEventListener('change', async () => {
-      const file = fileInput.files?.[0]; if (!file) return;
-      uploads += 1; publishButton.disabled = true; fileInput.disabled = true; uploadStatus.textContent = 'Preparando JPEG 16:9 de até 5 MB para o ImgBB…';
-      try {
-        const prepared = await prepareSiteDownloadImage(file);
-        item.imageUrl = await uploadImage(prepared, '/api/admin/site-downloads/image');
-        preview.src = item.imageUrl; preview.hidden = false; uploadStatus.textContent = 'Imagem enviada. Clique em Publicar Download para aplicar no site.';
-      } catch (error) { fileInput.value = ''; uploadStatus.textContent = error.message; }
-      finally { uploads -= 1; fileInput.disabled = false; publishButton.disabled = item.platform !== 'android' || uploads > 0; }
-    });
+    if (item.platform === 'android') {
+      fileInput.hidden = true;
+      fileInput.closest('label').childNodes[0].textContent = 'Imagem fixa do APK:';
+      uploadStatus.textContent = item.imageUrl
+        ? 'Arquivo: public/imagens/img-apk-download.png.'
+        : 'Adicione public/imagens/img-apk-download.png ao repositório EVODEC.';
+    } else {
+      if (item.imageUrl) uploadStatus.textContent = 'Imagem atual cadastrada. Selecione outra para substituir.';
+      fileInput.addEventListener('change', async () => {
+        const file = fileInput.files?.[0]; if (!file) return;
+        uploads += 1; publishButton.disabled = true; fileInput.disabled = true; uploadStatus.textContent = 'Preparando JPEG 16:9 de até 5 MB para o ImgBB…';
+        try {
+          const prepared = await prepareSiteDownloadImage(file);
+          item.imageUrl = await uploadImage(prepared, '/api/admin/site-downloads/image');
+          preview.src = item.imageUrl; preview.hidden = false; uploadStatus.textContent = 'Imagem enviada. Clique em Publicar Download para aplicar no site.';
+        } catch (error) { fileInput.value = ''; uploadStatus.textContent = error.message; }
+        finally { uploads -= 1; fileInput.disabled = false; publishButton.disabled = item.platform !== 'android' || uploads > 0; }
+      });
+    }
     root.append(node);
   }
 }
@@ -993,6 +1005,11 @@ async function loadDownloadsModule() {
   const data = await request('/api/admin/site-downloads');
   downloads = Array.isArray(data.items) ? data.items.map(item => ({ ...item })) : [];
   const extension = downloads.find(item => item.platform === 'browser-extension');
+  const android = downloads.find(item => item.platform === 'android');
+  if (android) {
+    const androidImageUrl = new URL('/public/imagens/img-apk-download.png', location.origin).href;
+    android.imageUrl = await publicAssetExists(androidImageUrl) ? androidImageUrl : '';
+  }
   if (extension) {
     try {
       const manifestResponse = await fetch('../app/extension/manifest.json', { cache: 'no-store' });
