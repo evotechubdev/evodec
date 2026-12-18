@@ -6,6 +6,7 @@ importScripts('./release-config.js');
 const CACHE = self.EVOTV_PWA_RELEASE.cacheId;
 // Reload the cached app shell when the live player overlay changes.
 // Refresh the shell for backend-shared profile photos.
+// Refresh the shell for TMDB ratings, credits and cast.
 const APP_SHELL = [
   './',
   './index.html',

@@ -192,6 +192,7 @@ const tmdbDetailsUi = {
   sections: tmdbDetailsDialog.querySelector('.tmdb-details-sections'),
 };
 const tmdbDetailsCache = new Map();
+const tmdbDetailsPending = new Map();
 let tmdbDetailsRequest = 0;
 for (const [parent, target, label] of [
   [elements.mediaActions, elements.modal, 'MÍDIA'],
@@ -564,10 +565,16 @@ async function fetchTmdbDetailsFor(item) {
   if (!kind || !id || !state.session) throw new Error('Os detalhes do TMDB não estão disponíveis para este conteúdo.');
   const key = `${kind}:${id}`;
   if (tmdbDetailsCache.has(key)) return tmdbDetailsCache.get(key);
-  const details = await api.homeTmdbDetails(state.auth, state.session, kind, id, tmdbSourceId(item));
-  tmdbDetailsCache.set(key, details);
-  while (tmdbDetailsCache.size > 120) tmdbDetailsCache.delete(tmdbDetailsCache.keys().next().value);
-  return details;
+  if (tmdbDetailsPending.has(key)) return tmdbDetailsPending.get(key);
+  const request = api.homeTmdbDetails(state.auth, state.session, kind, id, tmdbSourceId(item))
+    .then(details => {
+      tmdbDetailsCache.set(key, details);
+      while (tmdbDetailsCache.size > 120) tmdbDetailsCache.delete(tmdbDetailsCache.keys().next().value);
+      return details;
+    })
+    .finally(() => tmdbDetailsPending.delete(key));
+  tmdbDetailsPending.set(key, request);
+  return request;
 }
 
 async function hydrateTmdbCertification(item) {
