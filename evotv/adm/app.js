@@ -3,6 +3,7 @@ import { importSeriesBatchViaRelay, relayHealth } from './dramafren-import.js?v=
 const FIREBASE_API_KEY = 'AIzaSyDbSMFXN6pmkqfhtBm3no2bXoAbyT_FoAo';
 const LOGIN_DOMAIN = 'evotv.com.br';
 const BACKEND = 'https://multimideas-evo-backend.onrender.com';
+const MAX_IMAGE_UPLOAD_BYTES = 5 * 1024 * 1024;
 const RELAY_JOB_PREFIX = 'cloudflare:';
 const BACKEND_JOB_PREFIX = 'backend:';
 const MODULE_LOADERS = { 'home-news': loadNewsModule, 'extra-reelshort': loadReelShortModule, 'extra-series': loadExtraSeriesModule, 'extra-movies': loadExtraMoviesModule, 'site-downloads': loadDownloadsModule, 'iptv-maintenance': loadIptvMaintenanceModule };
@@ -102,7 +103,7 @@ async function cancelActiveImport({ quiet = false } = {}) {
   return true;
 }
 async function uploadImage(file, path = '/api/admin/news/image') {
-  if (!file || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) throw new Error('Selecione uma imagem JPEG, PNG ou WebP de até 5 MB.');
+  if (!file || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > MAX_IMAGE_UPLOAD_BYTES) throw new Error('Selecione uma imagem JPEG, PNG ou WebP de até 5 MB.');
   const response = await fetch(`${BACKEND}${path}`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': file.type }, body: file });
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data.imageUrl) throw new Error(data.error || 'Não foi possível enviar a imagem.');
@@ -136,6 +137,29 @@ async function resizedImage(file, field, mode, width, height) {
   context.drawImage(bitmap, (targetWidth - drawWidth) / 2, (targetHeight - drawHeight) / 2, drawWidth, drawHeight);
   bitmap.close?.();
   return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Não foi possível redimensionar a imagem.')), 'image/jpeg', .9));
+}
+async function prepareSiteDownloadImage(file) {
+  const bitmap = await createImageBitmap(file);
+  const canvas = document.createElement('canvas');
+  const context = canvas.getContext('2d', { alpha: false });
+  if (!context) { bitmap.close?.(); throw new Error('Não foi possível preparar a imagem para o ImgBB.'); }
+  try {
+    for (const scale of [1, .85, .7, .55, .4]) {
+      const width = Math.round(1200 * scale);
+      const height = Math.round(675 * scale);
+      canvas.width = width; canvas.height = height;
+      context.fillStyle = '#050914'; context.fillRect(0, 0, width, height);
+      const coverScale = Math.max(width / bitmap.width, height / bitmap.height);
+      const drawWidth = bitmap.width * coverScale;
+      const drawHeight = bitmap.height * coverScale;
+      context.drawImage(bitmap, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
+      for (const quality of [.84, .74, .64]) {
+        const jpeg = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+        if (jpeg?.type === 'image/jpeg' && jpeg.size > 0 && jpeg.size <= MAX_IMAGE_UPLOAD_BYTES) return jpeg;
+      }
+    }
+  } finally { bitmap.close?.(); }
+  throw new Error('Não foi possível reduzir a imagem para JPEG de até 5 MB para o ImgBB.');
 }
 function automaticId() { return `novidade-${Date.now().toString(36)}-${crypto.getRandomValues(new Uint32Array(1))[0].toString(36)}`.slice(0, 64); }
 function blank() { return { id: automaticId(), title: '', cardImage: '', featureImage: '', synopsis: '', information: '' }; }
@@ -938,9 +962,9 @@ function renderDownloads() {
     if (item.imageUrl) uploadStatus.textContent = 'Imagem atual cadastrada. Selecione outra para substituir.';
     fileInput.addEventListener('change', async () => {
       const file = fileInput.files?.[0]; if (!file) return;
-      uploads += 1; publishButton.disabled = true; fileInput.disabled = true; uploadStatus.textContent = 'Enviando imagem…';
+      uploads += 1; publishButton.disabled = true; fileInput.disabled = true; uploadStatus.textContent = 'Ajustando para JPEG 16:9 e enviando ao ImgBB…';
       try {
-        const prepared = await resizedImage(file, 'featureImage', 'manual', 1200, 675);
+        const prepared = await prepareSiteDownloadImage(file);
         item.imageUrl = await uploadImage(prepared, '/api/admin/site-downloads/image');
         preview.src = item.imageUrl; preview.hidden = false; uploadStatus.textContent = 'Imagem enviada. Clique em Publicar Download para aplicar no site.';
       } catch (error) { fileInput.value = ''; uploadStatus.textContent = error.message; }
