@@ -245,6 +245,79 @@ for (const [parent, target, label] of [
   if (parent === elements.mediaActions) elements.tmdbDetailsMediaButton = button;
   else elements.tmdbDetailsSeriesButton = button;
 }
+const mediaActionsOriginalParent = elements.mediaActions.parentNode;
+const mediaActionsOriginalNext = elements.mediaActions.nextSibling;
+const mediaTitleRow = document.createElement('div');
+mediaTitleRow.className = 'media-title-row';
+const mediaMenuAnchor = document.createElement('div');
+mediaMenuAnchor.className = 'media-menu-anchor';
+const mediaMenuToggle = document.createElement('button');
+mediaMenuToggle.id = 'media-actions-menu-toggle';
+mediaMenuToggle.className = 'media-menu-toggle';
+mediaMenuToggle.type = 'button';
+mediaMenuToggle.textContent = '⋮';
+mediaMenuToggle.setAttribute('aria-label', 'Opções do filme');
+mediaMenuToggle.setAttribute('aria-haspopup', 'menu');
+mediaMenuToggle.setAttribute('aria-expanded', 'false');
+mediaMenuToggle.setAttribute('aria-controls', 'media-actions-menu');
+mediaMenuToggle.hidden = true;
+elements.modalTitle.replaceWith(mediaTitleRow);
+mediaTitleRow.append(elements.modalTitle, mediaMenuAnchor);
+mediaMenuAnchor.append(mediaMenuToggle);
+elements.mediaActions.id = 'media-actions-menu';
+elements.mediaActions.setAttribute('aria-label', 'Opções do filme');
+elements.mediaActions.setAttribute('role', 'menu');
+elements.mediaActions.hidden = true;
+const moviePlaybackAction = document.createElement('div');
+moviePlaybackAction.className = 'movie-playback-action';
+moviePlaybackAction.hidden = true;
+const mediaPlayPlaceholder = document.createComment('movie playback action');
+elements.play.replaceWith(mediaPlayPlaceholder);
+moviePlaybackAction.append(elements.play);
+elements.modalSynopsis.insertAdjacentElement('afterend', moviePlaybackAction);
+function closeMovieActionsMenu(restoreFocus = false) {
+  if (elements.mediaActions.hidden) return;
+  elements.mediaActions.hidden = true;
+  mediaMenuToggle.setAttribute('aria-expanded', 'false');
+  if (restoreFocus) mediaMenuToggle.focus();
+}
+function setMediaActionLayout(isMovie) {
+  closeMovieActionsMenu();
+  if (isMovie) {
+    mediaMenuAnchor.append(elements.mediaActions);
+    elements.mediaActions.classList.add('movie-actions-menu');
+    elements.mediaActions.hidden = true;
+    mediaMenuToggle.hidden = false;
+    moviePlaybackAction.hidden = false;
+    moviePlaybackAction.append(elements.play);
+    elements.play.hidden = false;
+  } else {
+    mediaActionsOriginalParent.insertBefore(elements.mediaActions, mediaActionsOriginalNext);
+    elements.mediaActions.classList.remove('movie-actions-menu');
+    elements.mediaActions.hidden = false;
+    mediaMenuToggle.hidden = true;
+    moviePlaybackAction.hidden = true;
+    elements.mediaActions.insertBefore(elements.play, elements.trailer);
+  }
+}
+mediaMenuToggle.addEventListener('click', () => {
+  const open = elements.mediaActions.hidden;
+  elements.mediaActions.hidden = !open;
+  mediaMenuToggle.setAttribute('aria-expanded', String(open));
+  if (open) requestAnimationFrame(() => elements.mediaActions.querySelector('button:not([hidden]):not(:disabled)')?.focus());
+});
+elements.mediaActions.addEventListener('click', event => {
+  if (event.target.closest?.('button')) closeMovieActionsMenu();
+});
+document.addEventListener('pointerdown', event => {
+  if (!elements.mediaActions.hidden && !elements.mediaActions.contains(event.target)
+    && !mediaMenuToggle.contains(event.target)) closeMovieActionsMenu();
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !elements.mediaActions.hidden && !mediaMenuToggle.hidden) {
+    event.preventDefault(); event.stopPropagation(); closeMovieActionsMenu(true);
+  }
+});
 tmdbDetailsUi.close.addEventListener('click', () => tmdbDetailsDialog.close());
 elements.modalImage.addEventListener('error', () => {
   const fallback = state.selected?.kind === 'show' ? './assets/fallback-shows.png' : './assets/media-placeholder.svg';
@@ -2069,7 +2142,7 @@ function openItem(item) {
   if (item.kind === 'live') { openLiveChannel(item); return; }
   if (item.kind === 'series') { void openSeries(item); return; }
   stopPlayback(); state.selected = item; state.liveChannelNavigation = null; state.liveNavigationPending = false; syncLiveChannelNavigation();
-  elements.mediaActions.hidden = false;
+  setMediaActionLayout(item.kind === 'movie');
   resetRatingUi('media', item.kind === 'movie' && !item.evo_extra_movie && Boolean(ratingMedia('movie')));
   state.candidateIndex = 0; state.moviePlaybackRetries = 0; state.selectedShowPartIndex = 0;
   elements.video.classList.remove('live-controls-no-seek');
@@ -2289,6 +2362,7 @@ function openLiveChannel(item, navigation = null) {
     stopPlayback();
   }
   if (elements.seriesDialog.open) closeSeriesDetails();
+  setMediaActionLayout(false);
   elements.mediaActions.hidden = false;
   state.selected = { ...item, kind: 'live' };
   resetRatingUi('media');
@@ -2795,7 +2869,7 @@ function closeSeriesDetails() {
   updateSeriesTrailerButton();
 }
 
-function stopPlayback(preserveFullscreen = false) {
+function stopPlayback(preserveFullscreen = false, preserveMovieSurface = false) {
   savePlaybackProgress(true);
   state.progressTracker = null;
   state.extensionProgressToken = '';
@@ -2811,6 +2885,7 @@ function stopPlayback(preserveFullscreen = false) {
     syncPlayerFullscreenState();
   }
   elements.playerSurface.classList.remove('extension-playback-active');
+  if (!preserveMovieSurface) elements.playerSurface.classList.remove('movie-preview-active');
   elements.playerSurface.classList.remove('live-navigation-available');
   elements.playerSurface.classList.remove('vertical-extra-screen');
   elements.playerSurface.classList.remove('native-series-player');
@@ -3561,7 +3636,9 @@ function createLivePlayer(playbackUrl, attempt, isLive = true) {
 
 async function tryCandidate() {
   if (!state.selected || !state.session || state.selected.maintenance === true) return;
-  stopPlayback(state.selected.kind === 'series' && isPlayerFullscreen());
+  const preserveMovieSurface = state.selected.kind === 'movie' && elements.playerSurface.classList.contains('movie-preview-active');
+  const preserveFullscreen = preserveMovieSurface || (state.selected.kind === 'series' && isPlayerFullscreen());
+  stopPlayback(preserveFullscreen, preserveMovieSurface);
   const attempt = state.playbackAttempt;
   syncEpisodeNavigation();
   ensureProgressTracker();
@@ -3630,6 +3707,10 @@ async function tryCandidate() {
     state.ticketController = null; elements.playerMessage.textContent = ''; elements.playerMessage.classList.add('visually-hidden');
     elements.video.crossOrigin = 'anonymous';
     elements.video.hidden = false;
+    if (state.selected.kind === 'movie') {
+      elements.playerSurface.tabIndex = -1;
+      elements.playerSurface.focus({ preventScroll: true });
+    }
     configureNativePlayerControls(state.selected.kind);
     if (state.selected.kind === 'live') {
       elements.video.classList.add('live-controls-no-seek');
@@ -5628,6 +5709,10 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', () => savePlaybackProgress(true));
 elements.play.addEventListener('click', () => {
+  if (state.selected?.kind === 'movie') {
+    elements.playerSurface.classList.add('movie-preview-active');
+    void togglePlayerFullscreen();
+  }
   if (state.selected?.parts?.length) {
     playCustomShowPart(state.selectedShowPartIndex || 0);
     return;
@@ -5861,6 +5946,7 @@ elements.modal.addEventListener('close', () => {
   }
   const series = state.selected?.kind === 'series' && state.session ? state.activeSeries : null;
   stopPlayback();
+  setMediaActionLayout(false);
   resetRatingUi('media');
   state.selected = null;
   state.liveChannelNavigation = null;
