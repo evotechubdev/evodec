@@ -861,6 +861,41 @@ function renderDownloads() {
     const androidApkStatus = node.querySelector('[data-download-apk-status]');
     const androidApkLink = node.querySelector('[data-download-apk-link]');
     const downloadUrlInput = node.querySelector('[data-download-field="downloadUrl"]');
+    const publishButton = node.querySelector('[data-download-publish]');
+    const publishStatus = node.querySelector('[data-download-publish-status]');
+    publishButton.dataset.platform = item.platform;
+    publishButton.disabled = item.platform === 'windows' || uploads > 0;
+    if (item.platform === 'windows') publishStatus.textContent = 'Publicação do Programa de PC temporariamente desativada.';
+    publishButton.addEventListener('click', async () => {
+      if (item.platform === 'windows' || uploads > 0) return;
+      publishButton.disabled = true;
+      publishStatus.className = '';
+      publishStatus.textContent = `Publicando download ${item.platform === 'android' ? 'Android' : 'da extensão'}…`;
+      try {
+        const data = await request(`/api/admin/site-downloads/${encodeURIComponent(item.platform)}`, {
+          method: 'PATCH', body: JSON.stringify({ item }),
+        });
+        const published = data.items?.find(candidate => candidate.platform === item.platform);
+        if (!published) throw new Error('O backend não confirmou a publicação deste download.');
+        Object.assign(item, published);
+        downloadUrlInput.value = item.downloadUrl;
+        androidApkLink.href = item.downloadUrl;
+        androidApkLink.hidden = !item.downloadUrl;
+        const cleanupIncomplete = item.platform === 'android'
+          && (data.historicalCleanupComplete === false || data.stagingCleanupComplete === false);
+        publishStatus.className = cleanupIncomplete ? 'error' : 'success';
+        publishStatus.textContent = item.platform === 'android'
+          ? cleanupIncomplete
+            ? 'Download publicado no site, mas alguns arquivos de teste ou APKs antigos não puderam ser removidos do GitHub.'
+            : `Download Android publicado no site. ${data.historicalApksRemoved || 0} APKs antigos removidos.`
+          : 'Download da extensão publicado no site.';
+      } catch (error) {
+        publishStatus.className = 'error';
+        publishStatus.textContent = error.message;
+      } finally {
+        publishButton.disabled = item.platform === 'windows' || uploads > 0;
+      }
+    });
     if (item.platform === 'android') {
       androidApkUpload.hidden = false;
       downloadUrlInput.readOnly = true;
@@ -874,7 +909,7 @@ function renderDownloads() {
       }
       androidApkInput.addEventListener('change', async () => {
         const file = androidApkInput.files?.[0]; if (!file) return;
-        uploads += 1; $('#publish-downloads').disabled = true; androidApkInput.disabled = true;
+        uploads += 1; publishButton.disabled = true; androidApkInput.disabled = true;
         androidApkStatus.textContent = 'Enviando APK ao GitHub…';
         try {
           const uploaded = await uploadAndroidApk(file, item.version, item.title);
@@ -882,16 +917,16 @@ function renderDownloads() {
           downloadUrlInput.value = uploaded.downloadUrl;
           androidApkLink.href = uploaded.downloadUrl;
           androidApkLink.hidden = false;
-          androidApkStatus.textContent = uploaded.historicalCleanupComplete === false
-            ? `APK atual (${uploaded.assetName}) publicado no GitHub e no site. Link pronto para teste; alguns APKs antigos não puderam ser removidos.`
-            : `APK atual (${uploaded.assetName}) publicado no GitHub e no site. ${uploaded.historicalApksRemoved || 0} APKs antigos removidos. Link pronto para teste.`;
+          androidApkStatus.textContent = `APK enviado ao GitHub (${uploaded.assetName}). Link pronto para teste; clique em Publicar Download para atualizar o site.`;
         } catch (error) {
           androidApkInput.value = '';
           androidApkStatus.textContent = error.message;
         } finally {
-          uploads -= 1; androidApkInput.disabled = false; $('#publish-downloads').disabled = uploads > 0;
+          uploads -= 1; androidApkInput.disabled = false; publishButton.disabled = uploads > 0;
         }
       });
+    } else if (item.platform === 'browser-extension') {
+      downloadUrlInput.readOnly = true;
     } else {
       androidApkUpload.hidden = true;
     }
@@ -902,13 +937,13 @@ function renderDownloads() {
     if (item.imageUrl) uploadStatus.textContent = 'Imagem atual cadastrada. Selecione outra para substituir.';
     fileInput.addEventListener('change', async () => {
       const file = fileInput.files?.[0]; if (!file) return;
-      uploads += 1; $('#publish-downloads').disabled = true; fileInput.disabled = true; uploadStatus.textContent = 'Enviando imagem…';
+      uploads += 1; publishButton.disabled = true; fileInput.disabled = true; uploadStatus.textContent = 'Enviando imagem…';
       try {
         const prepared = await resizedImage(file, 'featureImage', 'manual', 1200, 675);
         item.imageUrl = await uploadImage(prepared, '/api/admin/site-downloads/image');
-        preview.src = item.imageUrl; preview.hidden = false; uploadStatus.textContent = 'Imagem cadastrada com sucesso.';
+        preview.src = item.imageUrl; preview.hidden = false; uploadStatus.textContent = 'Imagem enviada. Clique em Publicar Download para aplicar no site.';
       } catch (error) { fileInput.value = ''; uploadStatus.textContent = error.message; }
-      finally { uploads -= 1; fileInput.disabled = false; $('#publish-downloads').disabled = uploads > 0; }
+      finally { uploads -= 1; fileInput.disabled = false; publishButton.disabled = item.platform === 'windows' || uploads > 0; }
     });
     root.append(node);
   }
@@ -1143,15 +1178,6 @@ $('#import-reelshort').addEventListener('click', async () => {
     relayImportController = null;
     setReelShortImportBusy(false);
   }
-});
-$('#publish-downloads').addEventListener('click', async () => {
-  if (uploads > 0) return;
-  const button = $('#publish-downloads'); button.disabled = true; $('#downloads-status').className = ''; $('#downloads-status').textContent = 'Publicando…';
-  try {
-    const data = await request('/api/admin/site-downloads', { method: 'POST', body: JSON.stringify({ items: downloads }) });
-    downloads = data.items.map(item => ({ ...item })); renderDownloads(); $('#downloads-status').className = 'success'; $('#downloads-status').textContent = 'Downloads publicados no site com sucesso.';
-  } catch (error) { $('#downloads-status').className = 'error'; $('#downloads-status').textContent = error.message; }
-  finally { button.disabled = false; }
 });
 $('#logout').addEventListener('click', async () => {
   await cancelActiveImport({ quiet: true });

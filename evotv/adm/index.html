@@ -73,9 +73,8 @@
       <div id="reelshort-catalog" class="reelshort-catalog"></div>
     </section>
     <section id="downloads-panel" class="panel module-content" hidden>
-      <div class="editor-heading"><div><h2>Downloads do Site EVOTV</h2><p>Atualize as opções exibidas no portal principal: Android, Windows e extensão para navegador.</p></div></div>
+      <div class="editor-heading"><div><h2>Downloads do Site EVOTV</h2><p>Publique cada aplicação pelo botão do seu card. O Programa de PC está temporariamente desativado.</p></div></div>
       <div id="download-editors" class="download-editors"></div>
-      <footer class="actions"><span id="downloads-status" role="status"></span><button id="publish-downloads" type="button">Publicar Downloads</button></footer>
     </section>
     <section id="extra-series-panel" class="panel module-content" hidden>
       <div class="editor-heading"><div><h2>Séries Extra</h2><p>Vincule a série ao TMDB e informe o link público de cada episódio em MP4 no Pixeldrain. Aceita /api/file/ID, /u/ID e o código iframe com ?embed. Capa, destaque, sinopse e imagens vêm do TMDB. Se souber a duração exata, informe HH:MM:SS em cada episódio.</p></div></div>
@@ -148,8 +147,12 @@
         <label class="wide">Imagem real da aplicação<input data-download-image type="file" accept="image/jpeg,image/png,image/webp"><small data-download-upload-status>Selecione uma imagem JPEG, PNG ou WebP.</small></label>
       </div>
       <img class="download-image-preview" data-download-preview alt="Prévia da aplicação">
+      <footer class="download-publish-actions">
+        <span data-download-publish-status role="status" aria-live="polite"></span>
+        <button data-download-publish type="button">Publicar Download</button>
+      </footer>
     </article>
   </template>
-  <script type="module" src="app.js?v=20261217-android-current-release-2"></script>
+  <script type="module" src="app.js?v=20261217-individual-download-publish-3"></script>
 </body>
 </html>
