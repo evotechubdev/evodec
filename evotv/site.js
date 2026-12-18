@@ -62,7 +62,7 @@ function renderDownloads(items) {
 
 async function loadDownloads() {
   const extensionZipUrl = new URL('./app/public/extensao-de-compartilhamento.zip', document.baseURI).href;
-  const androidImageUrl = new URL('/public/imagens/img-apk-download.png', document.baseURI).href;
+  const androidImageUrl = new URL('/public/imagens/img-apk-download.jpg', document.baseURI).href;
   DEFAULT_EXTENSION_DOWNLOAD.downloadUrl = extensionZipUrl;
   try {
     const manifestResponse = await fetch('./app/extension/manifest.json', { cache: 'no-store' });

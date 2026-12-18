@@ -142,33 +142,6 @@ async function resizedImage(file, field, mode, width, height) {
   bitmap.close?.();
   return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Não foi possível redimensionar a imagem.')), 'image/jpeg', .9));
 }
-async function prepareSiteDownloadImage(file) {
-  const signature = new Uint8Array(await file.slice(0, 3).arrayBuffer());
-  if (file.type !== 'image/jpeg' || signature[0] !== 0xff || signature[1] !== 0xd8 || signature[2] !== 0xff) {
-    throw new Error('Envie somente uma imagem JPEG (.jpg ou .jpeg).');
-  }
-  const bitmap = await createImageBitmap(file);
-  const canvas = document.createElement('canvas');
-  const context = canvas.getContext('2d', { alpha: false });
-  if (!context) { bitmap.close?.(); throw new Error('Não foi possível preparar a imagem para o ImgBB.'); }
-  try {
-    for (const scale of [1, .85, .7, .55, .4]) {
-      const width = Math.round(1200 * scale);
-      const height = Math.round(675 * scale);
-      canvas.width = width; canvas.height = height;
-      context.fillStyle = '#050914'; context.fillRect(0, 0, width, height);
-      const coverScale = Math.max(width / bitmap.width, height / bitmap.height);
-      const drawWidth = bitmap.width * coverScale;
-      const drawHeight = bitmap.height * coverScale;
-      context.drawImage(bitmap, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
-      for (const quality of [.84, .74, .64]) {
-        const jpeg = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
-        if (jpeg?.type === 'image/jpeg' && jpeg.size > 0 && jpeg.size <= MAX_IMAGE_UPLOAD_BYTES) return jpeg;
-      }
-    }
-  } finally { bitmap.close?.(); }
-  throw new Error('Não foi possível reduzir a imagem para JPEG de até 5 MB para o ImgBB.');
-}
 function automaticId() { return `novidade-${Date.now().toString(36)}-${crypto.getRandomValues(new Uint32Array(1))[0].toString(36)}`.slice(0, 64); }
 function blank() { return { id: automaticId(), title: '', cardImage: '', featureImage: '', synopsis: '', information: '' }; }
 function render() {
@@ -976,27 +949,6 @@ function renderDownloads() {
     }
     const preview = node.querySelector('[data-download-preview]');
     if (item.imageUrl) preview.src = item.imageUrl; else preview.hidden = true;
-    const fileInput = node.querySelector('[data-download-image]');
-    const uploadStatus = node.querySelector('[data-download-upload-status]');
-    if (item.platform === 'android') {
-      fileInput.hidden = true;
-      fileInput.closest('label').childNodes[0].textContent = 'Imagem fixa do APK:';
-      uploadStatus.textContent = item.imageUrl
-        ? 'Arquivo: public/imagens/img-apk-download.png.'
-        : 'Adicione public/imagens/img-apk-download.png ao repositório EVODEC.';
-    } else {
-      if (item.imageUrl) uploadStatus.textContent = 'Imagem atual cadastrada. Selecione outra para substituir.';
-      fileInput.addEventListener('change', async () => {
-        const file = fileInput.files?.[0]; if (!file) return;
-        uploads += 1; publishButton.disabled = true; fileInput.disabled = true; uploadStatus.textContent = 'Preparando JPEG 16:9 de até 5 MB para o ImgBB…';
-        try {
-          const prepared = await prepareSiteDownloadImage(file);
-          item.imageUrl = await uploadImage(prepared, '/api/admin/site-downloads/image');
-          preview.src = item.imageUrl; preview.hidden = false; uploadStatus.textContent = 'Imagem enviada. Clique em Publicar Download para aplicar no site.';
-        } catch (error) { fileInput.value = ''; uploadStatus.textContent = error.message; }
-        finally { uploads -= 1; fileInput.disabled = false; publishButton.disabled = item.platform !== 'android' || uploads > 0; }
-      });
-    }
     root.append(node);
   }
 }
@@ -1007,7 +959,7 @@ async function loadDownloadsModule() {
   const extension = downloads.find(item => item.platform === 'browser-extension');
   const android = downloads.find(item => item.platform === 'android');
   if (android) {
-    const androidImageUrl = new URL('/public/imagens/img-apk-download.png', location.origin).href;
+    const androidImageUrl = new URL('/public/imagens/img-apk-download.jpg', location.origin).href;
     android.imageUrl = await publicAssetExists(androidImageUrl) ? androidImageUrl : '';
   }
   if (extension) {
