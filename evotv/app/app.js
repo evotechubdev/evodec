@@ -173,6 +173,44 @@ const elements = {
   previousLiveChannel: $('#previous-live-channel'), nextLiveChannel: $('#next-live-channel'),
   miniLiveDock: $('#live-mini-dock'), viewButtons: $$('[data-view]'),
 };
+const tmdbDetailsDialog = document.createElement('dialog');
+tmdbDetailsDialog.id = 'tmdb-details-dialog';
+tmdbDetailsDialog.className = 'tmdb-details-dialog';
+tmdbDetailsDialog.setAttribute('aria-labelledby', 'tmdb-details-title');
+tmdbDetailsDialog.innerHTML = `<button class="tmdb-details-close" type="button" aria-label="Fechar detalhes">×</button><main class="tmdb-details-scroll"><div class="tmdb-details-hero"><img class="tmdb-details-backdrop" alt=""><div class="tmdb-details-hero-shade"></div><div class="tmdb-details-heading"><img class="tmdb-details-poster" alt=""><div><p class="eyebrow">DETALHES DO TMDB</p><h2 id="tmdb-details-title"></h2><p class="tmdb-details-tagline"></p><div class="tmdb-details-certification" hidden></div></div></div></div><div class="tmdb-details-content"><p class="tmdb-details-status" role="status" aria-live="polite"></p><section class="tmdb-details-overview"></section><section class="tmdb-details-facts"></section><div class="tmdb-details-sections"></div><p class="tmdb-details-attribution">Dados e imagens fornecidos pelo TMDB.</p></div></main>`;
+document.body.append(tmdbDetailsDialog);
+const tmdbDetailsUi = {
+  close: tmdbDetailsDialog.querySelector('.tmdb-details-close'),
+  title: tmdbDetailsDialog.querySelector('#tmdb-details-title'),
+  backdrop: tmdbDetailsDialog.querySelector('.tmdb-details-backdrop'),
+  poster: tmdbDetailsDialog.querySelector('.tmdb-details-poster'),
+  tagline: tmdbDetailsDialog.querySelector('.tmdb-details-tagline'),
+  certification: tmdbDetailsDialog.querySelector('.tmdb-details-certification'),
+  status: tmdbDetailsDialog.querySelector('.tmdb-details-status'),
+  overview: tmdbDetailsDialog.querySelector('.tmdb-details-overview'),
+  facts: tmdbDetailsDialog.querySelector('.tmdb-details-facts'),
+  sections: tmdbDetailsDialog.querySelector('.tmdb-details-sections'),
+};
+const tmdbDetailsCache = new Map();
+let tmdbDetailsRequest = 0;
+for (const [parent, target, label] of [
+  [elements.mediaActions, elements.modal, 'MÍDIA'],
+  [elements.seriesPlot, elements.seriesDialog, 'SÉRIE'],
+]) {
+  if (!parent || !target) continue;
+  const button = document.createElement('button');
+  button.type = 'button'; button.className = 'tmdb-details-open-button'; button.textContent = '+ Detalhes';
+  button.setAttribute('aria-label', `Abrir detalhes TMDB de ${label.toLocaleLowerCase('pt-BR')}`);
+  button.hidden = true;
+  parent.insertAdjacentElement(parent === elements.mediaActions ? 'afterbegin' : 'afterend', button);
+  button.addEventListener('click', () => {
+    const item = parent === elements.mediaActions ? state.selected : state.activeSeries;
+    if (item) void openTmdbDetails({ ...item, kind: parent === elements.mediaActions ? 'movie' : 'series' });
+  });
+  if (parent === elements.mediaActions) elements.tmdbDetailsMediaButton = button;
+  else elements.tmdbDetailsSeriesButton = button;
+}
+tmdbDetailsUi.close.addEventListener('click', () => tmdbDetailsDialog.close());
 elements.modalImage.addEventListener('error', () => {
   const fallback = state.selected?.kind === 'show' ? './assets/fallback-shows.png' : './assets/media-placeholder.svg';
   if (elements.modalImage.src !== new URL(fallback, location.href).href) elements.modalImage.src = fallback;
@@ -376,6 +414,8 @@ function metricChip(label, className = '') {
 
 function createMediaMetrics(item = {}, data = {}) {
   const metrics = [];
+  const certification = String(item.tmdbCertification || item.certification || '').trim();
+  if (certification) metrics.push(metricChip(`Classificação ${certification}`, 'metric-certification'));
   const premiere = mediaPremiere(item);
   if (premiere) metrics.push(metricChip(premiere, 'metric-premiere'));
   const sourceRating = sourceRatingValue(item);
@@ -402,6 +442,170 @@ function createMediaMetrics(item = {}, data = {}) {
     metrics.push(metricChip(`${episodes.toLocaleString('pt-BR')} ${episodes === 1 ? 'Episódio' : 'Episódios'}`, 'metric-episodes'));
   }
   return metrics;
+}
+
+function tmdbCatalogId(item = {}) {
+  const raw = String(item.homeId || item.series_id || item.stream_id || item.vod_id || item.id || '').trim();
+  return /^\d{1,20}$/.test(raw) || /^(?:tmdb-[1-9]\d{0,9}|tmdb-movie-[1-9]\d{0,9})$/.test(raw) ? raw : '';
+}
+
+function tmdbSourceId(item = {}) {
+  const raw = String(item.tmdb_id || item.tmdbId || item.info?.tmdb_id || item.series_data?.tmdb_id || '').trim();
+  return /^[1-9]\d{0,9}$/.test(raw) ? raw : '';
+}
+
+function tmdbSafeImage(value, size = 'w500') {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  try {
+    const url = raw.startsWith('/') ? new URL(`https://image.tmdb.org/t/p/${size}${raw}`) : new URL(raw);
+    return url.protocol === 'https:' && url.hostname === 'image.tmdb.org' ? url.href : '';
+  } catch { return ''; }
+}
+
+function tmdbHeading(title) {
+  const heading = document.createElement('h3'); heading.textContent = title; return heading;
+}
+
+function tmdbListSection(title, values) {
+  const items = (Array.isArray(values) ? values : []).filter(Boolean);
+  if (!items.length) return null;
+  const section = document.createElement('section'); section.className = 'tmdb-details-section';
+  section.append(tmdbHeading(title));
+  const list = document.createElement('div'); list.className = 'tmdb-details-chip-list';
+  for (const value of items) {
+    const chip = document.createElement('span'); chip.textContent = typeof value === 'string' ? value : String(value.name || '').trim();
+    if (chip.textContent) list.append(chip);
+  }
+  section.append(list); return section;
+}
+
+function tmdbPersonSection(title, people) {
+  const list = (Array.isArray(people) ? people : []).filter(person => String(person?.name || '').trim());
+  if (!list.length) return null;
+  const section = document.createElement('section'); section.className = 'tmdb-details-section';
+  section.append(tmdbHeading(title));
+  const cards = document.createElement('div'); cards.className = 'tmdb-person-grid';
+  for (const person of list) {
+    const card = document.createElement('article'); card.className = 'tmdb-person-card';
+    const image = document.createElement('img'); image.loading = 'lazy'; image.alt = '';
+    image.src = tmdbSafeImage(person.profileUrl, 'w185') || './assets/media-placeholder.svg';
+    image.addEventListener('error', () => { image.src = './assets/media-placeholder.svg'; }, { once: true });
+    const name = document.createElement('strong'); name.textContent = person.name;
+    const role = document.createElement('span'); role.textContent = String(person.character || person.job || person.department || '').trim();
+    card.append(image, name); if (role.textContent) card.append(role); cards.append(card);
+  }
+  section.append(cards); return section;
+}
+
+function tmdbRecommendationSection(items) {
+  const list = (Array.isArray(items) ? items : []).filter(item => String(item?.title || '').trim());
+  if (!list.length) return null;
+  const section = document.createElement('section'); section.className = 'tmdb-details-section';
+  section.append(tmdbHeading('Indicações do TMDB'));
+  const cards = document.createElement('div'); cards.className = 'tmdb-recommendation-grid';
+  for (const item of list) {
+    const card = document.createElement('article'); card.className = 'tmdb-recommendation-card';
+    const image = document.createElement('img'); image.loading = 'lazy'; image.alt = '';
+    image.src = tmdbSafeImage(item.posterUrl, 'w342') || './assets/media-placeholder.svg';
+    image.addEventListener('error', () => { image.src = './assets/media-placeholder.svg'; }, { once: true });
+    const title = document.createElement('strong'); title.textContent = item.title;
+    const meta = document.createElement('span');
+    meta.textContent = [item.year, item.voteAverage ? `TMDB ${Number(item.voteAverage).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}/10` : ''].filter(Boolean).join(' · ');
+    card.append(image, title); if (meta.textContent) card.append(meta); cards.append(card);
+  }
+  section.append(cards); return section;
+}
+
+function renderTmdbDetails(item, data) {
+  tmdbDetailsUi.title.textContent = String(data.title || item.name || item.title || 'Detalhes');
+  tmdbDetailsUi.tagline.textContent = String(data.tagline || '');
+  const backdropUrl = tmdbSafeImage(data.backdropUrl, 'original');
+  if (backdropUrl) tmdbDetailsUi.backdrop.src = backdropUrl;
+  else tmdbDetailsUi.backdrop.removeAttribute('src');
+  tmdbDetailsUi.backdrop.hidden = !backdropUrl;
+  tmdbDetailsUi.poster.src = tmdbSafeImage(data.posterUrl, 'w500') || './assets/media-placeholder.svg';
+  tmdbDetailsUi.poster.addEventListener('error', () => { tmdbDetailsUi.poster.src = './assets/media-placeholder.svg'; }, { once: true });
+  tmdbDetailsUi.certification.replaceChildren();
+  const certification = String(data.certification || '').trim();
+  tmdbDetailsUi.certification.hidden = !certification;
+  if (certification) tmdbDetailsUi.certification.append(metricChip(`Classificação ${certification}`, 'metric-certification'));
+  tmdbDetailsUi.status.textContent = '';
+  tmdbDetailsUi.overview.replaceChildren();
+  if (String(data.overview || '').trim()) {
+    tmdbDetailsUi.overview.append(tmdbHeading('Sinopse'));
+    const text = document.createElement('p'); text.textContent = data.overview; tmdbDetailsUi.overview.append(text);
+  }
+  const facts = [data.releaseDate ? `Estreia ${data.releaseDate}` : '', data.runtimeMinutes ? `${data.runtimeMinutes} min` : '',
+    ...(Array.isArray(data.genres) ? data.genres : []), data.status,
+    data.voteAverage ? `TMDB ${Number(data.voteAverage).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}/10` : '',
+    data.numberOfSeasons ? `${data.numberOfSeasons} temporadas` : '', data.numberOfEpisodes ? `${data.numberOfEpisodes} episódios` : ''].filter(Boolean);
+  tmdbDetailsUi.facts.replaceChildren();
+  for (const fact of facts) { const chip = document.createElement('span'); chip.textContent = fact; tmdbDetailsUi.facts.append(chip); }
+  const sections = [];
+  if (Array.isArray(data.directors) && data.directors.length) {
+    const director = document.createElement('section'); director.className = 'tmdb-details-section'; director.append(tmdbHeading(data.directors.length === 1 ? 'Direção' : 'Diretores'));
+    const text = document.createElement('p'); text.textContent = data.directors.map(person => person.name).filter(Boolean).join(', '); director.append(text); sections.push(director);
+  }
+  sections.push(tmdbPersonSection('Elenco', (data.cast || []).slice(0, 36)));
+  sections.push(tmdbPersonSection('Equipe e criação', (data.crew || []).slice(0, 30)));
+  const production = [data.budget ? `Orçamento: ${data.budget}` : '', data.revenue ? `Bilheteria: ${data.revenue}` : '',
+    ...(data.productionCompanies || []).map(company => company.name), ...(data.productionCountries || []).map(country => country.name),
+    ...(data.networks || []).map(network => network.name), ...(data.createdBy || []).map(person => `Criada por ${person.name}`),
+    data.homepage ? 'Site oficial' : ''].filter(Boolean);
+  sections.push(tmdbListSection('Produção e outros dados', production));
+  sections.push(tmdbRecommendationSection(data.recommendations));
+  tmdbDetailsUi.sections.replaceChildren(...sections.filter(Boolean));
+}
+
+async function fetchTmdbDetailsFor(item) {
+  const kind = item?.kind === 'series' ? 'series' : item?.kind === 'movie' ? 'movie' : '';
+  const id = tmdbCatalogId(item);
+  if (!kind || !id || !state.session) throw new Error('Os detalhes do TMDB não estão disponíveis para este conteúdo.');
+  const key = `${kind}:${id}`;
+  if (tmdbDetailsCache.has(key)) return tmdbDetailsCache.get(key);
+  const details = await api.homeTmdbDetails(state.auth, state.session, kind, id, tmdbSourceId(item));
+  tmdbDetailsCache.set(key, details);
+  while (tmdbDetailsCache.size > 120) tmdbDetailsCache.delete(tmdbDetailsCache.keys().next().value);
+  return details;
+}
+
+async function hydrateTmdbCertification(item) {
+  try {
+    const details = await fetchTmdbDetailsFor(item);
+    if (!details.certification) return;
+    item.tmdbCertification = details.certification;
+    if (item.kind === 'movie' && state.selected && tmdbCatalogId(item) === tmdbCatalogId(state.selected) && elements.modal.open) {
+      state.selected.tmdbCertification = item.tmdbCertification; renderMovieMetrics(state.selected);
+    }
+    if (item.kind === 'series' && state.activeSeries && tmdbCatalogId(item) === tmdbCatalogId(state.activeSeries) && elements.seriesDialog.open) {
+      state.activeSeries.tmdbCertification = item.tmdbCertification; renderSeriesMetrics(state.activeSeries);
+    }
+  } catch { /* A sinopse continua disponÃ­vel quando o TMDB nÃ£o responde. */ }
+}
+
+async function openTmdbDetails(item) {
+  if (!item) return;
+  const request = ++tmdbDetailsRequest;
+  tmdbDetailsUi.title.textContent = String(item.name || item.title || 'Detalhes');
+  tmdbDetailsUi.tagline.textContent = '';
+  tmdbDetailsUi.status.textContent = 'Carregando detalhes do TMDB…';
+  tmdbDetailsUi.overview.replaceChildren(); tmdbDetailsUi.facts.replaceChildren(); tmdbDetailsUi.sections.replaceChildren();
+  if (!tmdbDetailsDialog.open) tmdbDetailsDialog.showModal();
+  try {
+    const details = await fetchTmdbDetailsFor(item);
+    if (request !== tmdbDetailsRequest || !tmdbDetailsDialog.open) return;
+    item.tmdbCertification = String(details.certification || '');
+    renderTmdbDetails(item, details);
+    if (item.kind === 'movie' && state.selected && tmdbCatalogId(item) === tmdbCatalogId(state.selected)) {
+      state.selected.tmdbCertification = item.tmdbCertification; renderMovieMetrics(state.selected);
+    }
+    if (item.kind === 'series' && state.activeSeries && tmdbCatalogId(item) === tmdbCatalogId(state.activeSeries)) {
+      state.activeSeries.tmdbCertification = item.tmdbCertification; renderSeriesMetrics(state.activeSeries);
+    }
+  } catch (error) {
+    if (request === tmdbDetailsRequest && tmdbDetailsDialog.open) tmdbDetailsUi.status.textContent = error.message || 'Não foi possível carregar os detalhes do TMDB.';
+  }
 }
 
 function renderSeriesMetrics(series = state.activeSeries) {
@@ -1766,6 +1970,7 @@ async function hydrateMovieDetails(item) {
     const initialPoster = firstHomeImage(item.stream_icon, item.movie_image, item.cover_big, item.cover, item.poster);
     const details = await fetchMovieDetails(item.stream_id);
     Object.assign(item, details, { kind: 'movie' });
+    void hydrateTmdbCertification(item);
     const resolvedPoster = firstHomeImage(details.stream_icon, details.movie_image, details.cover_big, details.cover, initialPoster);
     if (resolvedPoster) item.stream_icon = resolvedPoster;
     if (!elements.modal.open || state.selected !== item) return;
@@ -1883,9 +2088,11 @@ function openItem(item) {
   elements.video.controls = true;
   elements.play.textContent = item.maintenance ? 'Em manutenção' : parts.length ? 'Reproduzir faixa 1' : 'Reproduzir';
   elements.modal.showModal();
+  elements.tmdbDetailsMediaButton.hidden = item.kind !== 'movie' || !tmdbCatalogId(item);
   if (item.kind === 'movie') {
     if (!item.evo_extra_movie) void hydrateMovieDetails(item);
     void refreshMovieMetrics(item);
+    void hydrateTmdbCertification(item);
   }
   else if (item.kind === 'show') void hydrateShowDetails(item);
 }
@@ -2196,6 +2403,7 @@ async function openSeries(series) {
   updateSeriesTrailerButton(series);
   elements.seriesDialog.showModal();
   void refreshSeriesEvotvMetrics(series);
+  elements.tmdbDetailsSeriesButton.hidden = !tmdbCatalogId({ ...series, kind: 'series' });
 
   try {
     const episodes = await loadSeriesEpisodes(series);
@@ -2210,6 +2418,8 @@ async function openSeries(series) {
     });
     const seriesInfo = normalizeMediaPayload(episodes.evoSeriesInfo || {});
     const seriesData = normalizeMediaPayload(episodes.evoSeriesData || {});
+    series.tmdb_id = series.tmdb_id || seriesInfo.tmdb_id || seriesInfo.tmdbId || seriesData.tmdb_id || seriesData.tmdbId || '';
+    void hydrateTmdbCertification({ ...series, kind: 'series' });
     const seriesName = String(seriesInfo.name || seriesInfo.title || seriesData.name || series.name || '').trim();
     const seriesPoster = artworkAlias === 'sea-of-love' ? firstHomeImage(series.tmdbPosterUrl)
       : firstHomeImage(series.tmdbPosterUrl, seriesInfo.cover_big, seriesInfo.cover, seriesData.cover_big, seriesData.cover, series.cover);

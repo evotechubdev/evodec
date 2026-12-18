@@ -134,6 +134,21 @@ export class EvoAuthApi {
     });
   }
 
+  homeTmdbDetails(auth, session, kind, id, tmdbId = '') {
+    const type = String(kind || '').trim();
+    const mediaId = String(id || '').trim();
+    if (!['movie', 'series'].includes(type)
+      || !(/^[1-9]\d{0,19}$/.test(mediaId)
+        || (type === 'series' && /^tmdb-[1-9]\d{0,9}$/.test(mediaId))
+        || (type === 'movie' && /^tmdb-movie-[1-9]\d{0,9}$/.test(mediaId)))) {
+      throw new EvoApiError('Conteúdo inválido para detalhes do TMDB.');
+    }
+    return this.backend('/api/home/tmdb-details', auth, {
+      method: 'POST', headers: sessionHeaders(session),
+      body: JSON.stringify({ kind: type, id: mediaId, tmdbId: String(tmdbId || '').trim() }),
+    });
+  }
+
   seriesTmdbHighlights(auth, session, { offset = 0, limit = 32, query = '' } = {}) {
     return this.backend('/api/series/tmdb-highlights', auth, {
       method: 'POST', headers: sessionHeaders(session),
