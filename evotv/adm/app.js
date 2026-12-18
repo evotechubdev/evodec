@@ -139,6 +139,10 @@ async function resizedImage(file, field, mode, width, height) {
   return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Não foi possível redimensionar a imagem.')), 'image/jpeg', .9));
 }
 async function prepareSiteDownloadImage(file) {
+  const signature = new Uint8Array(await file.slice(0, 3).arrayBuffer());
+  if (file.type !== 'image/jpeg' || signature[0] !== 0xff || signature[1] !== 0xd8 || signature[2] !== 0xff) {
+    throw new Error('Envie somente uma imagem JPEG (.jpg ou .jpeg).');
+  }
   const bitmap = await createImageBitmap(file);
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('2d', { alpha: false });
@@ -962,7 +966,7 @@ function renderDownloads() {
     if (item.imageUrl) uploadStatus.textContent = 'Imagem atual cadastrada. Selecione outra para substituir.';
     fileInput.addEventListener('change', async () => {
       const file = fileInput.files?.[0]; if (!file) return;
-      uploads += 1; publishButton.disabled = true; fileInput.disabled = true; uploadStatus.textContent = 'Ajustando para JPEG 16:9 e enviando ao ImgBB…';
+      uploads += 1; publishButton.disabled = true; fileInput.disabled = true; uploadStatus.textContent = 'Preparando JPEG 16:9 de até 5 MB para o ImgBB…';
       try {
         const prepared = await prepareSiteDownloadImage(file);
         item.imageUrl = await uploadImage(prepared, '/api/admin/site-downloads/image');

@@ -144,7 +144,7 @@
         <label class="wide" data-download-url-label>Link de download<input data-download-field="downloadUrl" type="url" maxlength="1000" placeholder="https://..." required></label>
         <label class="wide" data-download-apk-upload hidden><input data-download-apk type="file" aria-label="Selecionar APK para envio" accept=".apk,application/vnd.android.package-archive"><small data-download-apk-status>Selecione o APK para enviar ao GitHub e gerar o link.</small><a data-download-apk-link target="_blank" rel="noopener noreferrer" hidden>Testar link do APK</a></label>
         <label>Texto do botão<input data-download-field="buttonLabel" maxlength="40" required></label>
-        <label class="wide">Imagem real da aplicação<input data-download-image type="file" accept="image/jpeg,image/png,image/webp"><small data-download-upload-status>Selecione uma imagem JPEG, PNG ou WebP.</small></label>
+        <label class="wide">Imagem real da aplicação<input data-download-image type="file" accept="image/jpeg,.jpg,.jpeg"><small data-download-upload-status>Envie somente JPEG (.jpg ou .jpeg). O painel ajusta a imagem para 16:9 e até 5 MB.</small></label>
       </div>
       <img class="download-image-preview" data-download-preview alt="Prévia da aplicação">
       <footer class="download-publish-actions">
@@ -153,6 +153,6 @@
       </footer>
     </article>
   </template>
-  <script type="module" src="app.js?v=20261218-imgbb-image-prep-1"></script>
+  <script type="module" src="app.js?v=20261218-imgbb-jpeg-upload-2"></script>
 </body>
 </html>
