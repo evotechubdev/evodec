@@ -113,7 +113,13 @@ $('#trailer-media').insertAdjacentElement('afterend', mediaRatingUi.button);
 $('.media-detail-actions').insertAdjacentElement('afterend', mediaRatingUi.panel);
 const seriesRatingUi = createRatingUi('series', 'series-detail-button secondary', 'Avaliar série na EVOTV');
 $('#suggestions-series').insertAdjacentElement('afterend', seriesRatingUi.button);
-$('.series-detail-actions').insertAdjacentElement('afterend', seriesRatingUi.panel);
+$('#series-plot').insertAdjacentElement('afterend', seriesRatingUi.panel);
+const seriesActionsMenu = $('.series-detail-actions');
+const seriesActionsMenuToggle = $('#series-actions-menu-toggle');
+seriesActionsMenu.id = 'series-actions-menu';
+seriesActionsMenu.setAttribute('aria-label', 'Opções da série');
+seriesActionsMenu.hidden = true;
+$('.series-menu-anchor').append(seriesActionsMenu);
 const mediaBackdropImage = document.createElement('img');
 mediaBackdropImage.id = 'media-backdrop'; mediaBackdropImage.className = 'media-backdrop';
 mediaBackdropImage.alt = ''; mediaBackdropImage.setAttribute('aria-hidden', 'true'); mediaBackdropImage.hidden = true;
@@ -173,6 +179,31 @@ const elements = {
   previousLiveChannel: $('#previous-live-channel'), nextLiveChannel: $('#next-live-channel'),
   miniLiveDock: $('#live-mini-dock'), viewButtons: $$('[data-view]'),
 };
+function closeSeriesActionsMenu(restoreFocus = false) {
+  if (seriesActionsMenu.hidden) return;
+  seriesActionsMenu.hidden = true;
+  seriesActionsMenuToggle.setAttribute('aria-expanded', 'false');
+  if (restoreFocus) seriesActionsMenuToggle.focus();
+}
+seriesActionsMenuToggle.addEventListener('click', () => {
+  const open = seriesActionsMenu.hidden;
+  seriesActionsMenu.hidden = !open;
+  seriesActionsMenuToggle.setAttribute('aria-expanded', String(open));
+  if (open) requestAnimationFrame(() => seriesActionsMenu.querySelector('button:not([hidden]):not(:disabled)')?.focus());
+});
+seriesActionsMenu.addEventListener('click', event => {
+  if (event.target.closest?.('button')) closeSeriesActionsMenu();
+});
+document.addEventListener('pointerdown', event => {
+  if (!seriesActionsMenu.hidden && !seriesActionsMenu.contains(event.target)
+    && !seriesActionsMenuToggle.contains(event.target)) closeSeriesActionsMenu();
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !seriesActionsMenu.hidden) {
+    event.preventDefault(); event.stopPropagation(); closeSeriesActionsMenu(true);
+  }
+});
+elements.seriesDialog.addEventListener('close', () => closeSeriesActionsMenu());
 const tmdbDetailsDialog = document.createElement('dialog');
 tmdbDetailsDialog.id = 'tmdb-details-dialog';
 tmdbDetailsDialog.className = 'tmdb-details-dialog';
@@ -199,11 +230,14 @@ for (const [parent, target, label] of [
   [elements.seriesPlot, elements.seriesDialog, 'SÉRIE'],
 ]) {
   if (!parent || !target) continue;
+  const actionRow = parent === elements.mediaActions
+    ? parent : elements.seriesDialog.querySelector('.series-detail-actions');
+  if (!actionRow) continue;
   const button = document.createElement('button');
   button.type = 'button'; button.className = 'tmdb-details-open-button'; button.textContent = '+ Detalhes';
   button.setAttribute('aria-label', `Abrir detalhes TMDB de ${label.toLocaleLowerCase('pt-BR')}`);
   button.hidden = true;
-  parent.insertAdjacentElement(parent === elements.mediaActions ? 'afterbegin' : 'afterend', button);
+  actionRow.prepend(button);
   button.addEventListener('click', () => {
     const item = parent === elements.mediaActions ? state.selected : state.activeSeries;
     if (item) void openTmdbDetails({ ...item, kind: parent === elements.mediaActions ? 'movie' : 'series' });
@@ -2385,6 +2419,7 @@ async function hydrateEpisodeArtwork(series, episodes) {
 
 async function openSeries(series) {
   if (!state.session || (!state.seriesCatalog && !series.evo_extra_series && !series.evo_home_series)) return;
+  closeSeriesActionsMenu();
   stopPlayback();
   elements.video.controls = true;
   elements.video.classList.remove('live-controls-no-seek');
