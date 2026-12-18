@@ -931,6 +931,16 @@ function renderDownloads() {
       downloadUrlInput.required = false;
       downloadUrlInput.placeholder = 'Será preenchido pelo upload do APK';
       node.querySelector('[data-download-url-label]').childNodes[0].textContent = 'Link gerado para download';
+      const androidVersionInput = node.querySelector('[data-download-field="version"]');
+      let stagedAndroidVersion = '';
+      androidVersionInput.addEventListener('input', () => {
+        if (!stagedAndroidVersion) return;
+        const currentVersion = androidVersionInput.value.trim();
+        const currentVersionLabel = currentVersion ? `v${currentVersion}` : 'vazio';
+        androidApkStatus.textContent = currentVersion === stagedAndroidVersion
+          ? `APK v${stagedAndroidVersion} preparado. Confira o link antes de publicar.`
+          : `O APK preparado é v${stagedAndroidVersion}, mas o campo Versão está em ${currentVersionLabel}. Envie o APK novamente para esta versão.`;
+      });
       if (item.downloadUrl) {
         androidApkLink.href = item.downloadUrl;
         androidApkLink.hidden = false;
@@ -942,11 +952,12 @@ function renderDownloads() {
         androidApkStatus.textContent = 'Enviando APK ao GitHub…';
         try {
           const uploaded = await uploadAndroidApk(file, item.version, item.title);
+          stagedAndroidVersion = uploaded.version;
           item.downloadUrl = uploaded.downloadUrl;
           downloadUrlInput.value = uploaded.downloadUrl;
           androidApkLink.href = uploaded.downloadUrl;
           androidApkLink.hidden = false;
-          androidApkStatus.textContent = `APK enviado ao GitHub (${uploaded.assetName}). Link pronto para teste; clique em Publicar Download para atualizar o site.`;
+          androidApkStatus.textContent = `APK v${uploaded.version} enviado ao GitHub (${uploaded.assetName}). Confira o link antes de publicar.`;
         } catch (error) {
           androidApkInput.value = '';
           androidApkStatus.textContent = error.message;
