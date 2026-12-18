@@ -4,6 +4,11 @@ const PLATFORM_ORDER = ['android', 'windows', 'browser-extension'];
 const PLATFORM_LABELS = {
   android: 'Android', windows: 'Windows', 'browser-extension': 'PWA no computador',
 };
+const FIXED_DOWNLOAD_IMAGES = {
+  android: '/public/imagens/img-apk-download.jpg',
+  windows: '/public/imagens/img-programapc-download.jpg',
+  'browser-extension': '/public/imagens/img-extensao-pwa-download.jpg',
+};
 const DEFAULT_EXTENSION_DOWNLOAD = {
   platform: 'browser-extension',
   title: 'EVOTV Link Bridge para navegador',
@@ -62,7 +67,6 @@ function renderDownloads(items) {
 
 async function loadDownloads() {
   const extensionZipUrl = new URL('./app/public/extensao-de-compartilhamento.zip', document.baseURI).href;
-  const androidImageUrl = new URL('/public/imagens/img-apk-download.jpg', document.baseURI).href;
   DEFAULT_EXTENSION_DOWNLOAD.downloadUrl = extensionZipUrl;
   try {
     const manifestResponse = await fetch('./app/extension/manifest.json', { cache: 'no-store' });
@@ -75,9 +79,17 @@ async function loadDownloads() {
     const response = await fetch(`${BACKEND}/api/site/downloads`);
     if (!response.ok) throw new Error();
     const items = (await response.json()).items;
+    const staticImageEntries = await Promise.all(Object.entries(FIXED_DOWNLOAD_IMAGES).map(async ([platform, path]) => {
+      const url = new URL(path, document.baseURI).href;
+      return [platform, await publicAssetExists(url) ? url : ''];
+    }));
+    const staticImageUrls = Object.fromEntries(staticImageEntries);
+    if (Array.isArray(items)) {
+      for (const item of items) {
+        if (Object.hasOwn(staticImageUrls, item?.platform)) item.imageUrl = staticImageUrls[item.platform];
+      }
+    }
     const extension = Array.isArray(items) ? items.find(item => item?.platform === 'browser-extension') : null;
-    const android = Array.isArray(items) ? items.find(item => item?.platform === 'android') : null;
-    if (android) android.imageUrl = await publicAssetExists(androidImageUrl) ? androidImageUrl : '';
     if (extension) {
       extension.downloadUrl = extensionZipUrl;
       extension.buttonLabel = 'Baixar Extensão EVOTV Link Bridge';

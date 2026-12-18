@@ -4,6 +4,11 @@ const FIREBASE_API_KEY = 'AIzaSyDbSMFXN6pmkqfhtBm3no2bXoAbyT_FoAo';
 const LOGIN_DOMAIN = 'evotv.com.br';
 const BACKEND = 'https://multimideas-evo-backend.onrender.com';
 const MAX_IMAGE_UPLOAD_BYTES = 5 * 1024 * 1024;
+const FIXED_DOWNLOAD_IMAGES = {
+  android: '/public/imagens/img-apk-download.jpg',
+  windows: '/public/imagens/img-programapc-download.jpg',
+  'browser-extension': '/public/imagens/img-extensao-pwa-download.jpg',
+};
 const RELAY_JOB_PREFIX = 'cloudflare:';
 const BACKEND_JOB_PREFIX = 'backend:';
 const MODULE_LOADERS = { 'home-news': loadNewsModule, 'extra-reelshort': loadReelShortModule, 'extra-series': loadExtraSeriesModule, 'extra-movies': loadExtraMoviesModule, 'site-downloads': loadDownloadsModule, 'iptv-maintenance': loadIptvMaintenanceModule };
@@ -956,12 +961,15 @@ async function loadDownloadsModule() {
   hideModulePanels();
   const data = await request('/api/admin/site-downloads');
   downloads = Array.isArray(data.items) ? data.items.map(item => ({ ...item })) : [];
-  const extension = downloads.find(item => item.platform === 'browser-extension');
-  const android = downloads.find(item => item.platform === 'android');
-  if (android) {
-    const androidImageUrl = new URL('/public/imagens/img-apk-download.jpg', location.origin).href;
-    android.imageUrl = await publicAssetExists(androidImageUrl) ? androidImageUrl : '';
+  const staticImageEntries = await Promise.all(Object.entries(FIXED_DOWNLOAD_IMAGES).map(async ([platform, path]) => {
+    const url = new URL(path, location.origin).href;
+    return [platform, await publicAssetExists(url) ? url : ''];
+  }));
+  const staticImageUrls = Object.fromEntries(staticImageEntries);
+  for (const item of downloads) {
+    if (Object.hasOwn(staticImageUrls, item.platform)) item.imageUrl = staticImageUrls[item.platform];
   }
+  const extension = downloads.find(item => item.platform === 'browser-extension');
   if (extension) {
     try {
       const manifestResponse = await fetch('../app/extension/manifest.json', { cache: 'no-store' });
