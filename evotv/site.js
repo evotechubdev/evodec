@@ -48,7 +48,11 @@ function renderDownloads(items) {
       ? `download="EVOTV-Link-Bridge-${escapeHtml(item.version)}.zip"`
       : 'target="_blank" rel="noopener noreferrer"';
     const installInstructions = item.platform === 'browser-extension' ? EXTENSION_INSTALL_INSTRUCTIONS : '';
-    return `<article class="download-card">${imageMarkup}<div class="platform"><span>${escapeHtml(platform)}</span><small>Versão ${escapeHtml(item.version)}</small></div><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.description)}</p>${installInstructions}<a class="button${url ? '' : ' disabled'}" href="${escapeHtml(url || '#')}" ${url ? linkAttributes : 'aria-disabled="true"'}>${escapeHtml(item.buttonLabel)}</a></article>`;
+    const canDownload = Boolean(url) && item.platform !== 'windows';
+    const downloadAction = canDownload
+      ? `<a class="button" href="${escapeHtml(url)}" ${linkAttributes}>${escapeHtml(item.buttonLabel)}</a>`
+      : `<button class="button disabled" type="button" disabled>${escapeHtml(item.buttonLabel)}</button>`;
+    return `<article class="download-card">${imageMarkup}<div class="platform"><span>${escapeHtml(platform)}</span><small>Versão ${escapeHtml(item.version)}</small></div><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.description)}</p>${installInstructions}${downloadAction}</article>`;
   }).join('');
 }
 

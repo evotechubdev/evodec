@@ -9,3 +9,4 @@
 .download-instructions ol{margin:12px 0 0;padding-left:22px}
 .download-instructions li+li{margin-top:6px}
 .download-instructions code{color:var(--text);overflow-wrap:anywhere}
+button.button{border:0;font-family:inherit;cursor:not-allowed}

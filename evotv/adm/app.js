@@ -864,10 +864,11 @@ function renderDownloads() {
     const publishButton = node.querySelector('[data-download-publish]');
     const publishStatus = node.querySelector('[data-download-publish-status]');
     publishButton.dataset.platform = item.platform;
-    publishButton.disabled = item.platform === 'windows' || uploads > 0;
+    publishButton.disabled = item.platform !== 'android' || uploads > 0;
     if (item.platform === 'windows') publishStatus.textContent = 'Publicação do Programa de PC temporariamente desativada.';
+    if (item.platform === 'browser-extension') publishStatus.textContent = 'Publicação da extensão desativada no painel. O ZIP continua disponível no site público.';
     publishButton.addEventListener('click', async () => {
-      if (item.platform === 'windows' || uploads > 0) return;
+      if (item.platform !== 'android' || uploads > 0) return;
       publishButton.disabled = true;
       publishStatus.className = '';
       publishStatus.textContent = `Publicando download ${item.platform === 'android' ? 'Android' : 'da extensão'}…`;
@@ -893,7 +894,7 @@ function renderDownloads() {
         publishStatus.className = 'error';
         publishStatus.textContent = error.message;
       } finally {
-        publishButton.disabled = item.platform === 'windows' || uploads > 0;
+        publishButton.disabled = item.platform !== 'android' || uploads > 0;
       }
     });
     if (item.platform === 'android') {
@@ -943,7 +944,7 @@ function renderDownloads() {
         item.imageUrl = await uploadImage(prepared, '/api/admin/site-downloads/image');
         preview.src = item.imageUrl; preview.hidden = false; uploadStatus.textContent = 'Imagem enviada. Clique em Publicar Download para aplicar no site.';
       } catch (error) { fileInput.value = ''; uploadStatus.textContent = error.message; }
-      finally { uploads -= 1; fileInput.disabled = false; publishButton.disabled = item.platform === 'windows' || uploads > 0; }
+      finally { uploads -= 1; fileInput.disabled = false; publishButton.disabled = item.platform !== 'android' || uploads > 0; }
     });
     root.append(node);
   }
