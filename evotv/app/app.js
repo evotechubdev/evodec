@@ -9,7 +9,7 @@ import {
 import { clearLegacyCatalog, normalized } from './catalog-db.js';
 import { clearSeriesCatalogCache, episodesForSeries } from './series-catalog-db.js';
 import { episodeDurationClock } from './episode-duration.js';
-import { episodeDetailBadges, premieredLabel } from './episode-media-info.js';
+import { episodeDetailBadges } from './episode-media-info.js';
 import { PlaybackProgress } from './playback-progress.js';
 import {
   clearProfilePins,
@@ -508,11 +508,6 @@ function sourceRatingValue(item = {}) {
   return 0;
 }
 
-function mediaPremiere(item = {}) {
-  return premieredLabel(item.premiere, item.releasedate, item.releaseDate, item.release_date,
-    item.first_air_date, item.air_date, item.info?.releasedate, item.info?.releaseDate);
-}
-
 function metricChip(label, className = '') {
   const chip = document.createElement('span');
   if (className) chip.className = className;
@@ -520,12 +515,20 @@ function metricChip(label, className = '') {
   return chip;
 }
 
+function certificationBadge(value) {
+  const certification = String(value || '').trim().toUpperCase();
+  const badge = metricChip(certification, 'metric-certification');
+  badge.dataset.certification = certification;
+  badge.setAttribute('role', 'img');
+  badge.setAttribute('aria-label', `Classificação indicativa ${certification}`);
+  badge.title = `Classificação indicativa ${certification}`;
+  return badge;
+}
+
 function createMediaMetrics(item = {}, data = {}) {
   const metrics = [];
   const certification = String(item.tmdbCertification || item.certification || '').trim();
-  if (certification) metrics.push(metricChip(`Classificação ${certification}`, 'metric-certification'));
-  const premiere = mediaPremiere(item);
-  if (premiere) metrics.push(metricChip(premiere, 'metric-premiere'));
+  if (certification) metrics.push(certificationBadge(certification));
   const sourceRating = sourceRatingValue(item);
   if (sourceRating) metrics.push(metricChip(`Avaliação TMDB ★ ${sourceRating.toLocaleString('pt-BR', {
     minimumFractionDigits: 1, maximumFractionDigits: 1,
@@ -535,15 +538,17 @@ function createMediaMetrics(item = {}, data = {}) {
   const average = votes ? stars / votes : 0;
   const filled = votes ? Math.max(1, Math.min(5,
     Number(data.ratingTrophies ?? item.ratingTrophies) || Math.ceil(average))) : 0;
+  const plays = Math.max(0, Math.floor(Number(data.plays ?? item.plays) || 0));
+  const ratingTooltip = `Quantidade de avaliações EVOTV: ${votes.toLocaleString('pt-BR')} · Quantidade de reproduções: ${plays.toLocaleString('pt-BR')}`;
   const evotv = metricChip('Avaliação EVOTV', 'metric-evotv');
+  evotv.title = ratingTooltip;
+  evotv.setAttribute('aria-label', `Avaliação EVOTV. ${ratingTooltip}`);
   const trophies = document.createElement('span'); trophies.className = 'metric-trophies';
-  trophies.title = `Quantidade de Avaliações EVOTV: ${votes.toLocaleString('pt-BR')}`;
-  trophies.setAttribute('aria-label', trophies.title);
+  trophies.title = ratingTooltip;
+  trophies.setAttribute('aria-label', ratingTooltip);
   for (let index = 1; index <= 5; index += 1) trophies.append(ratingTrophyIcon(index <= filled));
   evotv.append(trophies);
   metrics.push(evotv);
-  const plays = Math.max(0, Math.floor(Number(data.plays ?? item.plays) || 0));
-  metrics.push(metricChip(`${plays.toLocaleString('pt-BR')} ${plays === 1 ? 'Reprodução' : 'Reproduções'}`, 'metric-plays'));
   if ((item.kind === 'series' || item.series_id != null)
     && (Number(item.mappedEpisodeCount) > 0 || item.episodeCountLoaded)) {
     const episodes = Math.max(0, Math.floor(Number(item.mappedEpisodeCount) || 0));
@@ -637,7 +642,7 @@ function renderTmdbDetails(item, data) {
   tmdbDetailsUi.certification.replaceChildren();
   const certification = String(data.certification || '').trim();
   tmdbDetailsUi.certification.hidden = !certification;
-  if (certification) tmdbDetailsUi.certification.append(metricChip(`Classificação ${certification}`, 'metric-certification'));
+  if (certification) tmdbDetailsUi.certification.append(certificationBadge(certification));
   tmdbDetailsUi.status.textContent = '';
   tmdbDetailsUi.overview.replaceChildren();
   if (String(data.overview || '').trim()) {
@@ -647,7 +652,7 @@ function renderTmdbDetails(item, data) {
   const facts = [data.releaseDate ? `Estreia ${data.releaseDate}` : '', data.runtimeMinutes ? `${data.runtimeMinutes} min` : '',
     ...(Array.isArray(data.genres) ? data.genres : []), data.status,
     data.voteAverage ? `TMDB ${Number(data.voteAverage).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}/10` : '',
-    data.numberOfSeasons ? `${data.numberOfSeasons} temporadas` : '', data.numberOfEpisodes ? `${data.numberOfEpisodes} episódios` : ''].filter(Boolean);
+    data.numberOfSeasons ? `${data.numberOfSeasons} temporadas` : '', data.numberOfEpisodes ? `Total de episódios: ${data.numberOfEpisodes}` : ''].filter(Boolean);
   tmdbDetailsUi.facts.replaceChildren();
   for (const fact of facts) { const chip = document.createElement('span'); chip.textContent = fact; tmdbDetailsUi.facts.append(chip); }
   const sections = [];
@@ -2586,7 +2591,8 @@ async function loadSeriesEpisodes(series) {
 }
 
 function renderSeriesDetails() {
-  const seasons = [...new Set(state.activeSeriesEpisodes.map(episode => String(episode.season || '1')))]
+  const episodeSeason = episode => String(episode.season ?? '').trim() || '1';
+  const seasons = [...new Set(state.activeSeriesEpisodes.map(episodeSeason))]
     .sort((left, right) => (Number(left) || 0) - (Number(right) || 0) || left.localeCompare(right, 'pt-BR'));
   if (!seasons.length) {
     elements.seriesLoading.hidden = false;
@@ -2599,12 +2605,15 @@ function renderSeriesDetails() {
   elements.seriesLoading.hidden = true;
   const selectedSeason = seasons.includes(state.seriesSeason) ? state.seriesSeason : seasons[0];
   elements.seasonTabs.replaceChildren(...seasons.map((season) => {
+    const episodeCount = state.activeSeriesEpisodes.filter(episode => episodeSeason(episode) === season).length;
     const button = document.createElement('button');
     button.type = 'button';
     button.className = `season-button${season === selectedSeason ? ' active' : ''}`;
     button.setAttribute('role', 'tab');
     button.setAttribute('aria-selected', String(season === selectedSeason));
-    button.textContent = Number(season) === 0 ? 'Especiais' : `Temporada ${season}`;
+    button.textContent = Number(season) === 0
+      ? `Especiais (${episodeCount.toLocaleString('pt-BR')}E)`
+      : `Temporada ${season} (${episodeCount.toLocaleString('pt-BR')}E)`;
     button.addEventListener('click', () => {
       elements.seasonTabs.querySelectorAll('.season-button').forEach(tab => {
         const active = tab === button;
