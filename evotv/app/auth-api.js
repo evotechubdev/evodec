@@ -22,6 +22,16 @@ function deviceId() {
   } catch { return crypto.randomUUID(); }
 }
 
+async function deviceName() {
+  const userAgent = navigator.userAgent || '';
+  const data = navigator.userAgentData;
+  let model = '';
+  try { model = String((await data?.getHighEntropyValues?.(['model']))?.model || '').trim(); } catch { /* modelo indisponível */ }
+  const platform = String(data?.platform || (/Android/i.test(userAgent) ? 'Android' : /iPhone|iPad/i.test(userAgent) ? 'iOS' : /Windows/i.test(userAgent) ? 'Windows' : /Macintosh/i.test(userAgent) ? 'macOS' : navigator.platform || 'Web'));
+  const browser = /Edg\//.test(userAgent) ? 'Edge' : /Firefox\//.test(userAgent) ? 'Firefox' : /Chrome\//.test(userAgent) ? 'Chrome' : /Safari\//.test(userAgent) ? 'Safari' : 'Navegador';
+  return `${model || platform} · ${browser}`.slice(0, 80);
+}
+
 export class EvoApiError extends Error {
   constructor(message, code = '', status = 0) {
     super(message);
@@ -278,7 +288,7 @@ export class EvoAuthApi {
   }
 
   async selectProfile(auth, profile, pin, playbackPublicKey = '') {
-    const body = { profile, force: true, pin, deviceId: deviceId() };
+    const body = { profile, force: true, pin, deviceId: deviceId(), deviceName: await deviceName() };
     if (playbackPublicKey) {
       if (typeof playbackPublicKey !== 'string' || playbackPublicKey.length < 300
         || playbackPublicKey.length > 1500 || !/^[A-Za-z0-9+/=]+$/.test(playbackPublicKey)) {

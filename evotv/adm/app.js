@@ -1,5 +1,5 @@
 import { importSeriesBatchViaRelay, relayHealth } from './dramafren-import.js?v=20261204-synopsis-text';
-import { setupAccessManagement, loadAccessManagement, pauseAccessManagement, resetAccessManagement } from './access-management.js?v=20261219-4';
+import { setupAccessManagement, loadAccessManagement, pauseAccessManagement, resetAccessManagement } from './access-management.js?v=20261219-device-nickname-1';
 
 const FIREBASE_API_KEY = 'AIzaSyDbSMFXN6pmkqfhtBm3no2bXoAbyT_FoAo';
 const LOGIN_DOMAIN = 'evotv.com.br';

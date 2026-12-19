@@ -12,6 +12,10 @@ function sessionOnline(session) {
   return Boolean(session && Date.parse(session.presence_until || '') > Date.now());
 }
 
+function deviceLabel(device, session) {
+  return device?.nickname || device?.device_name || session?.device_name || device?.platform || session?.platform || 'Dispositivo sem nome';
+}
+
 function saoPauloLocal(value) {
   if (!value) return '';
   const date = new Date(value);
@@ -77,10 +81,12 @@ function renderProfiles() {
     if (editing) {
       const session = currentLogin?.sessoes?.find(item => item.profile === index + 1);
       const registered = (currentLogin?.dispositivos || []).filter(item => item.profile === index + 1);
+      const activeDevice = registered.find(item => item.id === session?.device_id);
       const info = document.createElement('div'); info.className = 'access-session-info';
       const headline = document.createElement('strong'); headline.textContent = `${registered.length}/4 dispositivos cadastrados · ${sessionOnline(session) ? 'ONLINE' : 'OFFLINE'}`;
       info.append(headline);
       if (session) {
+        const activeName = document.createElement('span'); activeName.textContent = `Dispositivo da sessão: ${deviceLabel(activeDevice, session)}`;
         const id = document.createElement('span'); id.textContent = `ID do dispositivo: ${session.device_id || 'não informado pelo aplicativo'}`;
         const ip = document.createElement('span'); ip.textContent = `IP de rede: ${session.ip_address || 'não registrado'}`;
         const platform = document.createElement('span'); platform.textContent = `Plataforma: ${session.platform || 'não informada'}${session.client_version ? ` · Versão ${session.client_version}` : ''}`;
@@ -98,14 +104,31 @@ function renderProfiles() {
             status(`Sessão do perfil ${index + 1} encerrada.`, 'success');
           } catch (error) { status(error.message, 'error'); disconnect.disabled = false; }
         });
-        info.append(id, ip, platform, started, lastSeen, expires, agent, disconnect);
+        info.append(activeName, id, ip, platform, started, lastSeen, expires, agent, disconnect);
       }
       for (const device of registered) {
         const card = document.createElement('div'); card.className = 'access-registered-device';
-        const heading = document.createElement('strong'); heading.textContent = `${device.id}${session?.device_id === device.id && sessionOnline(session) ? ' · ONLINE' : ''}`;
+        const heading = document.createElement('strong'); heading.textContent = `${deviceLabel(device)}${session?.device_id === device.id && sessionOnline(session) ? ' · ONLINE' : ''}`;
+        const id = document.createElement('span'); id.textContent = `ID: ${device.id}`;
+        const reportedName = document.createElement('span'); reportedName.textContent = `Nome informado pelo aplicativo: ${device.device_name || 'não informado'}`;
         const network = document.createElement('span'); network.textContent = `Último IP: ${device.last_ip || 'não registrado'} · ${device.platform || 'plataforma desconhecida'}`;
         const when = document.createElement('span'); when.textContent = `Cadastrado: ${device.registered_at ? new Date(device.registered_at).toLocaleString('pt-BR', { timeZone: SP_TIMEZONE }) : 'não informado'} · Último acesso: ${device.last_seen_at ? new Date(device.last_seen_at).toLocaleString('pt-BR', { timeZone: SP_TIMEZONE }) : 'não informado'}`;
         const agent = document.createElement('span'); agent.textContent = `Aplicativo: ${device.user_agent || 'não informado'}`;
+        const nicknameLabel = document.createElement('label'); nicknameLabel.textContent = 'Apelido deste dispositivo';
+        const nickname = document.createElement('input'); nickname.type = 'text'; nickname.maxLength = 60;
+        nickname.value = device.nickname || ''; nickname.placeholder = 'Ex.: TV da sala';
+        nicknameLabel.append(nickname);
+        const saveNickname = document.createElement('button'); saveNickname.type = 'button'; saveNickname.className = 'secondary'; saveNickname.textContent = 'Salvar apelido';
+        saveNickname.addEventListener('click', async () => {
+          saveNickname.disabled = true;
+          try {
+            await requestApi(`/api/admin/logins/${encodeURIComponent(editing)}/devices/${index + 1}/${encodeURIComponent(device.id)}`, {
+              method: 'PATCH', body: JSON.stringify({ nickname: nickname.value.trim() }),
+            });
+            collectProfiles(); await refreshList(); renderProfiles();
+            status(`Apelido do dispositivo salvo no perfil ${index + 1}.`, 'success');
+          } catch (error) { status(error.message, 'error'); saveNickname.disabled = false; }
+        });
         const removeDevice = document.createElement('button'); removeDevice.type = 'button'; removeDevice.className = 'danger'; removeDevice.textContent = 'Remover dispositivo';
         removeDevice.addEventListener('click', async () => {
           if (!confirm(`Remover o dispositivo ${device.id} deste perfil? A sessão ativa dele será encerrada.`)) return;
@@ -116,7 +139,7 @@ function renderProfiles() {
             status(`Dispositivo removido do perfil ${index + 1}.`, 'success');
           } catch (error) { status(error.message, 'error'); removeDevice.disabled = false; }
         });
-        card.append(heading, network, when, agent, removeDevice); info.append(card);
+        card.append(heading, id, reportedName, network, when, agent, nicknameLabel, saveNickname, removeDevice); info.append(card);
       }
       row.append(info);
     }
@@ -156,17 +179,22 @@ function profileOverview(item) {
     const session = (item.sessoes || []).find(entry => entry.profile === profileNumber);
     const registered = (item.dispositivos || []).filter(entry => entry.profile === profileNumber);
     const latest = [...registered].sort((a, b) => Date.parse(b.last_seen_at || '') - Date.parse(a.last_seen_at || ''))[0];
+    const activeDevice = registered.find(entry => entry.id === session?.device_id);
     const online = sessionOnline(session);
+    const shownDevice = online ? activeDevice || latest : latest;
     const card = document.createElement('div'); card.className = `access-profile-summary${online ? ' online' : ''}`;
     const heading = document.createElement('div'); heading.className = 'access-profile-summary-heading';
     const name = document.createElement('strong'); name.textContent = `Perfil ${profileNumber}: ${profile.nome || `perfil${profileNumber}`}`;
     const badge = document.createElement('span'); badge.className = `access-presence${online ? ' online' : ''}`; badge.textContent = online ? 'ONLINE' : 'OFFLINE';
     heading.append(name, badge);
     const count = document.createElement('small'); count.textContent = `${registered.length}/4 dispositivos cadastrados`;
-    const id = document.createElement('small'); id.textContent = `Dispositivo: ${session?.device_id || latest?.id || 'nenhum cadastrado'}`;
-    const ip = document.createElement('small'); ip.textContent = `${online ? 'IP atual' : 'Último IP'}: ${session?.ip_address || latest?.last_ip || 'não registrado'}`;
-    const seen = document.createElement('small'); seen.textContent = `${session?.last_seen_at ? 'Última presença' : 'Última entrada'}: ${session?.last_seen_at || latest?.last_seen_at ? new Date(session?.last_seen_at || latest?.last_seen_at).toLocaleString('pt-BR', { timeZone: SP_TIMEZONE }) : 'não informada'}`;
-    card.append(heading, count, id, ip, seen); root.append(card);
+    const device = document.createElement('small'); device.className = 'access-device-name';
+    device.textContent = `${online ? 'Em uso' : 'Último dispositivo'}: ${deviceLabel(shownDevice, online ? session : null)}`;
+    const id = document.createElement('small'); id.textContent = `ID: ${online ? session?.device_id || shownDevice?.id : shownDevice?.id || 'nenhum cadastrado'}`;
+    const ip = document.createElement('small'); ip.textContent = `${online ? 'IP atual' : 'Último IP'}: ${online ? session?.ip_address || shownDevice?.last_ip || 'não registrado' : shownDevice?.last_ip || 'não registrado'}`;
+    const seenAt = online ? session?.last_seen_at : shownDevice?.last_seen_at;
+    const seen = document.createElement('small'); seen.textContent = `${online ? 'Última presença' : 'Última entrada'}: ${seenAt ? new Date(seenAt).toLocaleString('pt-BR', { timeZone: SP_TIMEZONE }) : 'não informada'}`;
+    card.append(heading, count, device, id, ip, seen); root.append(card);
   }
   return root;
 }
@@ -199,7 +227,7 @@ function renderList() {
     const presence = document.createElement('small'); presence.className = `access-presence${onlineCount ? ' online' : ''}`;
     presence.textContent = onlineCount ? 'ONLINE' : 'OFFLINE';
     account.append(type, badge, presence);
-    const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'secondary'; edit.textContent = 'Editar';
+    const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'secondary'; edit.textContent = 'Editar / Apelidar';
     edit.addEventListener('click', () => showEditor(item));
     row.append(login, client, validity, account, edit, profileOverview(item)); root.append(row);
   }
