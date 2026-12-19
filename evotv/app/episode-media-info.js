@@ -20,7 +20,7 @@ export function episodeDetailBadges(episode = {}) {
   const badges = [];
   const rating = Number(info.rating ?? episode.rating);
   if (Number.isFinite(rating) && rating > 0 && rating <= 10) {
-    badges.push({ text: `Avaliação TMDB ★ ${rating.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}/10`, kind: 'rating' });
+    badges.push({ text: `Nota Pública ★ ${rating.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}/10`, kind: 'rating' });
   }
   const premiere = premieredLabel(info.releasedate, episode.releasedate);
   if (premiere) badges.push({ text: premiere, kind: 'release' });

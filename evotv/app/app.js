@@ -530,7 +530,7 @@ function createMediaMetrics(item = {}, data = {}) {
   const certification = String(item.tmdbCertification || item.certification || '').trim();
   if (certification) metrics.push(certificationBadge(certification));
   const sourceRating = sourceRatingValue(item);
-  if (sourceRating) metrics.push(metricChip(`Avaliação TMDB ★ ${sourceRating.toLocaleString('pt-BR', {
+  if (sourceRating) metrics.push(metricChip(`Nota Pública ★ ${sourceRating.toLocaleString('pt-BR', {
     minimumFractionDigits: 1, maximumFractionDigits: 1,
   })}/10`, 'metric-tmdb'));
   const votes = Math.max(0, Number(data.ratingVotes ?? item.ratingVotes) || 0);
@@ -694,6 +694,11 @@ async function hydrateTmdbCertification(item) {
     const details = await fetchTmdbDetailsFor(item);
     if (!details.certification) return;
     item.tmdbCertification = details.certification;
+    if (state.activeSection === 'home' && state.homeSelection
+      && tmdbCatalogId(item) === tmdbCatalogId(state.homeSelection)) {
+      state.homeSelection.tmdbCertification = details.certification;
+      renderHomeSelection();
+    }
     if (item.kind === 'movie' && state.selected && tmdbCatalogId(item) === tmdbCatalogId(state.selected) && elements.modal.open) {
       state.selected.tmdbCertification = item.tmdbCertification; renderMovieMetrics(state.selected);
     }
@@ -1275,6 +1280,16 @@ function trailerFrom(item = {}) {
     }
   } catch { /* sem ID de vídeo não há link direto confiável */ }
   return '';
+}
+
+function setTrailerAvailability(button, url, availableTitle = 'Abrir trailer no YouTube') {
+  const available = Boolean(url);
+  button.dataset.url = available ? url : '';
+  button.disabled = false;
+  button.setAttribute('aria-disabled', String(!available));
+  button.classList.toggle('has-trailer', available);
+  button.classList.toggle('is-unavailable', !available);
+  button.title = available ? availableTitle : 'Trailer Indisponível';
 }
 
 function safeImage(value) {
@@ -2107,10 +2122,7 @@ async function hydrateMovieDetails(item) {
       elements.modalBackdrop.hidden = false;
     }
     const trailer = trailerFrom(item);
-    elements.trailer.dataset.url = trailer;
-    elements.trailer.disabled = !trailer;
-    elements.trailer.classList.toggle('has-trailer', Boolean(trailer));
-    elements.trailer.title = trailer ? 'Abrir trailer no YouTube' : 'Trailer não informado';
+    setTrailerAvailability(elements.trailer, trailer);
   } catch {
     if (!elements.modal.open || state.selected !== item) return;
     elements.modalSynopsis.textContent = synopsisFrom(item);
@@ -2196,11 +2208,9 @@ function openItem(item) {
   elements.playerMessage.textContent = item.maintenance ? 'Conteúdo em manutenção. Reprodução indisponível.' : '';
   elements.playerMessage.classList.toggle('visually-hidden', !item.maintenance);
   const hasTrailer = item.kind !== 'show' && Boolean(trailerFrom(item));
-  elements.trailer.dataset.url = hasTrailer ? trailerFrom(item) : '';
+  const trailerUrl = hasTrailer ? trailerFrom(item) : '';
   elements.trailer.hidden = item.kind === 'show';
-  elements.trailer.disabled = !hasTrailer;
-  elements.trailer.classList.toggle('has-trailer', hasTrailer);
-  elements.trailer.title = hasTrailer ? 'Abrir trailer no YouTube' : 'Carregando trailer...';
+  setTrailerAvailability(elements.trailer, trailerUrl);
   elements.video.removeAttribute('src'); elements.video.load(); elements.video.hidden = true; elements.play.hidden = false;
   elements.video.preload = item.kind === 'movie' ? 'auto' : 'metadata';
   elements.trailerPlayer.removeAttribute('src'); elements.trailerPlayer.hidden = true;
@@ -2444,10 +2454,8 @@ function syncSeriesFavoriteControls() {
 
 function updateSeriesTrailerButton(...sources) {
   const url = sources.map(source => trailerFrom(source)).find(Boolean) || '';
-  elements.seriesTrailer.dataset.url = url;
-  elements.seriesTrailer.disabled = !url;
+  setTrailerAvailability(elements.seriesTrailer, url, 'Assistir ao trailer da série');
   elements.seriesTrailer.classList.toggle('trailer-available', Boolean(url));
-  elements.seriesTrailer.title = url ? 'Assistir ao trailer da série' : 'Trailer indisponível para esta série';
 }
 
 function episodeArtworkKey(episode = {}) {
@@ -2544,8 +2552,10 @@ async function openSeries(series) {
     const seriesName = String(seriesInfo.name || seriesInfo.title || seriesData.name || series.name || '').trim();
     const seriesPoster = artworkAlias === 'sea-of-love' ? firstHomeImage(series.tmdbPosterUrl)
       : firstHomeImage(series.tmdbPosterUrl, seriesInfo.cover_big, seriesInfo.cover, seriesData.cover_big, seriesData.cover, series.cover);
-    const seriesFeature = artworkAlias === 'sea-of-love' ? firstHomeImage(series.tmdbBackdropUrl, series.tmdbPosterUrl)
-      : firstHomeImage(series.tmdbBackdropUrl, seriesInfo.backdrop_path, seriesInfo.backdrop, seriesData.backdrop_path, seriesData.backdrop);
+    const seriesFeature = firstHomeImage(
+      seriesInfo.backdrop_path, seriesInfo.backdrop,
+      seriesData.backdrop_path, seriesData.backdrop,
+    );
     if (seriesName && !artworkAlias) { series.name = seriesName; elements.seriesTitle.textContent = seriesName; }
     series.sourceRating = series.evo_extra_series ? sourceRatingValue(series)
       : sourceRatingValue(seriesInfo) || sourceRatingValue(seriesData) || sourceRatingValue(series);
@@ -2556,12 +2566,6 @@ async function openSeries(series) {
     if (seriesSynopsis) { series.plot = seriesSynopsis; elements.seriesPlot.textContent = seriesSynopsis; }
     updateSeriesTrailerButton(seriesInfo, seriesData, series);
     if (seriesFeature && seriesFeature !== seriesPoster && assignImageSource(elements.seriesBackdrop, seriesFeature)) elements.seriesBackdrop.hidden = false;
-    else if (!seriesFeature && /^\d{1,20}$/.test(String(series.series_id || ''))) {
-      void api.homeFeatureArtwork(state.auth, state.session, 'series', series.series_id).then(imageUrl => {
-        if (elements.seriesDialog.open && state.activeSeries === series && imageUrl && imageUrl !== seriesPoster
-          && assignImageSource(elements.seriesBackdrop, imageUrl)) elements.seriesBackdrop.hidden = false;
-      }).catch(() => {});
-    }
     state.activeSeriesEpisodes = episodes;
     series.mappedEpisodeCount = episodes.length;
     series.episodeCountLoaded = true;
@@ -4278,6 +4282,90 @@ function createHomeHeroMetrics(item) {
   return metrics;
 }
 
+function closeHomeHeroMenus(restoreFocus = false) {
+  document.querySelectorAll('.home-hero-menu:not([hidden])').forEach(menu => {
+    menu.hidden = true;
+    const toggle = menu.parentElement?.querySelector('.home-hero-menu-toggle');
+    toggle?.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) toggle?.focus();
+  });
+}
+
+document.addEventListener('pointerdown', event => {
+  if (!event.target.closest?.('.home-hero-menu-anchor')) closeHomeHeroMenus();
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && document.querySelector('.home-hero-menu:not([hidden])')) {
+    event.preventDefault(); closeHomeHeroMenus(true);
+  }
+});
+
+function createHomeHeroMenu(item) {
+  const anchor = document.createElement('div'); anchor.className = 'series-menu-anchor home-hero-menu-anchor';
+  const toggle = document.createElement('button');
+  toggle.type = 'button'; toggle.className = 'series-menu-toggle home-hero-menu-toggle';
+  toggle.textContent = '⋮'; toggle.setAttribute('aria-label', 'Opções do conteúdo');
+  toggle.setAttribute('aria-haspopup', 'menu'); toggle.setAttribute('aria-expanded', 'false');
+  const menu = document.createElement('div'); menu.className = 'series-detail-actions home-hero-menu';
+  menu.setAttribute('role', 'menu'); menu.hidden = true;
+  const catalogSource = item.kind === 'series' && item.continueWatching && item.homeId
+    ? { ...item, id: item.homeId } : item;
+  const catalogItem = homeCatalogItem(catalogSource);
+  const addAction = (label, action, { disabled = false, title = '' } = {}) => {
+    const button = document.createElement('button'); button.type = 'button';
+    button.className = 'series-detail-button secondary'; button.textContent = label;
+    button.setAttribute('role', 'menuitem');
+    if (disabled) { button.classList.add('is-unavailable'); button.setAttribute('aria-disabled', 'true'); }
+    if (title) button.title = title;
+    button.addEventListener('click', () => {
+      if (disabled) return;
+      menu.hidden = true; toggle.setAttribute('aria-expanded', 'false');
+      void action();
+    });
+    menu.append(button);
+  };
+  const hasTmdbDetails = Boolean(tmdbCatalogId(catalogItem));
+  addAction('+ Detalhes', () => openTmdbDetails(catalogItem), {
+    disabled: !hasTmdbDetails, title: hasTmdbDetails ? '' : 'Detalhes indisponíveis',
+  });
+  const favoriteId = item.kind === 'series' ? `series:${item.homeId || item.id}` : String(item.id || item.homeId || '');
+  addAction(state.favorites.has(favoriteId) ? '★ Favoritado' : '☆ Favoritar', () => {
+    toggleFavorite(catalogItem); renderHomeSelection();
+  });
+  const suggestionId = String(item.homeId || item.id || '');
+  const canSuggest = /^\d{1,20}$/.test(suggestionId) || /^tmdb-[1-9]\d{0,9}$/.test(suggestionId);
+  addAction('Sugestão de Conteúdo', () => openHomeSuggestions(item), {
+    disabled: !canSuggest, title: canSuggest ? '' : 'Sugestões indisponíveis para este conteúdo',
+  });
+  addAction(`🏆 Avaliar ${item.kind === 'series' ? 'série' : 'filme'} na EVOTV`, async () => {
+    await openHomeItem(item, { autoplay: false });
+    if (item.kind === 'series' && state.activeSeries) await toggleRating('series');
+    else if (item.kind === 'movie' && state.selected?.kind === 'movie') await toggleRating('movie');
+  });
+  if (item.kind === 'series') addAction('Episódios favoritos', async () => {
+      await openHomeItem(item, { autoplay: false });
+      if (state.activeSeries) {
+        state.favoriteEpisodesOnly = true;
+        syncSeriesFavoriteControls(); renderEpisodes(state.seriesSeason);
+      }
+    });
+  const trailer = trailerFrom({ ...(item.raw || {}), ...item });
+  addAction('Trailer', () => window.open(trailer, '_blank', 'noopener,noreferrer'), {
+    disabled: !trailer, title: trailer ? 'Abrir trailer no YouTube' : 'Trailer Indisponível',
+  });
+  toggle.addEventListener('click', () => {
+    const open = menu.hidden;
+    closeHomeHeroMenus();
+    menu.hidden = !open; toggle.setAttribute('aria-expanded', String(open));
+    if (open) requestAnimationFrame(() => menu.querySelector('button:not([aria-disabled="true"])')?.focus());
+  });
+  menu.addEventListener('click', event => {
+    if (event.target.closest('button:not([aria-disabled="true"])')) closeHomeHeroMenus();
+  });
+  anchor.append(toggle, menu);
+  return anchor;
+}
+
 const homeSuggestionCache = new Map();
 let homeSuggestionRequest = 0;
 
@@ -4350,6 +4438,7 @@ function homeCatalogItem(item) {
       maintenance: item.maintenance === true,
       name: item.title, cover: item.poster, stream_icon: item.poster,
       tmdbPosterUrl: item.tmdbPosterUrl || '', tmdbBackdropUrl: item.tmdbFeatureImageUrl || '',
+      tmdbCertification: item.tmdbCertification || '',
       plot: item.synopsis || item.raw?.plot || '', tmdbSynopsis: item.tmdbSynopsis || '',
       mappedEpisodeCount: Number(item.mappedEpisodeCount || item.raw?.mappedEpisodeCount || 0),
       sourceRating: item.sourceRating, premiere: item.premiere,
@@ -4360,6 +4449,7 @@ function homeCatalogItem(item) {
     ...(item.raw || {}), kind: item.source === 'show' ? 'show' : 'movie', stream_id: item.id,
     maintenance: item.maintenance === true,
     name: item.title, stream_icon: item.poster, plot: item.synopsis || item.raw?.plot || '',
+    tmdbCertification: item.tmdbCertification || '',
     container_extension: item.extension || 'mp4', sourceRating: item.sourceRating, premiere: item.premiere,
     ratingVotes: item.ratingVotes, ratingStars: item.ratingStars, ratingTrophies: item.ratingTrophies, plays: item.plays,
     ...(item.source === 'show' ? { evo_show_kind: 'movie' } : {}),
@@ -4388,7 +4478,7 @@ function pinHomeItemToCatalog(item) {
   return selected;
 }
 
-async function openHomeItem(item) {
+async function openHomeItem(item, { autoplay = true } = {}) {
   if (!item) return;
   if (item.kind === 'news') {
     stopPlayback();
@@ -4419,13 +4509,13 @@ async function openHomeItem(item) {
   const selected = pinHomeItemToCatalog(catalogItem);
   if (item.kind === 'series') {
     const episodes = await openSeries(selected);
-    if (item.continueWatching && !item.maintenance && Array.isArray(episodes) && state.activeSeries === selected) {
+    if (autoplay && item.continueWatching && !item.maintenance && Array.isArray(episodes) && state.activeSeries === selected) {
       const episode = episodes.find(candidate => String(candidate.stream_id || candidate.id) === String(item.id));
       if (episode) openSeriesEpisode({ ...episode, position: Number(item.position) || 0 });
     }
   } else {
     openItem(selected);
-    if (!item.maintenance) void tryCandidate();
+    if (autoplay && !item.maintenance) void tryCandidate();
   }
 }
 
@@ -4469,6 +4559,10 @@ function createHomeCard(item, index) {
 
 function createHomeHero(item, rank) {
   const hero = document.createElement('section'); hero.className = 'home-hero';
+  if (['movie', 'series'].includes(item.kind) && !item.tmdbCertification && !item.homeCertificationRequested) {
+    item.homeCertificationRequested = true;
+    void hydrateTmdbCertification(item);
+  }
   if (!item.continueWatching) {
     const artwork = document.createElement('div'); artwork.className = 'home-hero-artwork';
     const posterUrl = item.homePosterPrepared ? item.homeReadyPosterUrl : firstHomeImage(item.poster);
@@ -4499,6 +4593,9 @@ function createHomeHero(item, rank) {
       : `${item.kind === 'series' ? 'S\u00c9RIE' : 'FILME'} RANK ${rank}`;
   }
   const title = document.createElement('h2'); title.textContent = homeDisplayTitle(item.title) || 'EVOTV';
+  const titleRow = document.createElement('div'); titleRow.className = 'home-hero-title-row';
+  titleRow.append(title);
+  if (['movie', 'series'].includes(item.kind)) titleRow.append(createHomeHeroMenu(item));
   const synopsis = document.createElement('p'); synopsis.className = 'home-hero-synopsis';
   const summary = item.synopsis || item.information || 'Sinopse n\u00e3o informada para este conte\u00fado.';
   synopsis.textContent = item.continueEpisodeLabel ? `${item.continueEpisodeLabel} \u2014 ${summary}` : summary;
@@ -4510,13 +4607,7 @@ function createHomeHero(item, rank) {
   button.addEventListener('click', () => openHomeItem(item));
   if (kicker) copyContent.append(kicker);
   const actions = document.createElement('div'); actions.className = 'home-hero-actions'; actions.append(button);
-  if (item.continueWatching) {
-    const suggestions = document.createElement('button'); suggestions.type = 'button';
-    suggestions.className = 'home-suggestions-toggle'; suggestions.textContent = 'Sugestões de Conteúdo  ▾';
-    suggestions.addEventListener('click', () => { void openHomeSuggestions(item); });
-    actions.append(suggestions);
-  }
-  copyContent.append(title, metrics, synopsis, actions);
+  copyContent.append(titleRow, metrics, synopsis, actions);
   hero.append(copy);
   return hero;
 }
@@ -5706,6 +5797,7 @@ elements.favoriteEpisodesFilter.addEventListener('click', () => {
   renderEpisodes(state.seriesSeason);
 });
 elements.seriesTrailer.addEventListener('click', () => {
+  if (elements.seriesTrailer.getAttribute('aria-disabled') === 'true') return;
   const url = elements.seriesTrailer.dataset.url;
   if (url) window.open(url, '_blank', 'noopener,noreferrer');
 });
@@ -5745,6 +5837,7 @@ elements.suggestionsMedia.addEventListener('click', () => {
   void openHomeSuggestions({ ...item, id, homeId: id, kind: 'movie', title: item.name || item.title || 'este filme' }, 'details');
 });
 elements.trailer.addEventListener('click', () => {
+  if (elements.trailer.getAttribute('aria-disabled') === 'true') return;
   const url = elements.trailer.dataset.url;
   if (!url) return;
   window.open(url, '_blank', 'noopener,noreferrer');
