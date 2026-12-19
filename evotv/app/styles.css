@@ -1544,6 +1544,31 @@ body.catalog-page:has(.home-dashboard.is-continue-watching) .home-hero-metrics >
   backdrop-filter: blur(4px);
 }
 
+body.catalog-page .home-dashboard .home-hero-metrics > .metric-certification {
+  box-sizing: border-box;
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  flex: 0 0 36px;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, .78);
+  border-radius: 8px;
+  color: #fff;
+  background: #171717;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1;
+  backdrop-filter: none;
+}
+body.catalog-page .home-dashboard .home-hero-metrics > .metric-certification[data-certification="L"] { background: #2da447; }
+body.catalog-page .home-dashboard .home-hero-metrics > .metric-certification[data-certification="10"] { background: #5da6c2; }
+body.catalog-page .home-dashboard .home-hero-metrics > .metric-certification[data-certification="12"] { background: #f5b52c; }
+body.catalog-page .home-dashboard .home-hero-metrics > .metric-certification[data-certification="14"] { background: #f47721; }
+body.catalog-page .home-dashboard .home-hero-metrics > .metric-certification[data-certification="16"] { background: #e52e32; }
+body.catalog-page .home-dashboard .home-hero-metrics > .metric-certification[data-certification="18"] { background: #171717; }
+
 /* 7) Cards: remove qualquer fundo/borda de "container" e usa sombra
    para o card continuar destacado sobre a imagem */
 body.catalog-page:has(.home-dashboard.is-continue-watching) .home-card-poster {
