@@ -4017,18 +4017,73 @@ function homeBackgroundUrl(item) {
     : firstHomeImage(item.homeReadyPosterUrl, item.poster);
 }
 
+function sampleHomeBackdropLuminance(url) {
+  if (homeBackdropLuminanceCache.has(url)) return Promise.resolve(homeBackdropLuminanceCache.get(url));
+  if (homeBackdropLuminancePending.has(url)) return homeBackdropLuminancePending.get(url);
+  const image = new Image();
+  image.crossOrigin = 'anonymous';
+  const request = new Promise(resolve => {
+    let finished = false;
+    const finish = value => {
+      if (finished) return;
+      finished = true;
+      window.clearTimeout(timer);
+      homeBackdropLuminancePending.delete(url);
+      homeBackdropLuminanceCache.set(url, value);
+      while (homeBackdropLuminanceCache.size > 80) homeBackdropLuminanceCache.delete(homeBackdropLuminanceCache.keys().next().value);
+      resolve(value);
+    };
+    const timer = window.setTimeout(() => finish(null), 7_000);
+    image.addEventListener('load', () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 36; canvas.height = 20;
+        const context = canvas.getContext('2d', { willReadFrequently: true });
+        if (!context) return finish(null);
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+        let total = 0; let count = 0;
+        for (let y = 0; y < 10; y += 1) for (let x = 8; x < 27; x += 1) {
+          const offset = (y * canvas.width + x) * 4;
+          total += pixels[offset] * .2126 + pixels[offset + 1] * .7152 + pixels[offset + 2] * .0722;
+          count += 1;
+        }
+        finish(count ? total / count : null);
+      } catch { finish(null); }
+    }, { once: true });
+    image.addEventListener('error', () => finish(null), { once: true });
+    image.src = url;
+    if (image.complete && image.naturalWidth > 0) queueMicrotask(() => image.dispatchEvent(new Event('load')));
+  });
+  homeBackdropLuminancePending.set(url, request);
+  return request;
+}
+
 function setHomeBackground(item = null) {
   const shell = elements.appScreen;
   if (!shell) return;
   let layer = shell.querySelector(':scope > .home-selection-backdrop');
   const url = homeBackgroundUrl(item);
-  if (!url) { if (layer) layer.hidden = true; return; }
+  if (!url) {
+    if (layer) layer.hidden = true;
+    shell.classList.remove('home-light-backdrop');
+    delete shell.dataset.homeContrastKey;
+    return;
+  }
   if (!layer) {
     layer = document.createElement('div'); layer.className = 'home-selection-backdrop'; layer.hidden = true;
     const image = document.createElement('img'); image.alt = '';
     layer.append(image); shell.prepend(layer);
   }
   const mediaKey = `${item.kind}:${item.homeId || item.id}`;
+  const contrastKey = `${mediaKey}:${state.homeTab}:${url}`;
+  shell.dataset.homeContrastKey = contrastKey;
+  shell.classList.remove('home-light-backdrop');
+  void sampleHomeBackdropLuminance(url).then(luminance => {
+    if (shell.dataset.homeContrastKey !== contrastKey) return;
+    const overlayFactor = state.homeTab === 'continueWatching' ? 1 : .58;
+    shell.classList.toggle('home-light-backdrop', Number.isFinite(luminance) && luminance * overlayFactor >= 132);
+  });
   if (layer.dataset.mediaKey !== mediaKey) {
     layer.hidden = true;
     layer.replaceChildren();
@@ -4844,6 +4899,8 @@ async function homeTmdbAlternative(item, usedUrls, usedKeys, generation) {
 
 // Mantém as imagens decodificadas em memória enquanto o perfil está aberto.
 const homeImageLoads = new Map();
+const homeBackdropLuminanceCache = new Map();
+const homeBackdropLuminancePending = new Map();
 const homeVisualCache = new Map();
 let homeWarmPromise = null;
 
