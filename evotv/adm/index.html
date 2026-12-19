@@ -7,7 +7,7 @@
   <title>EVOTV · Painel Administrativo</title>
   <link rel="icon" type="image/x-icon" href="assets/evotv.ico">
   <link rel="shortcut icon" type="image/x-icon" href="assets/evotv.ico">
-  <link rel="stylesheet" href="styles.css?v=20261218-download-image-frame">
+  <link rel="stylesheet" href="styles.css?v=20261219-access-management-1">
 </head>
 <body>
   <header class="topbar">
@@ -120,6 +120,40 @@
       <div id="iptv-maintenance-results" class="iptv-maintenance-results"></div>
       <button id="iptv-maintenance-more" class="secondary" type="button" hidden>Carregar mais</button>
     </section>
+    <section id="access-management-panel" class="panel module-content" hidden>
+      <div class="editor-heading">
+        <div><h2>Gestão de Acessos</h2><p>Consulte, cadastre e edite logins EVOTV. Veja e encerre sessões válidas por perfil. Logins administrativos não aparecem nesta lista.</p></div>
+        <button id="access-new" class="secondary" type="button">+ Novo login</button>
+      </div>
+      <div class="access-toolbar">
+        <label>Buscar login ou cliente<input id="access-search" type="search" maxlength="120" placeholder="Login, nome ou WhatsApp"></label>
+        <strong id="access-count" class="catalog-total">0 logins</strong>
+      </div>
+      <p id="access-list-status" class="extra-series-status" role="status" aria-live="polite"></p>
+      <p class="access-session-note">Cada perfil aceita até 4 dispositivos cadastrados e apenas 1 sessão ativa. Um quinto dispositivo será recusado. Uma sessão sem saída explícita pode aparecer por até 12 horas após a conexão.</p>
+      <div id="access-list" class="access-list"></div>
+      <section id="access-editor" class="access-editor" hidden aria-labelledby="access-editor-title">
+        <div class="editor-heading"><h3 id="access-editor-title">Novo login</h3><button id="access-cancel" class="secondary" type="button">Fechar</button></div>
+        <form id="access-form">
+          <div class="access-form-grid">
+            <label>Login<input id="access-login" maxlength="64" pattern="[a-zA-Z0-9._-]+" autocomplete="off" required><small>O e-mail Auth será login@evotv.com.br.</small></label>
+            <label>Senha Auth<input id="access-password" type="password" minlength="6" maxlength="128" autocomplete="new-password"><small id="access-password-help">Obrigatória no cadastro; na edição, deixe vazia para manter.</small></label>
+            <label>Nome do cliente<input id="access-name" maxlength="120" required></label>
+            <label>WhatsApp com DDD<input id="access-whatsapp" type="tel" inputmode="tel" maxlength="20" required></label>
+            <label>Data do pagamento<input id="access-payment" type="datetime-local" step="1" required></label>
+            <label>Data de validade<input id="access-validity" type="datetime-local" step="1" required></label>
+            <label>Dia da fatura<input id="access-billing-day" type="number" min="1" max="31" required></label>
+            <label>Tipo de conta<select id="access-account-type"><option value="FREE">FREE</option><option value="BASIC">BASIC</option><option value="STANDARD">STANDARD</option><option value="PREMIUM">PREMIUM</option></select></label>
+            <label>Tipo de bloqueio<input id="access-block-type" type="number" min="0" step="1" value="0" required></label>
+            <label class="access-check"><input id="access-active" type="checkbox" checked><span>Login ativo</span></label>
+            <label class="wide">Mensagem do motivo do bloqueio<textarea id="access-block-message" maxlength="500" rows="2"></textarea></label>
+          </div>
+          <div class="access-profiles-heading"><h4>Perfis</h4><button id="access-add-profile" class="secondary" type="button">+ Adicionar perfil</button></div>
+          <div id="access-profiles" class="access-profiles"></div>
+          <footer class="access-actions"><span id="access-form-status" role="status" aria-live="polite"></span><button id="access-save" type="submit">Cadastrar login</button></footer>
+        </form>
+      </section>
+    </section>
   </main>
   <template id="card-template">
     <article class="news-card">
@@ -152,6 +186,6 @@
       </footer>
     </article>
   </template>
-  <script type="module" src="app.js?v=20261218-static-download-images-2"></script>
+  <script type="module" src="app.js?v=20261219-access-management-1"></script>
 </body>
 </html>

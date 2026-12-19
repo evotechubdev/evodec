@@ -7,6 +7,14 @@ actor EvoAPI {
 
     private static let firebaseAPIKey = "AIzaSyDbSMFXN6pmkqfhtBm3no2bXoAbyT_FoAo"
     private static let loginDomain = "evotv.com.br"
+    private static let deviceIdKey = "evotv.device-id"
+
+    private static func deviceId() -> String {
+        if let saved = UserDefaults.standard.string(forKey: deviceIdKey), UUID(uuidString: saved) != nil { return saved }
+        let generated = UUID().uuidString.lowercased()
+        UserDefaults.standard.set(generated, forKey: deviceIdKey)
+        return generated
+    }
 
     private struct AuthState {
         var login: String
@@ -72,6 +80,7 @@ actor EvoAPI {
                 "profile": profile,
                 "force": true,
                 "pin": pin,
+                "deviceId": Self.deviceId(),
                 "playbackPublicKey": playbackPublicKey,
             ]
         )

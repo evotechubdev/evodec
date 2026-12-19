@@ -10,6 +10,17 @@ export const APP_BACKEND_URL = 'https://multimideas-evo-backend.onrender.com';
 const LOGIN_DOMAIN = 'evotv.com.br';
 const CLIENT_PLATFORM = 'web';
 const REQUEST_TIMEOUT_MS = 30_000;
+const DEVICE_ID_STORAGE_KEY = 'evotv.device-id';
+
+function deviceId() {
+  try {
+    const stored = localStorage.getItem(DEVICE_ID_STORAGE_KEY);
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(stored || '')) return stored;
+    const generated = crypto.randomUUID();
+    localStorage.setItem(DEVICE_ID_STORAGE_KEY, generated);
+    return generated;
+  } catch { return crypto.randomUUID(); }
+}
 
 export class EvoApiError extends Error {
   constructor(message, code = '', status = 0) {
@@ -267,7 +278,7 @@ export class EvoAuthApi {
   }
 
   async selectProfile(auth, profile, pin, playbackPublicKey = '') {
-    const body = { profile, force: true, pin };
+    const body = { profile, force: true, pin, deviceId: deviceId() };
     if (playbackPublicKey) {
       if (typeof playbackPublicKey !== 'string' || playbackPublicKey.length < 300
         || playbackPublicKey.length > 1500 || !/^[A-Za-z0-9+/=]+$/.test(playbackPublicKey)) {
