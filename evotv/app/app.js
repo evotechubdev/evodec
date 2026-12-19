@@ -4042,13 +4042,13 @@ function sampleHomeBackdropLuminance(url) {
         if (!context) return finish(null);
         context.drawImage(image, 0, 0, canvas.width, canvas.height);
         const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
-        let total = 0; let count = 0;
-        for (let y = 0; y < 10; y += 1) for (let x = 8; x < 27; x += 1) {
+        const luminances = [];
+        for (let y = 2; y < 9; y += 1) for (let x = 2; x < 18; x += 1) {
           const offset = (y * canvas.width + x) * 4;
-          total += pixels[offset] * .2126 + pixels[offset + 1] * .7152 + pixels[offset + 2] * .0722;
-          count += 1;
+          luminances.push(pixels[offset] * .2126 + pixels[offset + 1] * .7152 + pixels[offset + 2] * .0722);
         }
-        finish(count ? total / count : null);
+        luminances.sort((a, b) => a - b);
+        finish(luminances.length ? luminances[Math.floor(luminances.length * .7)] : null);
       } catch { finish(null); }
     }, { once: true });
     image.addEventListener('error', () => finish(null), { once: true });
@@ -4082,7 +4082,7 @@ function setHomeBackground(item = null) {
   void sampleHomeBackdropLuminance(url).then(luminance => {
     if (shell.dataset.homeContrastKey !== contrastKey) return;
     const overlayFactor = state.homeTab === 'continueWatching' ? 1 : .58;
-    shell.classList.toggle('home-light-backdrop', Number.isFinite(luminance) && luminance * overlayFactor >= 132);
+    shell.classList.toggle('home-light-backdrop', Number.isFinite(luminance) && luminance * overlayFactor >= 118);
   });
   if (layer.dataset.mediaKey !== mediaKey) {
     layer.hidden = true;
