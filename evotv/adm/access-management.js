@@ -4,6 +4,13 @@ let logins = [];
 let editing = '';
 let profiles = [];
 let requestApi;
+let refreshTimer = 0;
+let refreshTask = null;
+let refreshGeneration = 0;
+
+function sessionOnline(session) {
+  return Boolean(session && Date.parse(session.presence_until || '') > Date.now());
+}
 
 function saoPauloLocal(value) {
   if (!value) return '';
@@ -71,13 +78,14 @@ function renderProfiles() {
       const session = currentLogin?.sessoes?.find(item => item.profile === index + 1);
       const registered = (currentLogin?.dispositivos || []).filter(item => item.profile === index + 1);
       const info = document.createElement('div'); info.className = 'access-session-info';
-      const headline = document.createElement('strong'); headline.textContent = `${registered.length}/4 dispositivos cadastrados · ${session ? '1 sessão ativa' : 'nenhuma sessão ativa'}`;
+      const headline = document.createElement('strong'); headline.textContent = `${registered.length}/4 dispositivos cadastrados · ${sessionOnline(session) ? 'ONLINE' : 'OFFLINE'}`;
       info.append(headline);
       if (session) {
         const id = document.createElement('span'); id.textContent = `ID do dispositivo: ${session.device_id || 'não informado pelo aplicativo'}`;
         const ip = document.createElement('span'); ip.textContent = `IP de rede: ${session.ip_address || 'não registrado'}`;
         const platform = document.createElement('span'); platform.textContent = `Plataforma: ${session.platform || 'não informada'}${session.client_version ? ` · Versão ${session.client_version}` : ''}`;
         const started = document.createElement('span'); started.textContent = `Conectado em: ${session.started_at ? new Date(session.started_at).toLocaleString('pt-BR', { timeZone: SP_TIMEZONE }) : 'não informado'}`;
+        const lastSeen = document.createElement('span'); lastSeen.textContent = `Última presença: ${session.last_seen_at ? new Date(session.last_seen_at).toLocaleString('pt-BR', { timeZone: SP_TIMEZONE }) : 'não informada'}`;
         const expires = document.createElement('span'); expires.textContent = `Sessão válida até: ${session.expires_at ? new Date(session.expires_at).toLocaleString('pt-BR', { timeZone: SP_TIMEZONE }) : 'não informado'}`;
         const agent = document.createElement('span'); agent.textContent = `Navegador/aplicativo: ${session.user_agent || 'não informado'}`;
         const disconnect = document.createElement('button'); disconnect.type = 'button'; disconnect.className = 'danger'; disconnect.textContent = 'Encerrar sessão';
@@ -90,11 +98,11 @@ function renderProfiles() {
             status(`Sessão do perfil ${index + 1} encerrada.`, 'success');
           } catch (error) { status(error.message, 'error'); disconnect.disabled = false; }
         });
-        info.append(id, ip, platform, started, expires, agent, disconnect);
+        info.append(id, ip, platform, started, lastSeen, expires, agent, disconnect);
       }
       for (const device of registered) {
         const card = document.createElement('div'); card.className = 'access-registered-device';
-        const heading = document.createElement('strong'); heading.textContent = `${device.id}${session?.device_id === device.id ? ' · EM USO' : ''}`;
+        const heading = document.createElement('strong'); heading.textContent = `${device.id}${session?.device_id === device.id && sessionOnline(session) ? ' · ONLINE' : ''}`;
         const network = document.createElement('span'); network.textContent = `Último IP: ${device.last_ip || 'não registrado'} · ${device.platform || 'plataforma desconhecida'}`;
         const when = document.createElement('span'); when.textContent = `Cadastrado: ${device.registered_at ? new Date(device.registered_at).toLocaleString('pt-BR', { timeZone: SP_TIMEZONE }) : 'não informado'} · Último acesso: ${device.last_seen_at ? new Date(device.last_seen_at).toLocaleString('pt-BR', { timeZone: SP_TIMEZONE }) : 'não informado'}`;
         const agent = document.createElement('span'); agent.textContent = `Aplicativo: ${device.user_agent || 'não informado'}`;
@@ -141,6 +149,28 @@ function showEditor(item = null) {
   $('#access-editor').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
+function profileOverview(item) {
+  const root = document.createElement('div'); root.className = 'access-profile-overview';
+  for (const [index, profile] of (item.perfis || []).entries()) {
+    const profileNumber = index + 1;
+    const session = (item.sessoes || []).find(entry => entry.profile === profileNumber);
+    const registered = (item.dispositivos || []).filter(entry => entry.profile === profileNumber);
+    const latest = [...registered].sort((a, b) => Date.parse(b.last_seen_at || '') - Date.parse(a.last_seen_at || ''))[0];
+    const online = sessionOnline(session);
+    const card = document.createElement('div'); card.className = `access-profile-summary${online ? ' online' : ''}`;
+    const heading = document.createElement('div'); heading.className = 'access-profile-summary-heading';
+    const name = document.createElement('strong'); name.textContent = `Perfil ${profileNumber}: ${profile.nome || `perfil${profileNumber}`}`;
+    const badge = document.createElement('span'); badge.className = `access-presence${online ? ' online' : ''}`; badge.textContent = online ? 'ONLINE' : 'OFFLINE';
+    heading.append(name, badge);
+    const count = document.createElement('small'); count.textContent = `${registered.length}/4 dispositivos cadastrados`;
+    const id = document.createElement('small'); id.textContent = `Dispositivo: ${session?.device_id || latest?.id || 'nenhum cadastrado'}`;
+    const ip = document.createElement('small'); ip.textContent = `${online ? 'IP atual' : 'Último IP'}: ${session?.ip_address || latest?.last_ip || 'não registrado'}`;
+    const seen = document.createElement('small'); seen.textContent = `${session?.last_seen_at ? 'Última presença' : 'Última entrada'}: ${session?.last_seen_at || latest?.last_seen_at ? new Date(session?.last_seen_at || latest?.last_seen_at).toLocaleString('pt-BR', { timeZone: SP_TIMEZONE }) : 'não informada'}`;
+    card.append(heading, count, id, ip, seen); root.append(card);
+  }
+  return root;
+}
+
 function renderList() {
   const query = $('#access-search').value.trim().toLocaleLowerCase('pt-BR');
   const filtered = logins.filter(item => `${item.login} ${item.nome} ${item.whatsapp}`.toLocaleLowerCase('pt-BR').includes(query));
@@ -157,27 +187,58 @@ function renderList() {
     const phone = document.createElement('small'); phone.textContent = item.whatsapp;
     const deviceIds = new Set((item.dispositivos || []).map(device => device.id));
     const devices = document.createElement('small'); devices.className = 'access-device-count';
-    devices.textContent = `${deviceIds.size} dispositivo${deviceIds.size === 1 ? '' : 's'} cadastrado${deviceIds.size === 1 ? '' : 's'} · ${(item.sessoes || []).length} perfil${item.sessoes?.length === 1 ? '' : 's'} em uso`;
+    const onlineCount = (item.sessoes || []).filter(sessionOnline).length;
+    devices.textContent = `${deviceIds.size} dispositivo${deviceIds.size === 1 ? '' : 's'} cadastrado${deviceIds.size === 1 ? '' : 's'} · ${onlineCount} perfil${onlineCount === 1 ? '' : 's'} online`;
     client.append(name, phone, devices);
     const validity = document.createElement('span'); validity.textContent = item.data_validade
       ? new Date(item.data_validade).toLocaleDateString('pt-BR', { timeZone: SP_TIMEZONE }) : 'Sem validade';
     const account = document.createElement('div');
     const type = document.createElement('strong'); type.textContent = item.tipo_conta;
     const badge = document.createElement('small'); badge.className = `access-badge${item.status_ativo ? '' : ' inactive'}`;
-    badge.textContent = item.status_ativo ? 'Ativo' : 'Inativo'; account.append(type, badge);
+    badge.textContent = item.status_ativo ? 'Conta ativa' : 'Conta inativa';
+    const presence = document.createElement('small'); presence.className = `access-presence${onlineCount ? ' online' : ''}`;
+    presence.textContent = onlineCount ? 'ONLINE' : 'OFFLINE';
+    account.append(type, badge, presence);
     const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'secondary'; edit.textContent = 'Editar';
     edit.addEventListener('click', () => showEditor(item));
-    row.append(login, client, validity, account, edit); root.append(row);
+    row.append(login, client, validity, account, edit, profileOverview(item)); root.append(row);
   }
   if (!filtered.length) $('#access-list-status').textContent = logins.length ? 'Nenhum login corresponde à busca.' : 'Nenhum login cadastrado.';
   else $('#access-list-status').textContent = '';
 }
 
-async function refreshList() {
-  $('#access-list-status').textContent = 'Carregando logins…';
-  const data = await requestApi('/api/admin/logins');
-  logins = Array.isArray(data.logins) ? data.logins : [];
-  renderList();
+async function refreshList({ silent = false } = {}) {
+  if (refreshTask) {
+    if (silent) return refreshTask;
+    await refreshTask.catch(() => {});
+  }
+  const generation = refreshGeneration;
+  if (!silent) $('#access-list-status').textContent = 'Carregando logins…';
+  const task = (async () => {
+    try {
+      const data = await requestApi('/api/admin/logins');
+      if (generation !== refreshGeneration) return;
+      logins = Array.isArray(data.logins) ? data.logins : [];
+      renderList();
+      if (editing && !$('#access-editor').hidden && !$('#access-form').contains(document.activeElement)) {
+        collectProfiles(); renderProfiles();
+      }
+      $('#access-refresh-status').textContent = `Estado atualizado às ${new Date().toLocaleTimeString('pt-BR', { timeZone: SP_TIMEZONE })}. Atualização automática a cada 10 segundos.`;
+    } catch (error) {
+      if (generation === refreshGeneration) {
+        renderList();
+        $('#access-refresh-status').textContent = `Falha na atualização automática: ${error.message}`;
+      }
+      if (!silent) throw error;
+    }
+  })();
+  refreshTask = task;
+  try { await task; } finally { if (refreshTask === task) refreshTask = null; }
+}
+
+export function pauseAccessManagement() {
+  window.clearInterval(refreshTimer); refreshTimer = 0;
+  refreshGeneration++;
 }
 
 export function setupAccessManagement(request) {
@@ -185,6 +246,9 @@ export function setupAccessManagement(request) {
   $('#access-new').addEventListener('click', () => showEditor());
   $('#access-cancel').addEventListener('click', () => { $('#access-editor').hidden = true; status(); });
   $('#access-search').addEventListener('input', renderList);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && !$('#access-management-panel').hidden) void refreshList({ silent: true });
+  });
   $('#access-add-profile').addEventListener('click', () => {
     collectProfiles();
     if (profiles.length < 7) { profiles.push({ nome: '', pin: '1234', avatar_url: '' }); renderProfiles(); }
@@ -218,13 +282,19 @@ export async function loadAccessManagement() {
   $('#page-title').textContent = 'Gestão de Acessos';
   $('#access-management-panel').hidden = false;
   await refreshList();
+  window.clearInterval(refreshTimer);
+  refreshTimer = window.setInterval(() => {
+    if (!$('#access-management-panel').hidden && document.visibilityState === 'visible') void refreshList({ silent: true });
+  }, 10_000);
 }
 
 export function resetAccessManagement() {
+  pauseAccessManagement();
   logins = []; editing = ''; profiles = [];
   $('#access-search').value = '';
   $('#access-list').replaceChildren();
   $('#access-editor').hidden = true;
   $('#access-list-status').textContent = '';
+  $('#access-refresh-status').textContent = '';
   status();
 }

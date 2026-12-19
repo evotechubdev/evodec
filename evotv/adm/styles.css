@@ -116,6 +116,14 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .access-row .access-device-count { color: #8cecff; }
 .access-session-note { margin: 0 0 12px !important; color: #8e9aac !important; font-size: 11px; }
 .access-row button { min-height: 34px; padding: 5px 10px; font-size: 11px; }
+.access-profile-overview { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; padding-top: 10px; border-top: 1px solid #ffffff1a; }
+.access-profile-summary { display: grid; gap: 4px; min-width: 0; padding: 10px; border: 1px solid #ffffff1b; border-radius: 8px; background: #0a1019; }
+.access-profile-summary.online { border-color: #27b56d66; background: #0a1c17; }
+.access-profile-summary-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.access-profile-summary-heading strong { overflow-wrap: anywhere; font-size: 12px; }
+.access-profile-summary small { overflow-wrap: anywhere; color: #9eabba; font-size: 10px; }
+.access-presence { display: inline-block !important; width: max-content; margin-top: 5px; padding: 3px 7px; border-radius: 999px; color: #cbd5e1 !important; background: #303745; font-size: 10px !important; font-weight: 850; }
+.access-presence.online { color: #86efac !important; background: #12422e; }
 .access-badge { width: max-content; padding: 5px 9px; border-radius: 999px; background: #12422e; color: #86efac !important; font-weight: 800; }
 .access-badge.inactive { background: #4a1e29; color: #ffb3bf !important; }
 .access-editor { margin-top: 28px; padding: 20px; border: 1px solid #25d8ff44; border-radius: 14px; background: #08121e; }

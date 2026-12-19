@@ -1,5 +1,5 @@
 import { importSeriesBatchViaRelay, relayHealth } from './dramafren-import.js?v=20261204-synopsis-text';
-import { setupAccessManagement, loadAccessManagement, resetAccessManagement } from './access-management.js?v=20261219-1';
+import { setupAccessManagement, loadAccessManagement, pauseAccessManagement, resetAccessManagement } from './access-management.js?v=20261219-4';
 
 const FIREBASE_API_KEY = 'AIzaSyDbSMFXN6pmkqfhtBm3no2bXoAbyT_FoAo';
 const LOGIN_DOMAIN = 'evotv.com.br';
@@ -15,6 +15,10 @@ const BACKEND_JOB_PREFIX = 'backend:';
 const MODULE_LOADERS = { 'home-news': loadNewsModule, 'extra-reelshort': loadReelShortModule, 'extra-series': loadExtraSeriesModule, 'extra-movies': loadExtraMoviesModule, 'site-downloads': loadDownloadsModule, 'iptv-maintenance': loadIptvMaintenanceModule, 'access-management': async () => { hideModulePanels(); await loadAccessManagement(); } };
 const $ = selector => document.querySelector(selector);
 let token = '';
+let refreshToken = '';
+let tokenExpiresAt = 0;
+let tokenRefreshTask = null;
+let authGeneration = 0;
 let items = [];
 let modules = [];
 let uploads = 0;
@@ -71,8 +75,31 @@ function loginEmail(value) {
   const login = String(value || '').trim().toLowerCase().replace(new RegExp(`${suffix.replace('.', '\\.')}$`, 'i'), '');
   return login ? `${login}${suffix}` : '';
 }
+async function currentAdminToken() {
+  if (!token) throw new Error('Sessão administrativa expirada. Entre novamente.');
+  if (Date.now() < tokenExpiresAt - 60_000) return token;
+  if (!refreshToken) throw new Error('Sessão administrativa expirada. Entre novamente.');
+  if (!tokenRefreshTask) {
+    const generation = authGeneration;
+    tokenRefreshTask = (async () => {
+      const response = await fetch(`https://securetoken.googleapis.com/v1/token?key=${FIREBASE_API_KEY}`, {
+        method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refreshToken }),
+      });
+      const auth = await response.json().catch(() => ({}));
+      if (!response.ok || !auth.id_token || !auth.refresh_token) throw new Error('Não foi possível renovar a sessão administrativa. Entre novamente.');
+      if (generation !== authGeneration) throw new Error('A sessão administrativa foi encerrada.');
+      token = auth.id_token;
+      refreshToken = auth.refresh_token;
+      tokenExpiresAt = Date.now() + (Number(auth.expires_in) || 3600) * 1000;
+      return token;
+    })().finally(() => { tokenRefreshTask = null; });
+  }
+  return tokenRefreshTask;
+}
 async function request(path, options = {}) {
-  const response = await fetch(`${BACKEND}${path}`, { ...options, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...(options.headers || {}) } });
+  const currentToken = await currentAdminToken();
+  const response = await fetch(`${BACKEND}${path}`, { ...options, headers: { authorization: `Bearer ${currentToken}`, 'content-type': 'application/json', ...(options.headers || {}) } });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || 'Não foi possível concluir a operação.');
   return data;
@@ -219,6 +246,7 @@ async function loadNewsModule() {
   render();
 }
 function hideModulePanels() {
+  pauseAccessManagement();
   $('#admin-home').hidden = true;
   $('#news-editor-panel').hidden = true;
   $('#reelshort-panel').hidden = true;
@@ -1088,12 +1116,15 @@ $('#login-form').addEventListener('submit', async event => {
     const auth = await response.json();
     if (!response.ok) throw new Error('Login, senha ou autorização administrativa inválidos.');
     token = auth.idToken;
+    refreshToken = auth.refreshToken || '';
+    tokenExpiresAt = Date.now() + (Number(auth.expiresIn) || 3600) * 1000;
+    authGeneration++;
     const access = await request('/api/admin/modules'); modules = Array.isArray(access.modules) ? access.modules : [];
     const home = document.createElement('option'); home.value = ''; home.textContent = 'Home';
     const select = $('#module-select'); select.replaceChildren(home, ...modules.map(module => { const option = document.createElement('option'); option.value = module.id; option.textContent = module.name; return option; }));
     document.body.classList.add('authenticated'); $('#login-panel').hidden = true; $('#module-navigation').hidden = false; $('#logout').hidden = false;
     await openModule('');
-  } catch (error) { token = ''; modules = []; clearCredentials(); alert(error.message); }
+  } catch (error) { token = ''; refreshToken = ''; tokenExpiresAt = 0; modules = []; clearCredentials(); alert(error.message); }
   finally { button.disabled = false; button.textContent = 'Entrar'; }
 });
 $('#module-select').addEventListener('change', event => openModule(event.target.value).catch(error => alert(error.message)));
@@ -1202,5 +1233,6 @@ $('#import-reelshort').addEventListener('click', async () => {
 $('#logout').addEventListener('click', async () => {
   await cancelActiveImport({ quiet: true });
   resetAccessManagement();
+  authGeneration++; refreshToken = ''; tokenExpiresAt = 0;
   token = ''; items = []; downloads = []; modules = []; reelShortCatalog = []; extraSeriesPreview = null; extraSeriesDraft.clear(); extraSeriesMaintenance.clear(); extraSeriesDurations.clear(); extraMoviePreview = null; currentImportJob = ''; document.body.classList.remove('authenticated'); hideModulePanels(); $('#module-navigation').hidden = true; $('#module-select').replaceChildren(new Option('Home', '')); $('#logout').hidden = true; $('#login-panel').hidden = false; $('#page-title').textContent = 'Home'; $('#reelshort-search').value = ''; $('#reelshort-category-filter').value = ''; $('#extra-series-tmdb').value = ''; $('#extra-series-preview').hidden = true; $('#extra-series-episodes').replaceChildren(); $('#extra-series-catalog').replaceChildren(); $('#extra-movies-tmdb').value = ''; $('#extra-movies-preview').hidden = true; $('#extra-movies-catalog').replaceChildren(); extraSeriesStatus(''); extraMovieStatus(''); clearCredentials(); preventSilentCredentialAccess(); message();
 });

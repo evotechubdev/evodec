@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src 'self' https://identitytoolkit.googleapis.com https://multimideas-evo-backend.onrender.com https://evotv-dramafren-relay.evotechubdev.workers.dev; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://multimideas-evo-backend.onrender.com https://evotv-dramafren-relay.evotechubdev.workers.dev; object-src 'none'; base-uri 'none'; form-action 'self'">
   <title>EVOTV · Painel Administrativo</title>
   <link rel="icon" type="image/x-icon" href="assets/evotv.ico">
   <link rel="shortcut icon" type="image/x-icon" href="assets/evotv.ico">
-  <link rel="stylesheet" href="styles.css?v=20261219-access-management-1">
+  <link rel="stylesheet" href="styles.css?v=20261219-access-presence-3">
 </head>
 <body>
   <header class="topbar">
@@ -130,7 +130,8 @@
         <strong id="access-count" class="catalog-total">0 logins</strong>
       </div>
       <p id="access-list-status" class="extra-series-status" role="status" aria-live="polite"></p>
-      <p class="access-session-note">Cada perfil aceita até 4 dispositivos cadastrados e apenas 1 sessão ativa. Um quinto dispositivo será recusado. Uma sessão sem saída explícita pode aparecer por até 12 horas após a conexão.</p>
+      <p id="access-refresh-status" class="access-session-note" role="status" aria-live="polite"></p>
+      <p class="access-session-note">Cada perfil aceita até 4 dispositivos cadastrados e apenas 1 sessão por vez. O estado Online/Offline é atualizado automaticamente a cada 10 segundos.</p>
       <div id="access-list" class="access-list"></div>
       <section id="access-editor" class="access-editor" hidden aria-labelledby="access-editor-title">
         <div class="editor-heading"><h3 id="access-editor-title">Novo login</h3><button id="access-cancel" class="secondary" type="button">Fechar</button></div>
@@ -186,6 +187,6 @@
       </footer>
     </article>
   </template>
-  <script type="module" src="app.js?v=20261219-access-management-1"></script>
+  <script type="module" src="app.js?v=20261219-access-presence-4"></script>
 </body>
 </html>

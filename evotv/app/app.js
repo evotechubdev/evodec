@@ -3913,6 +3913,7 @@ function updateSessionUi() {
 function startSessionWatcher(delay = 0) {
   stopSessionWatcher();
   if (!state.auth || !state.session) return;
+  startProfileHeartbeat();
   const auth = state.auth;
   const session = state.session;
   const connect = () => {
@@ -3935,12 +3936,33 @@ function startSessionWatcher(delay = 0) {
   else connect();
 }
 
+let profileHeartbeatTimer = 0;
+let profileHeartbeatSession = null;
+function stopProfileHeartbeat() {
+  window.clearTimeout(profileHeartbeatTimer);
+  profileHeartbeatTimer = 0;
+  profileHeartbeatSession = null;
+}
+function startProfileHeartbeat() {
+  if (!state.auth || !state.session || profileHeartbeatSession === state.session) return;
+  stopProfileHeartbeat();
+  const auth = state.auth, session = state.session;
+  profileHeartbeatSession = session;
+  const send = async () => {
+    if (state.auth !== auth || state.session !== session) return;
+    await api.heartbeatSession(auth, session).catch(() => {});
+    if (state.auth === auth && state.session === session) profileHeartbeatTimer = window.setTimeout(send, 20_000);
+  };
+  profileHeartbeatTimer = window.setTimeout(send, 20_000);
+}
+
 function stopSessionWatcher() {
   state.sessionWatcher?.abort(); state.sessionWatcher = null;
   window.clearTimeout(state.sessionWatcherRetry); state.sessionWatcherRetry = 0;
 }
 
 function endLocalProfile() {
+  stopProfileHeartbeat();
   stopSessionWatcher();
   stopHomeCarousel(); state.homeLoadGeneration += 1; state.homeSelectionRequest += 1; state.homeData = null; state.homeSelection = null;
   homeWarmPromise = null;

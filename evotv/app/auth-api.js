@@ -390,6 +390,13 @@ export class EvoAuthApi {
     } catch { /* limpeza de melhor esforço */ }
   }
 
+  async heartbeatSession(auth, session) {
+    if (!auth || !session?.sessionToken) return;
+    await this.backend('/api/session/heartbeat', auth, {
+      method: 'POST', headers: sessionHeaders(session), body: '{}',
+    });
+  }
+
   async watchSession(auth, session, signal) {
     const token = await this.currentToken(auth);
     const response = await fetch(`${APP_BACKEND_URL}/api/session/events`, {
