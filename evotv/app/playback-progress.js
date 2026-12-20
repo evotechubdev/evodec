@@ -90,7 +90,31 @@ export class PlaybackProgress {
     return /^(movie|series):[a-z0-9._-]{1,128}$/i.test(key)
       && Number.isFinite(Number(item?.position || 0)) && Number(item?.position || 0) >= 0
       && Number.isFinite(Number(item?.duration || 0)) && Number(item?.duration || 0) >= 0
-      && Number.isFinite(Number(item?.updatedAt)) && Number(item.updatedAt) > 0;
+      && Number.isFinite(Number(item?.updatedAt)) && Number(item.updatedAt) > 0
+      && Number(item.updatedAt) <= Date.now() + 300_000;
+  }
+
+  continueItems() {
+    return Object.entries(this.all()).filter(([key, item]) => {
+      if (!this.validEntry(key, item) || item.deleted === true) return false;
+      const position = cleanNumber(item.position), duration = cleanNumber(item.duration);
+      return (position >= 3 && (duration <= 0 || (position / duration < .95 && duration - position > 45)))
+        || (cleanNumber(item.homeCountedAt) > 0 && duration <= 0);
+    }).sort((left, right) => cleanNumber(right[1].updatedAt) - cleanNumber(left[1].updatedAt))
+      .slice(0, 5).map(([key, item]) => {
+        const separator = key.indexOf(':');
+        const kind = key.slice(0, separator), id = key.slice(separator + 1);
+        const homeId = String(item.homeId || id);
+        if (!/^\d{1,20}$/.test(homeId) && !(kind === 'series' && /^tmdb-\d{1,20}$/.test(homeId))) return null;
+        return {
+          kind, id, homeId, title: String(item.homeTitle || item.title || '').slice(0, 160),
+          episodeTitle: kind === 'series' ? String(item.title || '').slice(0, 160) : '',
+          poster: String(item.poster || '').slice(0, 512), position: cleanNumber(item.position),
+          duration: cleanNumber(item.duration), updatedAt: cleanNumber(item.updatedAt),
+          profilePlays: cleanNumber(item.profilePlays), source: String(item.source || kind),
+          extraSeries: /^tmdb-\d{1,20}$/.test(homeId), localFallback: true,
+        };
+      }).filter(Boolean);
   }
 
   toEntries(items, detailKeys = new Set()) {
@@ -118,14 +142,24 @@ export class PlaybackProgress {
   }
 
   async syncRemote() {
-    if (!this.storageKey) return false;
-    // Home/Continue Watching is loaded from the backend. An old browser
-    // snapshot must never be uploaded when a profile is opened or used as a
-    // fallback for another device.
-    this.pendingRemote.clear();
-    this.pendingPlayed.clear();
-    try { this.storage.removeItem(this.storageKey); } catch {}
-    return true;
+    if (!this.storageKey || !this.remote?.sync) return false;
+    const storageKey = this.storageKey, generation = this.remoteGeneration;
+    const local = this.all();
+    const entries = this.toEntries(local, new Set(Object.keys(local))).slice(0, 500);
+    try {
+      const response = await this.remote.sync(entries, []);
+      if (generation !== this.remoteGeneration || storageKey !== this.storageKey) return false;
+      const remoteItems = response?.items && typeof response.items === 'object' ? response.items : {};
+      const merged = { ...local };
+      for (const [key, item] of Object.entries(remoteItems)) {
+        if (!merged[key] || cleanNumber(item?.updatedAt) >= cleanNumber(merged[key]?.updatedAt)) {
+          merged[key] = { ...item, syncPending: false };
+        }
+      }
+      for (const [key, item] of this.pendingRemote) merged[key] = item;
+      this.storage?.setItem(storageKey, JSON.stringify({ version: 2, items: merged }));
+      return true;
+    } catch { return false; }
   }
 
   async flushRemote() {

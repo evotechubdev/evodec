@@ -8,6 +8,7 @@ const CACHE = self.EVOTV_PWA_RELEASE.cacheId;
 // Refresh the shell for backend-shared profile photos.
 // Refresh the shell for TMDB ratings, credits and cast.
 // Refresh the shell for Home image loading and profile photos.
+// Refresh the shell for persistent Continue Assistindo history.
 const APP_SHELL = [
   './',
   './index.html',

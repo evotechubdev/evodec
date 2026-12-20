@@ -5199,11 +5199,12 @@ async function enterHomeView(force = false) {
     const idToken = await api.currentToken(state.auth);
     const [metrics, continuing, news] = await Promise.all([
       api.homeData(state.auth, state.session).catch(() => ({})),
-      api.playbackContinue(state.auth, state.session).catch(() => ({ items: [] })),
+      api.playbackContinue(state.auth, state.session).catch(() => null),
       api.news(state.auth, state.session).catch(() => ({ items: [] })),
     ]);
     if (generation !== state.homeLoadGeneration || state.activeSection !== 'home' || !state.session) return;
-    const continuingRows = uniqueContinueWatching(continuing.items);
+    const remoteContinue = Array.isArray(continuing?.items) ? continuing.items : [];
+    const continuingRows = uniqueContinueWatching(remoteContinue.length ? remoteContinue : playbackProgress.continueItems());
     const movieMetricRows = [...(metrics.movies || []), ...(metrics.topRatedMovies || []),
       ...continuingRows.filter(item => item.kind !== 'series').map(item => ({ id: item.homeId || item.id }))];
     const seriesMetricRows = [...(metrics.series || []), ...(metrics.topRatedSeries || []),
@@ -5232,7 +5233,8 @@ async function enterHomeView(force = false) {
       const catalog = catalogByKey.get(`${kind}:${homeId}`) || {};
       return {
         ...catalog, id: String(raw.id || ''), homeId, kind, source: String(raw.source || kind),
-        maintenance: raw.maintenance === true || catalog.maintenance === true,
+        maintenance: raw.maintenance === true || catalog.maintenance === true
+          || (raw.localFallback === true && !catalog.id && raw.extraSeries !== true),
         extraSeries: raw.extraSeries === true || catalog.extraSeries === true,
         title: String(catalog.title || raw.title || raw.episodeTitle || ''), episodeTitle: String(raw.episodeTitle || ''),
         poster: kind === 'series' && seriesArtworkAlias(catalog.title || raw.title) === 'sea-of-love'
