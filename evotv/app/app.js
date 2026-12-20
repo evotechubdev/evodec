@@ -4779,6 +4779,7 @@ async function openHomeItem(item, { autoplay = true } = {}) {
     }
   } else {
     openItem(selected);
+    if (item.continueWatching && autoplay) moviePlaybackAction.hidden = true;
     if (autoplay && !item.maintenance) void tryCandidate();
   }
 }
