@@ -7,7 +7,7 @@
   <title>EVOTV · Painel Administrativo</title>
   <link rel="icon" type="image/x-icon" href="assets/evotv.ico">
   <link rel="shortcut icon" type="image/x-icon" href="assets/evotv.ico">
-  <link rel="stylesheet" href="styles.css?v=20261219-device-presence-3">
+  <link rel="stylesheet" href="styles.css?v=20261219-access-dashboard-6">
 </head>
 <body>
   <header class="topbar">
@@ -125,6 +125,25 @@
         <div><h2>Gestão de Acessos</h2><p>Consulte, cadastre e edite logins EVOTV. Veja e encerre sessões válidas por perfil. Logins administrativos não aparecem nesta lista.</p></div>
         <button id="access-new" class="secondary" type="button">+ Novo login</button>
       </div>
+      <div class="access-dashboard" aria-label="Dashboard de acessos">
+        <div class="access-dashboard-kpis">
+          <article class="access-kpi access-kpi-live"><span>LOGADOS AGORA</span><strong id="access-kpi-online-logins">0</strong><small>logins com perfil online</small></article>
+          <article class="access-kpi"><span>TOTAL DE DISPOSITIVOS</span><strong id="access-kpi-devices">0</strong><small>cadastros nos perfis</small></article>
+          <article class="access-kpi"><span>TOTAL DE LOGINS</span><strong id="access-kpi-logins">0</strong><small>contas gerenciadas</small></article>
+          <article class="access-kpi"><span>TOTAL DE PERFIS</span><strong id="access-kpi-profiles">0</strong><small id="access-kpi-profiles-online">0 online agora</small></article>
+        </div>
+        <div class="access-dashboard-charts">
+          <section class="access-chart-panel" aria-labelledby="access-device-chart-title">
+            <div class="access-chart-heading"><h3 id="access-device-chart-title">Dispositivos por presença</h3><small>Um aparelho conta em cada perfil em que foi cadastrado.</small></div>
+            <div class="access-donut-layout"><div id="access-device-donut" class="access-donut" role="img" aria-label="Nenhum dispositivo cadastrado"><div><strong id="access-donut-value">0</strong><small>ONLINE</small></div></div><div class="access-chart-legend"><span><i class="online"></i>Online <strong id="access-device-online">0</strong></span><span><i class="offline"></i>Offline <strong id="access-device-offline">0</strong></span></div></div>
+          </section>
+          <section class="access-chart-panel" aria-labelledby="access-account-chart-title">
+            <div class="access-chart-heading"><h3 id="access-account-chart-title">Atividade por tipo de conta</h3><small>Logins online e offline neste momento.</small></div>
+            <div id="access-account-chart" class="access-account-chart"></div>
+            <div class="access-bar-legend"><span><i class="online"></i>Online</span><span><i class="offline"></i>Offline</span></div>
+          </section>
+        </div>
+      </div>
       <div class="access-toolbar">
         <label>Buscar login ou cliente<input id="access-search" type="search" maxlength="120" placeholder="Login, nome ou WhatsApp"></label>
         <strong id="access-count" class="catalog-total">0 logins</strong>
@@ -133,12 +152,22 @@
       <p id="access-refresh-status" class="access-session-note" role="status" aria-live="polite"></p>
       <p class="access-session-note">Cada perfil aceita até 4 dispositivos cadastrados e apenas 1 sessão por vez. O estado Online/Offline é atualizado automaticamente a cada 10 segundos.</p>
       <div id="access-list" class="access-list"></div>
+      <section id="access-parental-editor" class="access-parental-editor" hidden aria-labelledby="access-parental-title">
+        <div class="editor-heading"><div><h3 id="access-parental-title">Controle parental</h3><p>Defina o acesso a conteúdo adulto de cada perfil. O PIN parental é separado do PIN de entrada do perfil.</p></div><button id="access-parental-close" class="secondary" type="button">Fechar</button></div>
+        <form id="access-parental-form">
+          <div id="access-parental-profiles" class="access-parental-profiles"></div>
+          <label id="access-parental-pin-label">Novo PIN parental (4 a 8 números)<input id="access-parental-pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" minlength="4" maxlength="8" autocomplete="new-password"></label>
+          <p class="access-session-note">Salvar encerra as sessões dos perfis para aplicar as novas permissões.</p>
+          <footer class="access-actions"><span id="access-parental-status" role="status" aria-live="polite"></span><button id="access-parental-save" type="submit">Salvar controle parental</button></footer>
+        </form>
+      </section>
       <section id="access-editor" class="access-editor" hidden aria-labelledby="access-editor-title">
         <div class="editor-heading"><h3 id="access-editor-title">Novo login</h3><button id="access-cancel" class="secondary" type="button">Fechar</button></div>
         <form id="access-form">
           <div class="access-form-grid">
             <label>Login<input id="access-login" maxlength="64" pattern="[a-zA-Z0-9._-]+" autocomplete="off" required><small>O e-mail Auth será login@evotv.com.br.</small></label>
-            <label>Senha Auth<input id="access-password" type="password" minlength="6" maxlength="128" autocomplete="new-password"><small id="access-password-help">Obrigatória no cadastro; na edição, deixe vazia para manter.</small></label>
+            <label>Senha do login<input id="access-password" type="password" minlength="6" maxlength="128" autocomplete="new-password"><small id="access-password-help">Obrigatória no cadastro; na edição, deixe vazia para manter.</small></label>
+            <label>Confirmar senha<input id="access-password-confirm" type="password" minlength="6" maxlength="128" autocomplete="new-password"><small>Repita a senha nova para evitar erros de digitação.</small></label>
             <label>Nome do cliente<input id="access-name" maxlength="120" required></label>
             <label>WhatsApp com DDD<input id="access-whatsapp" type="tel" inputmode="tel" maxlength="20" required></label>
             <label>Data do pagamento<input id="access-payment" type="datetime-local" step="1" required></label>
@@ -187,6 +216,6 @@
       </footer>
     </article>
   </template>
-  <script type="module" src="app.js?v=20261219-device-presence-3"></script>
+  <script type="module" src="app.js?v=20261219-access-dashboard-6"></script>
 </body>
 </html>

@@ -63,6 +63,7 @@ export class EvoAuthApi {
       idToken: requiredText(data, 'idToken'),
       refreshToken: requiredText(data, 'refreshToken'),
       expiresAt: Date.now() + Math.max(integer(data.expiresIn, 3600) - 60, 1) * 1000,
+      loginExpiresAt: Date.now() + 12 * 60 * 60 * 1000,
     };
   }
 
@@ -465,6 +466,9 @@ export class EvoAuthApi {
 
   async currentToken(auth) {
     if (!auth?.refreshToken) throw new EvoApiError('Faça login novamente.');
+    if (auth.loginExpiresAt && Date.now() >= auth.loginExpiresAt) {
+      throw new EvoApiError('Sua sessão de 12 horas terminou. Faça login novamente.', 'LOGIN_EXPIRED', 401);
+    }
     if (auth.idToken && Date.now() < auth.expiresAt) return auth.idToken;
     const response = await fetchWithTimeout(FIREBASE_REFRESH_URL, {
       method: 'POST',

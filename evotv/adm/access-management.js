@@ -4,6 +4,9 @@ let logins = [];
 let editing = '';
 let profiles = [];
 let requestApi;
+let uploadAvatarImage;
+let avatarUploads = 0;
+let parentalEdit = null;
 let refreshTimer = 0;
 let refreshTask = null;
 let refreshGeneration = 0;
@@ -65,9 +68,10 @@ function renderProfiles() {
     const row = document.createElement('div'); row.className = 'access-profile';
     const number = document.createElement('strong'); number.textContent = String(index + 1);
     for (const [label, field, type, max] of [
-      ['Nome', 'name', 'text', 60], ['PIN', 'pin', 'text', 128], ['URL do avatar (opcional)', 'avatar', 'url', 1000],
+      ['Nome', 'name', 'text', 60], ['PIN de entrada', 'pin', 'password', 128], ['URL da foto (i.ibb.co)', 'avatar', 'url', 1000],
     ]) {
       const wrapper = document.createElement('label'); wrapper.textContent = label;
+      if (field === 'pin') wrapper.className = 'access-profile-pin-field';
       const input = document.createElement('input'); input.type = type; input.maxLength = max;
       input.dataset[`profile${field[0].toUpperCase()}${field.slice(1)}`] = '';
       input.value = profile[field === 'name' ? 'nome' : field === 'pin' ? 'pin' : 'avatar_url'] || '';
@@ -75,10 +79,48 @@ function renderProfiles() {
       if (field === 'pin') input.minLength = 4;
       wrapper.append(input); row.append(wrapper);
     }
+    const pinInput = row.querySelector('[data-profile-pin]');
+    const revealPin = document.createElement('button'); revealPin.type = 'button'; revealPin.className = 'secondary'; revealPin.textContent = 'Mostrar PIN';
+    revealPin.addEventListener('click', () => {
+      pinInput.type = pinInput.type === 'password' ? 'text' : 'password';
+      revealPin.textContent = pinInput.type === 'password' ? 'Mostrar PIN' : 'Ocultar PIN';
+    });
+    pinInput.parentElement.append(revealPin);
+    const avatarInput = row.querySelector('[data-profile-avatar]');
+    const photo = document.createElement('div'); photo.className = 'access-profile-photo';
+    const preview = document.createElement('img'); preview.className = 'access-avatar-preview'; preview.alt = `Foto do perfil ${index + 1}`;
+    const updatePreview = () => {
+      const url = avatarInput.value.trim();
+      preview.hidden = !/^https:\/\//i.test(url);
+      if (preview.hidden) preview.removeAttribute('src'); else preview.src = url;
+    };
+    avatarInput.addEventListener('input', updatePreview); updatePreview();
+    const fileLabel = document.createElement('label'); fileLabel.textContent = 'Enviar foto do perfil';
+    const file = document.createElement('input'); file.type = 'file'; file.accept = 'image/jpeg,image/png,image/webp';
+    fileLabel.append(file);
+    const uploadStatus = document.createElement('small'); uploadStatus.textContent = 'JPEG, PNG ou WebP. A foto será ajustada para o perfil.';
+    file.addEventListener('change', async () => {
+      const selected = file.files?.[0];
+      if (!selected) return;
+      avatarUploads++; file.disabled = true; $('#access-save').disabled = true;
+      uploadStatus.textContent = 'Enviando foto…';
+      try {
+        avatarInput.value = await uploadAvatarImage(selected);
+        updatePreview();
+        uploadStatus.textContent = 'Foto enviada. Clique em Salvar alterações para aplicar ao perfil.';
+      } catch (error) { uploadStatus.textContent = error.message; }
+      finally {
+        avatarUploads--; file.disabled = false; file.value = '';
+        $('#access-save').disabled = avatarUploads > 0;
+      }
+    });
+    const clearPhoto = document.createElement('button'); clearPhoto.type = 'button'; clearPhoto.className = 'secondary'; clearPhoto.textContent = 'Remover foto';
+    clearPhoto.addEventListener('click', () => { avatarInput.value = ''; updatePreview(); uploadStatus.textContent = 'Foto removida. Salve o login para aplicar.'; });
+    photo.append(preview, fileLabel, uploadStatus, clearPhoto);
     const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'secondary'; remove.textContent = 'Remover';
     remove.disabled = profiles.length === 1;
     remove.addEventListener('click', () => { collectProfiles(); profiles.splice(index, 1); renderProfiles(); });
-    row.prepend(number); row.append(remove);
+    row.prepend(number); row.append(remove, photo);
     if (editing) {
       const session = currentLogin?.sessoes?.find(item => item.profile === index + 1);
       const registered = (currentLogin?.dispositivos || []).filter(item => item.profile === index + 1);
@@ -139,7 +181,8 @@ function renderProfiles() {
   $('#access-add-profile').disabled = profiles.length >= 7;
 }
 
-function showEditor(item = null) {
+function showEditor(item = null, focus = '') {
+  if (avatarUploads > 0) { status('Aguarde o envio da foto antes de trocar de login.', 'error'); return; }
   editing = item?.login || '';
   const dates = initialDates();
   $('#access-editor').hidden = false;
@@ -148,6 +191,8 @@ function showEditor(item = null) {
   $('#access-login').readOnly = Boolean(item);
   $('#access-password').value = '';
   $('#access-password').required = !item;
+  $('#access-password-confirm').value = '';
+  $('#access-password-confirm').required = !item;
   $('#access-name').value = item?.nome || '';
   $('#access-whatsapp').value = item?.whatsapp || '';
   $('#access-payment').value = item ? saoPauloLocal(item.data_pagamento) : dates.payment;
@@ -161,6 +206,47 @@ function showEditor(item = null) {
   profiles = item?.perfis?.map(profile => ({ ...profile })) || [{ nome: '', pin: '1234', avatar_url: '' }];
   renderProfiles(); status();
   $('#access-editor').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (focus === 'password') $('#access-password').focus();
+  else if (Number.isInteger(focus)) $('#access-profiles').querySelectorAll('.access-profile')[focus - 1]?.querySelector('[data-profile-pin]')?.focus();
+}
+
+function parentalStatus(message = '', type = '') {
+  const node = $('#access-parental-status'); node.textContent = message; node.className = type;
+}
+
+async function openParental(item) {
+  const requestState = { login: item.login, revision: '', configured: false, busy: false };
+  parentalEdit = requestState;
+  $('#access-parental-editor').hidden = false;
+  $('#access-parental-title').textContent = `Controle parental · ${item.login}`;
+  $('#access-parental-profiles').replaceChildren();
+  $('#access-parental-pin').value = '';
+  $('#access-parental-save').disabled = true;
+  parentalStatus('Carregando permissões…');
+  $('#access-parental-editor').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  try {
+    const data = await requestApi(`/api/admin/logins/${encodeURIComponent(item.login)}/parental`);
+    if (parentalEdit !== requestState) return;
+    requestState.revision = data.revision;
+    requestState.configured = data.configured === true;
+    const root = $('#access-parental-profiles');
+    for (const profile of data.profiles || []) {
+      const label = document.createElement('label'); label.textContent = `Perfil ${profile.profile}: ${profile.name}`;
+      const select = document.createElement('select'); select.dataset.profile = String(profile.profile);
+      for (const [value, text] of [['free', 'Liberado'], ['pin', 'Pedir PIN'], ['hidden', 'Oculto e bloqueado']]) {
+        const option = document.createElement('option'); option.value = value; option.textContent = text; select.append(option);
+      }
+      select.value = profile.adultMode;
+      label.append(select); root.append(label);
+    }
+    $('#access-parental-pin').required = !requestState.configured;
+    $('#access-parental-pin-label').firstChild.textContent = requestState.configured
+      ? 'Novo PIN parental (opcional; deixe vazio para manter)' : 'Definir PIN parental (4 a 8 números)';
+    $('#access-parental-save').disabled = false;
+    parentalStatus(requestState.configured ? 'Permissões carregadas. O PIN atual não é exibido.' : 'Controle parental ainda não cadastrado. Defina um PIN.');
+  } catch (error) {
+    if (parentalEdit === requestState) parentalStatus(error.message, 'error');
+  }
 }
 
 function deviceOverview(item, profileNumber, device, session) {
@@ -238,9 +324,20 @@ function profileOverview(item) {
     const shownDevice = online ? activeDevice || latest : latest;
     const card = document.createElement('div'); card.className = `access-profile-summary${online ? ' online' : ''}`;
     const heading = document.createElement('div'); heading.className = 'access-profile-summary-heading';
+    const avatar = document.createElement('span'); avatar.className = 'access-profile-summary-avatar';
+    const fallback = document.createElement('span'); fallback.textContent = (profile.nome || `P${profileNumber}`).trim().charAt(0).toLocaleUpperCase('pt-BR');
+    avatar.append(fallback);
+    if (/^https:\/\//i.test(profile.avatar_url || '')) {
+      const photo = document.createElement('img'); photo.alt = ''; photo.loading = 'lazy'; photo.src = profile.avatar_url;
+      photo.addEventListener('error', () => { photo.remove(); });
+      avatar.append(photo);
+    }
     const name = document.createElement('strong'); name.textContent = `Perfil ${profileNumber}: ${profile.nome || `perfil${profileNumber}`}`;
     const badge = document.createElement('span'); badge.className = `access-presence${online ? ' online' : ''}`; badge.textContent = online ? 'ONLINE' : 'OFFLINE';
-    heading.append(name, badge);
+    const manage = document.createElement('button'); manage.type = 'button'; manage.className = 'secondary'; manage.textContent = 'PIN e foto';
+    manage.setAttribute('aria-label', `Gerenciar PIN e foto do perfil ${profileNumber}`);
+    manage.addEventListener('click', () => showEditor(item, profileNumber));
+    heading.append(avatar, name, badge, manage);
     const count = document.createElement('small'); count.textContent = `${registered.length}/4 dispositivos cadastrados`;
     const deviceList = document.createElement('div'); deviceList.className = 'access-profile-devices';
     if (!registered.length) {
@@ -254,6 +351,51 @@ function profileOverview(item) {
     card.append(heading, count, deviceList, ip, seen); root.append(card);
   }
   return root;
+}
+
+function renderDashboard() {
+  const accountTypes = ['FREE', 'BASIC', 'STANDARD', 'PREMIUM'];
+  const byType = new Map(accountTypes.map(type => [type, { total: 0, online: 0 }]));
+  let profiles = 0, onlineProfiles = 0, devices = 0, onlineDevices = 0, onlineLogins = 0;
+  for (const login of logins) {
+    const profileCount = login.perfis?.length || 0;
+    const sessions = (login.sessoes || []).filter(session => sessionOnline(session) && session.profile >= 1 && session.profile <= profileCount);
+    const registered = login.dispositivos || [];
+    const type = byType.get(login.tipo_conta) || byType.get('STANDARD');
+    type.total++;
+    if (sessions.length) { onlineLogins++; type.online++; }
+    profiles += profileCount;
+    onlineProfiles += sessions.length;
+    devices += registered.length;
+    onlineDevices += registered.filter(device => sessions.some(session => session.profile === device.profile && session.device_id === device.id)).length;
+  }
+  $('#access-kpi-online-logins').textContent = String(onlineLogins);
+  $('#access-kpi-devices').textContent = String(devices);
+  $('#access-kpi-logins').textContent = String(logins.length);
+  $('#access-kpi-profiles').textContent = String(profiles);
+  $('#access-kpi-profiles-online').textContent = `${onlineProfiles} online agora`;
+  $('#access-device-online').textContent = String(onlineDevices);
+  $('#access-device-offline').textContent = String(devices - onlineDevices);
+  $('#access-donut-value').textContent = String(onlineDevices);
+  const donut = $('#access-device-donut');
+  const onlinePercent = devices ? onlineDevices / devices * 100 : 0;
+  donut.style.background = devices
+    ? `conic-gradient(#27d987 0 ${onlinePercent}%, #53647a ${onlinePercent}% 100%)` : '#313c4c';
+  donut.setAttribute('aria-label', `${onlineDevices} dispositivos online e ${devices - onlineDevices} offline`);
+  const chart = $('#access-account-chart'); chart.replaceChildren();
+  const max = Math.max(1, ...[...byType.values()].map(value => value.total));
+  for (const typeName of accountTypes) {
+    const values = byType.get(typeName);
+    const row = document.createElement('div'); row.className = 'access-account-chart-row';
+    const label = document.createElement('span'); label.textContent = typeName;
+    const track = document.createElement('div'); track.className = 'access-account-track';
+    const online = document.createElement('span'); online.className = 'online'; online.style.width = `${values.online / max * 100}%`;
+    const offline = document.createElement('span'); offline.className = 'offline'; offline.style.width = `${(values.total - values.online) / max * 100}%`;
+    track.setAttribute('aria-label', `${values.online} logins online e ${values.total - values.online} offline`);
+    track.append(online, offline);
+    const total = document.createElement('strong'); total.textContent = String(values.total);
+    row.append(label, track, total); chart.append(row);
+  }
 }
 
 function renderList() {
@@ -287,9 +429,15 @@ function renderList() {
     const presence = document.createElement('small'); presence.className = `access-presence${onlineCount ? ' online' : ''}`;
     presence.textContent = onlineCount ? 'ONLINE' : 'OFFLINE';
     account.append(type, badge, presence);
-    const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'secondary'; edit.textContent = 'Editar login';
+    const actions = document.createElement('div'); actions.className = 'access-row-actions';
+    const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'secondary'; edit.textContent = 'Editar dados';
     edit.addEventListener('click', () => showEditor(item));
-    row.append(login, client, validity, account, edit, profileOverview(item)); root.append(row);
+    const password = document.createElement('button'); password.type = 'button'; password.className = 'secondary'; password.textContent = 'Alterar senha';
+    password.addEventListener('click', () => showEditor(item, 'password'));
+    const parental = document.createElement('button'); parental.type = 'button'; parental.className = 'secondary'; parental.textContent = 'Controle parental';
+    parental.addEventListener('click', () => { void openParental(item); });
+    actions.append(edit, password, parental);
+    row.append(login, client, validity, account, actions, profileOverview(item)); root.append(row);
   }
   if (!filtered.length) $('#access-list-status').textContent = logins.length ? 'Nenhum login corresponde à busca.' : 'Nenhum login cadastrado.';
   else $('#access-list-status').textContent = '';
@@ -314,8 +462,9 @@ async function refreshList({ silent = false } = {}) {
       const data = await requestApi('/api/admin/logins');
       if (generation !== refreshGeneration) return;
       logins = Array.isArray(data.logins) ? data.logins : [];
+      renderDashboard();
       renderList();
-      if (editing && !$('#access-editor').hidden && !$('#access-form').contains(document.activeElement)) {
+      if (editing && avatarUploads === 0 && !$('#access-editor').hidden && !$('#access-form').contains(document.activeElement)) {
         collectProfiles(); renderProfiles();
       }
       $('#access-refresh-status').textContent = `Estado atualizado às ${new Date().toLocaleTimeString('pt-BR', { timeZone: SP_TIMEZONE })}. Atualização automática a cada 10 segundos.`;
@@ -336,10 +485,38 @@ export function pauseAccessManagement() {
   refreshGeneration++;
 }
 
-export function setupAccessManagement(request) {
+export function setupAccessManagement(request, uploadAvatar) {
   requestApi = request;
+  uploadAvatarImage = uploadAvatar;
   $('#access-new').addEventListener('click', () => showEditor());
   $('#access-cancel').addEventListener('click', () => { $('#access-editor').hidden = true; status(); });
+  $('#access-parental-close').addEventListener('click', () => {
+    parentalEdit = null; $('#access-parental-editor').hidden = true; parentalStatus();
+  });
+  $('#access-parental-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!parentalEdit || parentalEdit.busy) return;
+    const pin = $('#access-parental-pin').value;
+    if ((pin || !parentalEdit.configured) && !/^\d{4,8}$/.test(pin)) {
+      parentalStatus('Use um PIN parental de 4 a 8 números.', 'error'); return;
+    }
+    const profiles = [...$('#access-parental-profiles').querySelectorAll('select')]
+      .map(select => ({ profile: Number(select.dataset.profile), adultMode: select.value }));
+    const state = parentalEdit;
+    state.busy = true; $('#access-parental-save').disabled = true; parentalStatus('Salvando permissões…');
+    try {
+      const result = await requestApi(`/api/admin/logins/${encodeURIComponent(state.login)}/parental`, {
+        method: 'PATCH', body: JSON.stringify({ profiles, expectedRevision: state.revision, newPin: pin }),
+      });
+      if (parentalEdit !== state) return;
+      state.revision = result.revision; state.configured = true;
+      $('#access-parental-pin').value = ''; $('#access-parental-pin').required = false;
+      $('#access-parental-pin-label').firstChild.textContent = 'Novo PIN parental (opcional; deixe vazio para manter)';
+      parentalStatus('Controle parental salvo. As sessões dos perfis foram encerradas para aplicar as permissões.', 'success');
+      await refreshList({ silent: true });
+    } catch (error) { if (parentalEdit === state) parentalStatus(error.message, 'error'); }
+    finally { state.busy = false; if (parentalEdit === state) $('#access-parental-save').disabled = false; }
+  });
   $('#access-search').addEventListener('input', renderList);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && !$('#access-management-panel').hidden) void refreshList({ silent: true });
@@ -352,6 +529,8 @@ export function setupAccessManagement(request) {
     event.preventDefault();
     const button = $('#access-save'); button.disabled = true; status('Salvando…');
     try {
+      if (avatarUploads > 0) throw new Error('Aguarde o envio da foto terminar.');
+      if ($('#access-password').value !== $('#access-password-confirm').value) throw new Error('A confirmação da senha não corresponde à senha nova.');
       collectProfiles();
       const payload = {
         login: $('#access-login').value.trim().toLowerCase(), senha: $('#access-password').value,
@@ -385,10 +564,12 @@ export async function loadAccessManagement() {
 
 export function resetAccessManagement() {
   pauseAccessManagement();
-  logins = []; editing = ''; profiles = []; nicknameEdit = null;
+  logins = []; editing = ''; profiles = []; nicknameEdit = null; parentalEdit = null;
+  renderDashboard();
   $('#access-search').value = '';
   $('#access-list').replaceChildren();
   $('#access-editor').hidden = true;
+  $('#access-parental-editor').hidden = true;
   $('#access-list-status').textContent = '';
   $('#access-refresh-status').textContent = '';
   status();

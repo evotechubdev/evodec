@@ -3885,6 +3885,10 @@ async function selectProfileWithPin(profile, pin, rememberPin, fromVault = false
     void prefetchProviderMovieSeries(state.auth, state.session);
   } catch (error) {
     state.session = null;
+    if (error?.code === 'LOGIN_EXPIRED') {
+      window.setTimeout(() => { void expireLogin(); }, 0);
+      return;
+    }
     if (fromVault) {
       await deleteProfilePin(state.auth.login, profile).catch(() => {});
       showProfilePinDialog(profile, 'O PIN salvo não é mais válido. Digite o PIN atual.');
@@ -3922,6 +3926,7 @@ function startSessionWatcher(delay = 0) {
     api.watchSession(auth, session, controller.signal).then((ended) => {
       if (controller.signal.aborted || state.session !== session) return;
       if (ended) {
+        if (ended.code === 'LOGIN_EXPIRED') { void expireLogin(); return; }
         endLocalProfile(); showScreen('profiles'); renderProfiles(); elements.profileError.textContent = `${ended.message} Selecione o perfil para continuar.`;
         return;
       }
@@ -3991,8 +3996,28 @@ async function returnToProfiles(message = '') {
   setBusy(true); await releaseProfile(); renderProfiles(); elements.profileError.textContent = message; showScreen('profiles'); setBusy(false);
 }
 
+let loginExpiryTimer = 0;
+function scheduleLoginExpiry(auth) {
+  window.clearTimeout(loginExpiryTimer);
+  loginExpiryTimer = 0;
+  if (!auth?.loginExpiresAt) return;
+  loginExpiryTimer = window.setTimeout(() => { void expireLogin(); }, Math.max(0, auth.loginExpiresAt - Date.now()));
+}
+
+async function expireLogin() {
+  if (!state.auth) return;
+  if (state.busy) {
+    window.clearTimeout(loginExpiryTimer);
+    loginExpiryTimer = window.setTimeout(() => { void expireLogin(); }, 1000);
+    return;
+  }
+  await logout();
+  elements.loginError.textContent = 'Sua sessão de 12 horas terminou. Entre novamente para continuar.';
+}
+
 async function logout() {
   if (state.busy) return;
+  window.clearTimeout(loginExpiryTimer); loginExpiryTimer = 0;
   const login = state.auth?.login || elements.username.value;
   const rememberOnDevice = state.rememberDevice && elements.rememberLogin.checked;
   setBusy(true); await releaseProfile();
@@ -5647,7 +5672,8 @@ async function openParentalSettings() {
     elements.parentalPin.disabled = !state.parentalSettings.configured; elements.parentalPin.required = state.parentalSettings.configured;
     elements.parentalNewPin.required = !state.parentalSettings.configured;
     elements.parentalNewPinLabel.textContent = state.parentalSettings.configured ? 'Novo PIN opcional' : 'Definir PIN 4 a 8 números';
-    elements.parentalSubmit.textContent = 'SALVAR PERMISSÕES'; elements.parentalPin.value = ''; elements.parentalNewPin.value = '';
+    elements.parentalSubmit.textContent = 'SALVAR PERMISSÕES'; elements.parentalSubmit.disabled = false;
+    elements.parentalPin.value = ''; elements.parentalNewPin.value = '';
     elements.parentalError.textContent = ''; elements.parentalDialog.showModal();
   } catch (error) { notice(readableError(error)); }
   finally { setBusy(false); }
@@ -5686,6 +5712,7 @@ elements.loginForm.addEventListener('submit', async (event) => {
     state.auth = await api.signIn(login, password);
     await validatePublishedAppVersion(state.auth);
     state.account = await api.account(state.auth);
+    scheduleLoginExpiry(state.auth);
     state.rememberDevice = elements.rememberLogin.checked;
     if (state.rememberDevice) {
       try { localStorage.setItem(SAVED_LOGIN_KEY, state.auth.login); } catch { /* opcional */ }
@@ -5886,6 +5913,7 @@ bindMainVideoEvents(elements.video);
 window.addEventListener('message', handleExtensionProgressMessage);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) savePlaybackProgress(true);
+  else if (state.auth?.loginExpiresAt && Date.now() >= state.auth.loginExpiresAt) void expireLogin();
 });
 window.addEventListener('pagehide', () => savePlaybackProgress(true));
 elements.play.addEventListener('click', () => {

@@ -1,5 +1,5 @@
 import { importSeriesBatchViaRelay, relayHealth } from './dramafren-import.js?v=20261204-synopsis-text';
-import { setupAccessManagement, loadAccessManagement, pauseAccessManagement, resetAccessManagement } from './access-management.js?v=20261219-device-presence-3';
+import { setupAccessManagement, loadAccessManagement, pauseAccessManagement, resetAccessManagement } from './access-management.js?v=20261219-access-dashboard-6';
 
 const FIREBASE_API_KEY = 'AIzaSyDbSMFXN6pmkqfhtBm3no2bXoAbyT_FoAo';
 const LOGIN_DOMAIN = 'evotv.com.br';
@@ -104,7 +104,7 @@ async function request(path, options = {}) {
   if (!response.ok) throw new Error(data.error || 'Não foi possível concluir a operação.');
   return data;
 }
-setupAccessManagement(request);
+setupAccessManagement(request, uploadAccessAvatar);
 async function refreshRelayStatus() {
   try {
     await relayHealth();
@@ -146,6 +146,20 @@ async function uploadImage(file, path = '/api/admin/news/image') {
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data.imageUrl) throw new Error(data.error || 'Não foi possível enviar a imagem.');
   return data.imageUrl;
+}
+async function uploadAccessAvatar(file) {
+  if (!file || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > MAX_IMAGE_UPLOAD_BYTES) {
+    throw new Error('Selecione uma foto JPEG, PNG ou WebP de até 5 MB.');
+  }
+  const image = await resizedImage(file, 'cardImage', 'manual', 320, 320);
+  if (image.type !== 'image/jpeg' || image.size > 512 * 1024) throw new Error('A foto processada excedeu 512 KB. Escolha outra imagem.');
+  const currentToken = await currentAdminToken();
+  const response = await fetch(`${BACKEND}/api/admin/logins/avatar-image`, {
+    method: 'POST', headers: { authorization: `Bearer ${currentToken}`, 'content-type': 'image/jpeg' }, body: image,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.avatarUrl) throw new Error(data.error || 'Não foi possível enviar a foto do perfil.');
+  return data.avatarUrl;
 }
 async function uploadAndroidApk(file, version, title) {
   if (!file || !file.name.toLowerCase().endsWith('.apk') || file.size > 100 * 1024 * 1024) {
