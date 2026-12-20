@@ -75,6 +75,7 @@ export class EvoAuthApi {
       profileNames: Array.isArray(data.profileNames) ? data.profileNames.map(text) : [],
       profileAvatars: Array.isArray(data.profileAvatars) ? data.profileAvatars.slice(0, 20).map(safeProfileAvatarUrl) : [],
       accountType: (text(data.accountType) || 'STANDARD').toUpperCase(),
+      billingRestricted: data.billingRestricted === true,
     };
   }
 
@@ -320,6 +321,7 @@ export class EvoAuthApi {
       adultAllowed: data.adultAllowed === true || parental.adultMode === 'free',
       adultVisible: data.adultVisible !== false && parental.adultVisible !== false,
       accountType: (text(data.accountType) || 'STANDARD').toUpperCase(),
+      billingRestricted: data.billingRestricted === true,
       avatarUrl: safeProfileAvatarUrl(data.avatarUrl),
       playbackGrant: object(data.playbackGrant),
     };
@@ -342,6 +344,20 @@ export class EvoAuthApi {
     const avatarUrl = safeProfileAvatarUrl(data.avatarUrl);
     if (!avatarUrl) throw new EvoApiError('O servidor retornou uma foto inválida.');
     return { avatarUrl };
+  }
+
+  paymentConfig(auth, session) {
+    return this.backend('/api/payment/config', auth, { headers: sessionHeaders(session) });
+  }
+
+  paymentCheckout(auth, session) {
+    return this.backend('/api/payment/checkout', auth, {
+      method: 'POST', headers: sessionHeaders(session), body: '{}',
+    });
+  }
+
+  paymentStatus(auth, session) {
+    return this.backend('/api/payment/status', auth, { headers: sessionHeaders(session) });
   }
 
   parental(auth, session) {

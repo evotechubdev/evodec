@@ -152,6 +152,11 @@ const elements = {
   accountAvatarPhoto: $('#account-avatar-photo'), accountAvatarFallback: $('.account-avatar-fallback'),
   accountMenuPhoto: $('#account-menu-photo'), accountMenuPhotoFallback: $('.account-menu-photo-fallback'),
   accountMenuProfileName: $('#account-menu-profile-name'), accountMenuType: $('#account-menu-type'), sidebarProfileName: $('#sidebar-profile-name'), paymentSystem: $('#payment-system'),
+  paymentDialog: $('#payment-dialog'), paymentBrandLogo: $('#payment-brand-logo'), paymentStatus: $('#payment-status'),
+  paymentSummary: $('#payment-summary'), paymentPlan: $('#payment-plan'), paymentValue: $('#payment-value'), paymentDueDate: $('#payment-due-date'),
+  paymentCheckout: $('#payment-checkout'), paymentQr: $('#payment-qr'), paymentPixCode: $('#payment-pix-code'),
+  paymentCopy: $('#payment-copy'), paymentInvoice: $('#payment-invoice'), paymentError: $('#payment-error'),
+  paymentGenerate: $('#payment-generate'), paymentRefresh: $('#payment-refresh'), paymentReopenProfile: $('#payment-reopen-profile'),
   switchProfile: $('#switch-profile'), logout: $('#logout-button'), accountType: $('#account-type'),
   adultNav: $('#adult-nav'), adultTypes: $('#adult-types'), adultChannelsNav: $('#adult-channels-nav'), adultSeriesNav: $('#adult-series-nav'), adultMoviesNav: $('#adult-movies-nav'),
   extrasNav: $('#extras-nav'), extraTypes: $('#extra-types'), mininovelasNav: $('#vertical-mininovelas-nav'), extraSeriesNav: $('#series-extra-nav'), extraMoviesNav: $('#movies-extra-nav'),
@@ -3999,8 +4004,10 @@ async function selectProfileWithPin(profile, pin, rememberPin, fromVault = false
   try {
     let playbackPublicKey = '';
     let bridgeSetupError = null;
-    try { playbackPublicKey = await linkBridgePlaybackPublicKey(); }
-    catch (error) { bridgeSetupError = error; }
+    if (!state.account?.billingRestricted) {
+      try { playbackPublicKey = await linkBridgePlaybackPublicKey(); }
+      catch (error) { bridgeSetupError = error; }
+    }
     let selected;
     try { selected = await api.selectProfile(state.auth, profile, pin, playbackPublicKey); }
     catch (error) {
@@ -4012,7 +4019,7 @@ async function selectProfileWithPin(profile, pin, rememberPin, fromVault = false
     const { playbackGrant, ...profileSession } = selected;
     state.session = profileSession;
     playbackProgress.select(accountFingerprint(state.auth.login), profile);
-    await playbackProgress.syncRemote();
+    if (!state.session.billingRestricted) await playbackProgress.syncRemote();
     if (!Array.isArray(state.account.profileAvatars)) state.account.profileAvatars = [];
     state.account.profileAvatars[Number(profile) - 1] = safeProfileAvatar(state.session.avatarUrl);
     if (playbackPublicKey) {
@@ -4036,6 +4043,21 @@ async function selectProfileWithPin(profile, pin, rememberPin, fromVault = false
     state.pendingProfile = 0; elements.profilePin.value = '';
     if (elements.profilePinDialog.open) elements.profilePinDialog.close();
     updateSessionUi();
+    if (state.session.billingRestricted) {
+      setHomeLayout(false);
+      elements.heading.textContent = 'Pagamento pendente';
+      elements.status.textContent = 'Regularize a assinatura pelo Sistema de Pagamento no menu do avatar.';
+      elements.status.parentElement.hidden = false;
+      elements.grid.replaceChildren();
+      const paymentButton = document.createElement('button');
+      paymentButton.type = 'button'; paymentButton.className = 'payment-cta';
+      paymentButton.textContent = 'Abrir Sistema de Pagamento';
+      paymentButton.addEventListener('click', () => { void openPaymentDialog(); });
+      elements.grid.append(paymentButton);
+      showScreen('app'); hideProfileLoading(); startSessionWatcher();
+      void openPaymentDialog();
+      return;
+    }
     const homeReady = await enterHomeView();
     if (!state.session) throw new Error('A sess\u00e3o do perfil foi encerrada durante o carregamento da Home.');
     showScreen('app'); hideProfileLoading(); startSessionWatcher();
@@ -4068,6 +4090,7 @@ function updateSessionUi() {
   renderProfileAvatar(profileAvatarFor(state.session?.profile));
   elements.profileSettingsButton.hidden = !principal; elements.parentalSettingsButton.hidden = !principal;
   elements.paymentSystem.hidden = !principal;
+  document.body.classList.toggle('payment-restricted', state.session?.billingRestricted === true);
   const hiddenAdults = !state.session?.adultVisible || state.session?.parental?.adultMode === 'hidden';
   elements.adultNav.hidden = hiddenAdults;
   if (hiddenAdults) setAdultMenuExpanded(false);
@@ -4135,6 +4158,8 @@ function endLocalProfile() {
   homeSuggestionCache.clear();
   homeSuggestionRequest += 1;
   if (elements.suggestionsDialog.open) elements.suggestionsDialog.close();
+  if (elements.paymentDialog.open) elements.paymentDialog.close();
+  document.body.classList.remove('payment-restricted');
   setHomeBackground();
   stopPlayback(); stopAllMiniLivePlayers(); stopAllOwnLiveScreens();
   void playbackProgress.flushRemote();
@@ -6006,7 +6031,131 @@ elements.profilePhotoInput.addEventListener('change', async () => {
   } catch (error) { notice(readableError(error)); }
   finally { elements.profilePhotoButton.disabled = false; }
 });
-elements.paymentSystem.addEventListener('click', () => notice('Em Desenvolvimento'));
+const paymentView = { session: null, config: null, checkout: null, busy: false };
+const paymentCurrency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+
+function paymentDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''));
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : '—';
+}
+
+function paymentHttpsUrl(value) {
+  try {
+    const url = new URL(String(value || ''));
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : '';
+  } catch { return ''; }
+}
+
+function setPaymentBusy(busy) {
+  paymentView.busy = busy;
+  for (const button of [elements.paymentGenerate, elements.paymentRefresh, elements.paymentCopy, elements.paymentReopenProfile]) {
+    button.disabled = busy;
+  }
+}
+
+function renderPaymentCheckout(checkout, subscription = null) {
+  paymentView.checkout = checkout || null;
+  const paid = ['RECEIVED', 'RECEIVED_IN_CASH'].includes(String(checkout?.status || '').toUpperCase());
+  const expired = checkout && Date.parse(checkout.expiresAt || '') <= Date.now();
+  const pixCode = String(checkout?.pix?.payload || '');
+  const pixImage = String(checkout?.pix?.encodedImage || '');
+  const invoiceUrl = paymentHttpsUrl(checkout?.invoiceUrl);
+  elements.paymentCheckout.hidden = !checkout || paid || expired || (!pixCode && !invoiceUrl);
+  elements.paymentPixCode.value = pixCode;
+  elements.paymentPixCode.hidden = !pixCode;
+  elements.paymentCopy.hidden = !pixCode;
+  elements.paymentCheckout.querySelector('label').hidden = !pixCode;
+  elements.paymentQr.hidden = !pixImage || paid || expired;
+  if (!elements.paymentQr.hidden) elements.paymentQr.src = `data:image/png;base64,${pixImage}`;
+  else elements.paymentQr.removeAttribute('src');
+  elements.paymentInvoice.hidden = !invoiceUrl;
+  if (invoiceUrl) elements.paymentInvoice.href = invoiceUrl;
+  else elements.paymentInvoice.removeAttribute('href');
+  elements.paymentGenerate.hidden = !paymentView.config?.paymentRequired || (checkout && !expired) || paid;
+  elements.paymentRefresh.hidden = !checkout || paid;
+  elements.paymentReopenProfile.hidden = !paid;
+  if (paid) {
+    state.account.billingRestricted = false;
+    elements.paymentStatus.textContent = subscription?.validUntil
+      ? `Pagamento confirmado pelo GateGuard. Acesso liberado até ${new Date(subscription.validUntil).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}. Reabra o perfil para atualizar a sessão.`
+      : 'Pagamento confirmado pelo GateGuard. Reabra o perfil para atualizar a sessão.';
+  } else if (expired) {
+    elements.paymentStatus.textContent = 'O código Pix expirou. Gere uma nova cobrança ou verifique se o pagamento anterior foi confirmado.';
+  } else if (checkout) {
+    elements.paymentStatus.textContent = 'Cobrança pendente no GateGuard. Após pagar, clique em Verificar pagamento.';
+  } else {
+    elements.paymentStatus.textContent = 'Confira o resumo e gere sua cobrança Pix.';
+  }
+}
+
+async function openPaymentDialog() {
+  if (!state.auth || state.session?.profile !== 1 || paymentView.busy) return;
+  const session = state.session;
+  paymentView.session = session; paymentView.config = null; paymentView.checkout = null;
+  elements.paymentError.textContent = '';
+  elements.paymentStatus.textContent = 'Carregando dados da assinatura...';
+  elements.paymentSummary.hidden = true; elements.paymentCheckout.hidden = true;
+  elements.paymentGenerate.hidden = true; elements.paymentRefresh.hidden = true; elements.paymentReopenProfile.hidden = true;
+  if (!elements.paymentDialog.open) elements.paymentDialog.showModal();
+  setPaymentBusy(true);
+  try {
+    const config = await api.paymentConfig(state.auth, session);
+    if (state.session !== session) return;
+    paymentView.config = config;
+    const logoUrl = paymentHttpsUrl(config.brand?.logoUrl);
+    elements.paymentBrandLogo.hidden = !logoUrl;
+    if (logoUrl) elements.paymentBrandLogo.src = logoUrl;
+    else elements.paymentBrandLogo.removeAttribute('src');
+    elements.paymentPlan.textContent = String(config.accountType || state.account.accountType || 'EVOTV');
+    elements.paymentValue.textContent = paymentCurrency.format(Number(config.value) || 0);
+    elements.paymentDueDate.textContent = config.paymentRequired ? paymentDate(config.dueDate) : 'Não se aplica';
+    elements.paymentSummary.hidden = false;
+    if (!config.paymentRequired) {
+      elements.paymentStatus.textContent = config.message || 'Este plano não precisa de pagamento.';
+      return;
+    }
+    const result = await api.paymentStatus(state.auth, session);
+    if (state.session !== session) return;
+    renderPaymentCheckout(result.checkout, result.subscription);
+  } catch (error) {
+    if (state.session === session) {
+      elements.paymentStatus.textContent = 'Não foi possível carregar o pagamento.';
+      elements.paymentError.textContent = readableError(error);
+    }
+  } finally { setPaymentBusy(false); }
+}
+
+async function updatePayment(create) {
+  if (paymentView.busy || !paymentView.config?.paymentRequired || state.session !== paymentView.session) return;
+  const session = paymentView.session;
+  setPaymentBusy(true); elements.paymentError.textContent = '';
+  elements.paymentStatus.textContent = create ? 'Gerando cobrança Pix no GateGuard...' : 'Consultando pagamento no GateGuard...';
+  try {
+    const result = create
+      ? await api.paymentCheckout(state.auth, session)
+      : await api.paymentStatus(state.auth, session);
+    if (state.session !== session) return;
+    renderPaymentCheckout(create ? result : result.checkout, result.subscription);
+  } catch (error) {
+    if (state.session === session) {
+      elements.paymentStatus.textContent = 'Não foi possível atualizar o pagamento.';
+      elements.paymentError.textContent = readableError(error);
+    }
+  } finally { setPaymentBusy(false); }
+}
+
+elements.paymentSystem.addEventListener('click', () => { void openPaymentDialog(); });
+elements.paymentGenerate.addEventListener('click', () => { void updatePayment(true); });
+elements.paymentRefresh.addEventListener('click', () => { void updatePayment(false); });
+elements.paymentCopy.addEventListener('click', async () => {
+  const code = elements.paymentPixCode.value;
+  if (!code) return;
+  try { await navigator.clipboard.writeText(code); notice('Código Pix copiado.'); }
+  catch { elements.paymentPixCode.select(); notice('Selecione e copie o código Pix.'); }
+});
+elements.paymentReopenProfile.addEventListener('click', () => {
+  elements.paymentDialog.close(); void returnToProfiles('Pagamento confirmado. Abra o perfil para atualizar o acesso.');
+});
 elements.accountMenuToggle.addEventListener('click', () => {
   setAccountMenuOpen(elements.accountMenuPanel.hidden);
 });

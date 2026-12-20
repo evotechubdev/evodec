@@ -174,6 +174,32 @@
 
   <dialog id="profile-settings-dialog" class="settings-dialog wide-dialog"><form id="profile-settings-form" novalidate><button class="modal-close" data-close-dialog type="button" aria-label="Fechar">×</button><span class="eyebrow">PERFIL PRINCIPAL</span><h2>Gerenciar perfis</h2><p>Defina os nomes e informe um novo PIN somente quando desejar alterá-lo.</p><div id="profile-settings-list" class="profile-settings-list"></div><p class="dialog-help">PINs em branco permanecem inalterados. Use de 4 a 128 caracteres.</p><p id="profile-settings-error" class="form-error" role="alert"></p><button class="primary-button" type="submit">SALVAR PERFIS</button></form></dialog>
 
+  <dialog id="payment-dialog" class="settings-dialog wide-dialog payment-dialog" aria-labelledby="payment-title">
+    <button class="modal-close" data-close-dialog type="button" aria-label="Fechar pagamento">×</button>
+    <div class="payment-brand"><img id="payment-brand-logo" alt="GateGuard" hidden><span>Pagamento seguro processado pelo GateGuard</span></div>
+    <h2 id="payment-title">Sistema de Pagamento</h2>
+    <p id="payment-status" class="payment-status" role="status" aria-live="polite">Carregando dados da assinatura...</p>
+    <div id="payment-summary" class="payment-summary" hidden>
+      <div><span>Plano EVOTV</span><strong id="payment-plan"></strong></div>
+      <div><span>Valor</span><strong id="payment-value"></strong></div>
+      <div><span>Vencimento</span><strong id="payment-due-date"></strong></div>
+      <div><span>Forma de pagamento</span><strong>Pix</strong></div>
+    </div>
+    <div id="payment-checkout" class="payment-checkout" hidden>
+      <img id="payment-qr" alt="QR Code para pagamento Pix" hidden>
+      <label class="field" for="payment-pix-code"><span>PIX COPIA E COLA</span></label>
+      <textarea id="payment-pix-code" rows="3" readonly aria-label="Código Pix copia e cola"></textarea>
+      <button id="payment-copy" class="payment-secondary-button" type="button">Copiar código Pix</button>
+      <a id="payment-invoice" class="payment-secondary-button" target="_blank" rel="noopener noreferrer" hidden>Abrir cobrança</a>
+    </div>
+    <p id="payment-error" class="form-error" role="alert"></p>
+    <div class="payment-actions">
+      <button id="payment-generate" class="primary-button" type="button" hidden>GERAR COBRANÇA PIX</button>
+      <button id="payment-refresh" class="payment-secondary-button" type="button" hidden>Verificar pagamento</button>
+      <button id="payment-reopen-profile" class="payment-secondary-button" type="button" hidden>Reabrir perfil</button>
+    </div>
+  </dialog>
+
   <dialog id="parental-dialog" class="settings-dialog wide-dialog"><form id="parental-form" novalidate><button class="modal-close" data-close-dialog type="button" aria-label="Fechar">×</button><span class="eyebrow">CONTEÚDO ADULTO</span><h2 id="parental-title">Controle parental</h2><p id="parental-description"></p><label id="parental-current-field" class="field"><span id="parental-pin-label">PIN atual</span><input id="parental-pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" minlength="4" maxlength="8" autocomplete="off"></label><div id="parental-options"><div id="parental-profiles" class="parental-profiles"></div><p class="dialog-help">Liberado: acesso direto. Pedir PIN: exige o PIN principal. Oculto e bloqueado: remove a pasta Adultos.</p><label class="field"><span id="parental-new-pin-label">Definir PIN 4 a 8 números</span><input id="parental-new-pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" minlength="4" maxlength="8" autocomplete="new-password"></label></div><p id="parental-error" class="form-error" role="alert"></p><button id="parental-submit" class="primary-button" type="submit">SALVAR PROTEÇÃO</button></form></dialog>
 
   <p id="app-notice" class="app-notice" role="status" aria-live="polite" hidden></p>

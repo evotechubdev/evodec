@@ -1436,6 +1436,32 @@ body.catalog-page .input-shell input { height: 42px; }
 .settings-dialog .field input,
 .settings-dialog .field select { height: 40px; padding: 0 11px !important; border: 1px solid var(--pc-line) !important; border-radius: 8px !important; background: #1a1d24 !important; }
 .settings-dialog .modal-close { position: absolute; right: 17px; top: 17px; }
+.payment-dialog { color-scheme: dark; }
+.payment-dialog [hidden] { display: none !important; }
+.payment-brand { display: flex; align-items: center; gap: 12px; min-height: 38px; margin-right: 44px; color: #b8c9d9; font-size: 12px; }
+.payment-brand img { width: 38px; height: 38px; object-fit: contain; border-radius: 8px; background: #fff; }
+.payment-status { min-height: 20px; color: #d0d7e2; font-size: 13px; line-height: 1.5; }
+.payment-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin: 18px 0; }
+.payment-summary > div { display: grid; gap: 5px; padding: 12px; border: 1px solid var(--pc-line); border-radius: 9px; background: #191e28; }
+.payment-summary span { color: #9aa6b6; font-size: 11px; }
+.payment-summary strong { color: #f5f8fc; font-size: 15px; }
+.payment-checkout { display: grid; justify-items: start; gap: 10px; padding: 16px; border: 1px solid var(--pc-line); border-radius: 10px; background: #171c25; }
+.payment-checkout[hidden], .payment-summary[hidden] { display: none; }
+.payment-checkout img { width: min(240px, 100%); aspect-ratio: 1; padding: 8px; border-radius: 10px; background: white; }
+.payment-checkout .field { margin: 0; }
+.payment-checkout textarea { box-sizing: border-box; width: 100%; resize: vertical; padding: 10px; border: 1px solid var(--pc-line); border-radius: 8px; color: #eef6ff; background: #10141c; font: 12px/1.5 monospace; overflow-wrap: anywhere; }
+.payment-secondary-button { display: inline-flex; align-items: center; justify-content: center; min-height: 38px; padding: 8px 13px; border: 1px solid #3b536a; border-radius: 8px; color: #e7f5ff; background: #1a2938; font-size: 12px; text-decoration: none; cursor: pointer; }
+.payment-secondary-button:hover { background: #243c50; }
+.payment-secondary-button:disabled { opacity: .55; cursor: wait; }
+.payment-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.payment-actions .primary-button { width: auto; min-width: 180px; }
+.payment-cta { width: min(100%, 330px); min-height: 56px; padding: 14px; border: 1px solid #3b80a9; border-radius: 12px; color: #fff; background: #163449; font-size: 14px; font-weight: 700; cursor: pointer; }
+body.payment-restricted .pc-sidebar .pc-nav,
+body.payment-restricted .pc-sidebar .adult-menu-group,
+body.payment-restricted .pc-search-box,
+body.payment-restricted .pc-view-switch,
+body.payment-restricted .pc-category-strip { display: none !important; }
+@media (max-width: 520px) { .payment-summary { grid-template-columns: 1fr; } .payment-actions > button { width: 100%; } }
 .dialog-help { color: #757c87 !important; font-size: 10px !important; }
 .profile-settings-list, .parental-profiles { display: grid; gap: 11px; margin-top: 18px; }
 .profile-settings-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1fr); align-items: end; gap: 10px; }
