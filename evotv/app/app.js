@@ -135,7 +135,7 @@ const elements = {
   profileLoadingOverlay: $('#profile-loading-overlay'),
   loginLogoButton: $('#login-logo-button'), contactsDialog: $('#contacts-dialog'), contactsStatus: $('#contacts-status'), contactLinks: $('#contact-links'),
   commercialContact: $('#commercial-contact'), commercialNumber: $('#commercial-number'), supportContact: $('#support-contact'), supportNumber: $('#support-number'),
-  loginForm: $('#login-form'), username: $('#username'), password: $('#password'), rememberLogin: $('#remember-login'),
+  loginForm: $('#login-form'), username: $('#username'), password: $('#password'), passwordVisibility: $('#password-visibility'), rememberLogin: $('#remember-login'),
   loginButton: $('#login-button'), loginError: $('#login-error'), profileGrid: $('#profile-grid'),
   profileUser: $('#profile-user'), profileError: $('#profile-error'), profilePinDialog: $('#profile-pin-dialog'),
   profilePinForm: $('#profile-pin-form'), profilePin: $('#profile-pin'), profilePinTitle: $('#profile-pin-title'),
@@ -4224,6 +4224,7 @@ async function logout() {
     elements.password.value = '';
     elements.rememberLogin.checked = false;
   }
+  setPasswordVisibility(false);
   elements.loginError.textContent = ''; showScreen('login'); setBusy(false);
 }
 
@@ -5892,6 +5893,18 @@ async function openAdultSection() {
   } catch (error) { notice(readableError(error)); }
   finally { setBusy(false); }
 }
+
+function setPasswordVisibility(visible) {
+  elements.password.type = visible ? 'text' : 'password';
+  elements.passwordVisibility.textContent = visible ? 'Ocultar' : 'Exibir';
+  elements.passwordVisibility.setAttribute('aria-label', visible ? 'Ocultar senha' : 'Exibir senha');
+  elements.passwordVisibility.setAttribute('aria-pressed', String(visible));
+}
+
+elements.passwordVisibility.addEventListener('click', () => {
+  setPasswordVisibility(elements.password.type === 'password');
+  elements.password.focus({ preventScroll: true });
+});
 
 elements.loginForm.addEventListener('submit', async (event) => {
   event.preventDefault(); if (state.busy) return;

@@ -10,6 +10,7 @@ const CACHE = self.EVOTV_PWA_RELEASE.cacheId;
 // Refresh the shell for Home image loading and profile photos.
 // Refresh the shell for persistent Continue Assistindo history.
 // Refresh the shell for favorites shared by profile across devices.
+// Refresh the login fields and password visibility control without changing the release version.
 const APP_SHELL = [
   './',
   './index.html',
