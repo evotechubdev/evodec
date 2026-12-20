@@ -87,7 +87,7 @@ function renderProfiles() {
       const headline = document.createElement('strong'); headline.textContent = `${registered.length}/4 dispositivos cadastrados · ${sessionOnline(session) ? 'ONLINE' : 'OFFLINE'}`;
       info.append(headline);
       if (session) {
-        const activeName = document.createElement('span'); activeName.textContent = `Dispositivo da sessão: ${deviceLabel(activeDevice, session)}`;
+        const activeName = document.createElement('span'); activeName.textContent = `${sessionOnline(session) ? 'Dispositivo conectado' : 'Último dispositivo da sessão'}: ${deviceLabel(activeDevice, session)}`;
         const id = document.createElement('span'); id.textContent = `ID do dispositivo: ${session.device_id || 'não informado pelo aplicativo'}`;
         const ip = document.createElement('span'); ip.textContent = `IP de rede: ${session.ip_address || 'não registrado'}`;
         const platform = document.createElement('span'); platform.textContent = `Plataforma: ${session.platform || 'não informada'}${session.client_version ? ` · Versão ${session.client_version}` : ''}`;
@@ -109,7 +109,12 @@ function renderProfiles() {
       }
       for (const device of registered) {
         const card = document.createElement('div'); card.className = 'access-registered-device';
-        const heading = document.createElement('strong'); heading.textContent = `${deviceLabel(device)}${session?.device_id === device.id && sessionOnline(session) ? ' · ONLINE' : ''}`;
+        const deviceOnline = sessionOnline(session) && session.device_id === device.id;
+        const heading = document.createElement('div'); heading.className = 'access-registered-device-heading';
+        const deviceName = document.createElement('strong'); deviceName.textContent = deviceLabel(device);
+        const deviceStatus = document.createElement('span'); deviceStatus.className = `access-presence${deviceOnline ? ' online' : ''}`;
+        deviceStatus.textContent = deviceOnline ? 'ONLINE' : 'OFFLINE';
+        heading.append(deviceName, deviceStatus);
         const id = document.createElement('span'); id.textContent = `ID: ${device.id}`;
         const reportedName = document.createElement('span'); reportedName.textContent = `Nome informado pelo aplicativo: ${device.device_name || 'não informado'}`;
         const network = document.createElement('span'); network.textContent = `Último IP: ${device.last_ip || 'não registrado'} · ${device.platform || 'plataforma desconhecida'}`;
@@ -161,8 +166,10 @@ function showEditor(item = null) {
 function deviceOverview(item, profileNumber, device, session) {
   const row = document.createElement('div'); row.className = 'access-overview-device';
   const heading = document.createElement('div'); heading.className = 'access-overview-device-heading';
-  const name = document.createElement('strong');
-  name.textContent = `${deviceLabel(device)}${sessionOnline(session) && session.device_id === device.id ? ' · EM USO' : ''}`;
+  const deviceOnline = sessionOnline(session) && session.device_id === device.id;
+  const name = document.createElement('strong'); name.textContent = deviceLabel(device);
+  const badge = document.createElement('span'); badge.className = `access-presence${deviceOnline ? ' online' : ''}`;
+  badge.textContent = deviceOnline ? 'ONLINE' : 'OFFLINE';
   const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'secondary'; edit.textContent = 'Editar apelido';
   edit.setAttribute('aria-label', `Editar apelido de ${deviceLabel(device)} no perfil ${profileNumber}`);
   const key = `${item.login}:${profileNumber}:${device.id}`;
@@ -171,7 +178,7 @@ function deviceOverview(item, profileNumber, device, session) {
     renderList();
     $('#access-list [data-access-nickname-input]')?.focus();
   });
-  heading.append(name, edit);
+  heading.append(name, badge, edit);
   const id = document.createElement('small'); id.textContent = `ID: ${device.id}`;
   row.append(heading, id);
   if (nicknameEdit?.key === key) {

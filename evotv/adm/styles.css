@@ -124,9 +124,10 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .access-profile-summary small { overflow-wrap: anywhere; color: #9eabba; font-size: 10px; }
 .access-profile-devices { display: grid; gap: 6px; margin: 5px 0; }
 .access-overview-device { display: grid; gap: 4px; min-width: 0; padding: 7px; border: 1px solid #ffffff24; border-radius: 7px; background: #070c14; }
-.access-overview-device-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.access-overview-device-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .access-overview-device-heading strong { min-width: 0; color: #e4f6ff; font-size: 11px; }
-.access-overview-device-heading button { flex: none; min-height: 28px; margin: 0; padding: 4px 7px; font-size: 10px; }
+.access-overview-device-heading .access-presence { margin: 0; }
+.access-overview-device-heading button { flex: none; min-height: 28px; margin: 0 0 0 auto; padding: 4px 7px; font-size: 10px; }
 .access-inline-nickname { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .access-inline-nickname input { flex: 1 1 140px; min-width: 0; }
 .access-inline-nickname button { min-height: 30px; margin: 0; }
@@ -151,6 +152,8 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .access-session-info span { overflow-wrap: anywhere; color: #aeb8c7; font-size: 11px; }
 .access-session-info button { width: max-content; margin-top: 6px; }
 .access-registered-device { display: grid; gap: 4px; margin-top: 6px; padding: 9px; border: 1px solid #ffffff20; border-radius: 7px; background: #070c14; }
+.access-registered-device-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.access-registered-device-heading .access-presence { margin: 0; }
 .access-actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 18px; }
 .access-actions span { color: #aeb8c7; font-size: 12px; }
 .access-actions span.error { color: #ffb3bf; }
