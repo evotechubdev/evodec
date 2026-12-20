@@ -80,6 +80,7 @@ const state = {
   miniLivePlayers: new Map(), ownLiveScreens: new Map(), nextMiniLivePlayerId: 0, nextOwnScreenId: 0, preserveLiveOnModalClose: false,
   restoreModalAfterPictureInPicture: false,
   liveFavorites: null, adultLiveFavorites: null,
+  liveFavoriteKeysById: new Map(),
   view: storedView, auth: null, account: null, session: null, pendingProfile: 0,
   busy: false, adultView: false, profileSettings: null, parentalSettings: null,
   parentalMode: 'settings', sessionWatcher: null, sessionWatcherRetry: 0, noticeTimer: null, rememberDevice: true, extrasMenuOpen: false,
@@ -1115,6 +1116,126 @@ function favoriteStorageKey() {
   return state.auth?.login && profile ? `evo:content-favorites:v1:${accountFingerprint(state.auth.login)}:profile:${profile}` : '';
 }
 
+const LOCAL_CONTENT_FAVORITE = /^(?:\d{1,20}|(?:adult-)?(?:movie|series):[a-z0-9._-]{1,128}|(?:adult-)?episode:[a-z0-9._-]{1,160}|movie-extra:[a-z0-9._-]{1,128})$/i;
+let favoriteSyncQueue = Promise.resolve();
+
+function favoriteDirtyKey() {
+  const profile = Number(state.session?.profile || 0);
+  return state.auth?.login && profile ? `evo:profile-favorites-dirty:v1:${accountFingerprint(state.auth.login)}:profile:${profile}` : '';
+}
+
+function favoriteMigrationKey() {
+  return favoriteDirtyKey().replace('favorites-dirty', 'favorites-migrated');
+}
+
+function favoriteMigrated() {
+  try { return JSON.parse(localStorage.getItem(favoriteMigrationKey())) || {}; } catch { return {}; }
+}
+
+function setFavoriteMigrated(group) {
+  const key = favoriteMigrationKey();
+  if (!key) return;
+  const value = favoriteMigrated();
+  value[group] = true;
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* opcional */ }
+}
+
+function favoriteDirty() {
+  try { return JSON.parse(localStorage.getItem(favoriteDirtyKey())) || {}; } catch { return {}; }
+}
+
+function setFavoriteDirty(group, dirty) {
+  const key = favoriteDirtyKey();
+  if (!key) return;
+  const current = favoriteDirty();
+  current[group] = dirty;
+  try { localStorage.setItem(key, JSON.stringify(current)); } catch { /* armazenamento opcional */ }
+}
+
+function cloudContentFavorites() {
+  return [...state.favorites].map(value => /^\d{1,20}$/.test(value) ? `movie:${value}`
+    : value.startsWith('movie-extra:') ? `movie:${value.slice(12)}` : value)
+    .filter(value => /^(?:adult-)?(?:movie|series|episode):[a-z0-9._-]{1,128}$/i.test(value)).slice(0, 1000);
+}
+
+function localContentFavorites(values) {
+  return new Set((Array.isArray(values) ? values : []).map(String).map(value => {
+    if (value.startsWith('movie:')) {
+      const id = value.slice(6);
+      return /^\d{1,20}$/.test(id) ? id : `movie-extra:${id}`;
+    }
+    return value;
+  }).filter(value => LOCAL_CONTENT_FAVORITE.test(value)).slice(0, 1000));
+}
+
+function cloudChannelFavorites() {
+  return [...(state.liveFavorites || []), ...(state.adultLiveFavorites || []).map(id => `adult:${id}`)].slice(0, 256);
+}
+
+function applyCloudChannelFavorites(values) {
+  const channels = Array.isArray(values) ? values.map(String) : [];
+  state.liveFavorites = cleanLiveFavoriteIds(channels.filter(id => !id.startsWith('adult:')));
+  state.adultLiveFavorites = cleanLiveFavoriteIds(channels.filter(id => id.startsWith('adult:')).map(id => id.slice(6))).filter(id => /^\d{1,20}$/.test(id));
+  state.liveFavoriteKeysById.clear();
+  for (const adult of [false, true]) {
+    const key = liveFavoritesStorageKey(adult);
+    const items = adult ? state.adultLiveFavorites : state.liveFavorites;
+    if (key) try { localStorage.setItem(key, JSON.stringify({ version: 1, items })); } catch { /* opcional */ }
+  }
+}
+
+function queueFavoriteUpload() {
+  const auth = state.auth, session = state.session, key = favoriteDirtyKey();
+  if (!auth || !session || !key) return;
+  favoriteSyncQueue = favoriteSyncQueue.catch(() => {}).then(async () => {
+    if (state.auth !== auth || state.session !== session || favoriteDirtyKey() !== key) return;
+    const dirty = favoriteDirty();
+    const payload = {};
+    if (dirty.content) payload.content = cloudContentFavorites();
+    if (dirty.channels && (state.liveFavorites !== null || state.adultLiveFavorites !== null)) payload.channels = cloudChannelFavorites();
+    if (!Object.keys(payload).length) return;
+    try {
+      await api.saveProfileFavorites(auth, session, payload);
+      if (state.auth !== auth || state.session !== session || favoriteDirtyKey() !== key) return;
+      if (payload.content && payload.content.length === state.favorites.size
+        && JSON.stringify(payload.content) === JSON.stringify(cloudContentFavorites())) {
+        setFavoriteDirty('content', false); setFavoriteMigrated('content');
+      }
+      if (payload.channels && JSON.stringify(payload.channels) === JSON.stringify(cloudChannelFavorites())) {
+        setFavoriteDirty('channels', false); setFavoriteMigrated('channels');
+      }
+    } catch { /* favoritos locais aguardam a próxima sincronização */ }
+  });
+}
+
+async function syncProfileFavorites() {
+  const auth = state.auth, session = state.session;
+  if (!auth || !session) return;
+  let cloud;
+  try { cloud = await api.profileFavorites(auth, session); } catch { return; }
+  if (state.auth !== auth || state.session !== session) return;
+  const dirty = favoriteDirty(), migrated = favoriteMigrated();
+  if (!migrated.content && state.favorites.size) {
+    state.favorites = new Set([...localContentFavorites(cloud.content), ...state.favorites]);
+    setFavoriteDirty('content', true);
+  } else if (cloud.contentInitialized && !dirty.content) {
+    state.favorites = localContentFavorites(cloud.content);
+    const key = favoriteStorageKey();
+    if (key) try { localStorage.setItem(key, JSON.stringify({ version: 1, items: [...state.favorites] })); } catch { /* opcional */ }
+    setFavoriteMigrated('content');
+  } else if (!cloud.contentInitialized) setFavoriteDirty('content', true);
+  if (!migrated.channels && ((state.liveFavorites || []).length || (state.adultLiveFavorites || []).length)) {
+    applyCloudChannelFavorites([...(Array.isArray(cloud.channels) ? cloud.channels : []), ...cloudChannelFavorites()]);
+    setFavoriteDirty('channels', true);
+  } else if (cloud.channelsInitialized && !dirty.channels) {
+    applyCloudChannelFavorites(cloud.channels);
+    setFavoriteMigrated('channels');
+  } else if (!cloud.channelsInitialized && (state.liveFavorites !== null || state.adultLiveFavorites !== null)) {
+    setFavoriteDirty('channels', true);
+  }
+  queueFavoriteUpload();
+}
+
 function loadFavorites() {
   state.favorites = new Set();
   const key = favoriteStorageKey();
@@ -1122,7 +1243,7 @@ function loadFavorites() {
   try {
     const parsed = JSON.parse(localStorage.getItem(key));
     if (parsed?.version === 1 && Array.isArray(parsed.items)) {
-      state.favorites = new Set(parsed.items.map(String).filter(value => /^(?:\d{1,20}|series:[a-z0-9-]{2,128}|movie-extra:[a-z0-9-]{2,128}|(?:adult-)?episode:[a-z0-9._-]{1,160})$/i.test(value)).slice(0, 1000));
+      state.favorites = new Set(parsed.items.map(String).filter(value => LOCAL_CONTENT_FAVORITE.test(value)).slice(0, 1000));
     }
   } catch { /* favoritos são opcionais */ }
 }
@@ -1131,21 +1252,28 @@ function saveFavorites() {
   const key = favoriteStorageKey();
   if (!key) return;
   try { localStorage.setItem(key, JSON.stringify({ version: 1, items: [...state.favorites] })); } catch { /* opcional */ }
+  setFavoriteDirty('content', true);
+  queueFavoriteUpload();
 }
 
 function toggleFavorite(item) {
-  const episode = item?.favoriteKind === 'episode' || item?.episode_id != null;
-  const id = episode
-    ? episodeFavoriteKey(item)
-    : item?.evo_extra_movie ? `movie-extra:${item.series_id}`
-      : item?.kind === 'series' ? `series:${item.series_id}` : String(item?.stream_id || '');
-  if (!/^(?:\d{1,20}|series:[a-z0-9-]{2,128}|movie-extra:[a-z0-9-]{2,128}|(?:adult-)?episode:[a-z0-9._-]{1,160})$/i.test(id)) return;
+  const id = contentFavoriteKey(item);
+  if (!LOCAL_CONTENT_FAVORITE.test(id)) return;
   if (state.favorites.has(id)) state.favorites.delete(id); else state.favorites.add(id);
   saveFavorites();
   if (elements.category.value === FAVORITES_CATEGORY
     || (state.activeSection === 'extras' && elements.category.value === EXTRA_FAVORITES_CATEGORY)
     || (state.activeSection === 'shows' && elements.category.value === SHOW_FAVORITES_CATEGORY)) applyFilters();
   else renderGrid();
+}
+
+function contentFavoriteKey(item) {
+  const episode = item?.favoriteKind === 'episode' || item?.episode_id != null;
+  if (episode) return episodeFavoriteKey(item);
+  if (item?.evo_extra_movie) return `movie-extra:${item.series_id}`;
+  if (item?.kind === 'series') return `${state.adultView ? 'adult-' : ''}series:${item.series_id}`;
+  const id = String(item?.stream_id || '');
+  return state.adultView && /^\d{1,20}$/.test(id) ? `adult-movie:${id}` : id;
 }
 
 function liveFavoritesStorageKey(adult = state.adultView) {
@@ -1156,7 +1284,14 @@ function liveFavoritesStorageKey(adult = state.adultView) {
 }
 
 function cleanLiveFavoriteIds(items) {
-  return [...new Set((Array.isArray(items) ? items : []).map(String).filter(id => /^\d{1,20}$/.test(id)))].slice(0, 1500);
+  return [...new Set((Array.isArray(items) ? items : []).map(String)
+    .filter(id => id.length <= 160 && /^(?:[a-z0-9:+! _-]+|\d{1,20})$/i.test(id)))].slice(0, 256);
+}
+
+function liveFavoriteKey(item) {
+  const id = String(item?.stream_id || '');
+  if (state.adultView) return id;
+  return String(item?.evo_favorite_key || state.liveFavoriteKeysById.get(id) || id);
 }
 
 function selectedLiveFavorites() {
@@ -1169,10 +1304,13 @@ function setSelectedLiveFavorites(items) {
   else state.liveFavorites = list;
   const key = liveFavoritesStorageKey();
   if (key) try { localStorage.setItem(key, JSON.stringify({ version: 1, items: list })); } catch { /* optional */ }
+  setFavoriteDirty('channels', true);
+  queueFavoriteUpload();
   return list;
 }
 
 function loadLiveFavorites() {
+  state.liveFavoriteKeysById.clear();
   for (const adult of [false, true]) {
     const key = liveFavoritesStorageKey(adult);
     let value = null;
@@ -1186,8 +1324,8 @@ function loadLiveFavorites() {
 }
 
 function toggleLiveFavorite(item) {
-  const id = String(item?.stream_id || '');
-  if (!/^\d{1,20}$/.test(id)) return;
+  const id = liveFavoriteKey(item);
+  if (!id || !cleanLiveFavoriteIds([id]).length) return;
   const items = [...(selectedLiveFavorites() || [])];
   const index = items.indexOf(id);
   if (index >= 0) items.splice(index, 1);
@@ -1199,10 +1337,10 @@ function toggleLiveFavorite(item) {
 
 function moveLiveFavorite(id, offset) {
   const items = [...(selectedLiveFavorites() || [])];
-  const visible = state.filtered.findIndex(item => String(item.stream_id) === String(id));
+  const visible = state.filtered.findIndex(item => liveFavoriteKey(item) === String(id));
   const neighbor = visible + Math.sign(Number(offset) || 0);
   if (visible < 0 || neighbor < 0 || neighbor >= state.filtered.length) return;
-  const otherId = String(state.filtered[neighbor].stream_id);
+  const otherId = liveFavoriteKey(state.filtered[neighbor]);
   const from = items.indexOf(String(id));
   const to = items.indexOf(otherId);
   if (from < 0 || to < 0) return;
@@ -1544,8 +1682,7 @@ function renderGrid() {
     const titleRow = document.createElement('span'); titleRow.className = 'catalog-title-row';
     const actions = document.createElement('span'); actions.className = 'catalog-title-actions';
     const favorite = document.createElement('button'); favorite.type = 'button'; favorite.className = 'content-favorite-toggle';
-    const favoriteId = item.evo_extra_movie ? `movie-extra:${item.series_id}`
-      : item.kind === 'series' ? `series:${item.series_id}` : String(item.stream_id || '');
+    const favoriteId = item.kind === 'live' ? liveFavoriteKey(item) : contentFavoriteKey(item);
     const channelFavorites = item.kind === 'live' ? selectedLiveFavorites() || [] : null;
     const active = item.kind === 'live' ? channelFavorites.includes(favoriteId) : state.favorites.has(favoriteId);
     favorite.classList.toggle('active', active);
@@ -2027,21 +2164,29 @@ async function fetchCatalogPage(path, idToken, params) {
     body.categories = releases.length ? releases : ['evo_missing_release_category'];
   } else if (params.category === FAVORITES_CATEGORY) {
     body.category = FAVORITES_CATEGORY;
+    const prefix = section === 'series' ? `${params.adult ? 'adult-' : ''}series:` : params.adult ? 'adult-movie:' : '';
     body.favorites = [...(params.favoriteIds || [])]
       .map(String)
-      .filter(value => section === 'series' ? /^series:\d{1,20}$/.test(value) : /^\d{1,20}$/.test(value))
-      .map(value => section === 'series' ? value.slice('series:'.length) : value);
-  } else if (section === 'channels' && params.category === LIVE_FAVORITES_CATEGORY) {
+      .filter(value => prefix ? value.startsWith(prefix) && /^\d{1,20}$/.test(value.slice(prefix.length)) : /^\d{1,20}$/.test(value))
+      .map(value => prefix ? value.slice(prefix.length) : value);
+  } else if (section === 'channels' && params.category === LIVE_FAVORITES_CATEGORY && Array.isArray(params.liveFavoriteIds)) {
     body.favorites = cleanLiveFavoriteIds(params.liveFavoriteIds);
   }
   const data = await postBackendJson('/api/catalog', idToken, body);
   if (!Array.isArray(data.items)) throw new Error('Resposta de pagina do catalogo invalida.');
+  if (section === 'channels' && params.category === LIVE_FAVORITES_CATEGORY && !params.adult) {
+    for (const item of data.items) {
+      const id = String(item.stream_id || '');
+      const key = String(item.evo_favorite_key || '');
+      if (id && key) state.liveFavoriteKeysById.set(id, key);
+    }
+  }
   return {
     ...data,
     categories: categories.length ? categories : data.categories || [],
     offset: params.offset,
     liveFavoriteIds: section === 'channels' && params.category === LIVE_FAVORITES_CATEGORY
-      ? data.items.map(item => String(item.stream_id)) : undefined,
+      ? data.items.map(item => String(item.evo_favorite_key || item.stream_id)) : undefined,
   };
 }
 
@@ -2152,7 +2297,7 @@ async function hydrateShowDetails(item) {
 
 function syncMovieActions(item = state.selected) {
   const isMovie = item?.kind === 'movie';
-  const favoriteId = item?.evo_extra_movie ? `movie-extra:${item.series_id}` : String(item?.stream_id || '');
+  const favoriteId = contentFavoriteKey(item);
   const favorite = isMovie && state.favorites.has(favoriteId);
   const suggestionId = String(item?.homeId || item?.stream_id || '');
   elements.favoriteMovie.hidden = !isMovie;
@@ -2453,7 +2598,7 @@ function liveQualityNames(variants = []) {
 
 function syncSeriesFavoriteControls() {
   const series = state.activeSeries;
-  const seriesFavorite = Boolean(series && state.favorites.has(`series:${series.series_id}`));
+  const seriesFavorite = Boolean(series && state.favorites.has(`${state.adultView ? 'adult-' : ''}series:${series.series_id}`));
   const seriesId = String(series?.homeId || series?.series_id || series?.id || '');
   const canSuggest = /^\d{1,20}$/.test(seriesId) || (series?.evo_extra_series === true && /^tmdb-\d{1,20}$/.test(seriesId));
   elements.suggestionsSeries.hidden = !series || !canSuggest;
@@ -3881,6 +4026,7 @@ async function selectProfileWithPin(profile, pin, rememberPin, fromVault = false
     state.seriesCatalog = null; clearSeriesCatalogCache();
     loadFavorites();
     loadLiveFavorites();
+    await syncProfileFavorites();
     if (rememberPin) {
       try { await saveProfilePin(state.auth.login, profile, pin); }
       catch { notice('O perfil foi aberto, mas este aparelho não disponibilizou o cofre protegido para o PIN.'); }

@@ -230,6 +230,16 @@ export class EvoAuthApi {
     });
   }
 
+  profileFavorites(auth, session) {
+    return this.backend('/api/profile/favorites', auth, { headers: sessionHeaders(session) });
+  }
+
+  saveProfileFavorites(auth, session, favorites) {
+    return this.backend('/api/profile/favorites', auth, {
+      method: 'POST', headers: sessionHeaders(session), body: JSON.stringify(favorites),
+    });
+  }
+
   news(auth, session) {
     return this.backend('/api/news', auth, { headers: sessionHeaders(session) });
   }
