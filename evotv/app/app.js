@@ -209,7 +209,7 @@ const tmdbDetailsDialog = document.createElement('dialog');
 tmdbDetailsDialog.id = 'tmdb-details-dialog';
 tmdbDetailsDialog.className = 'tmdb-details-dialog';
 tmdbDetailsDialog.setAttribute('aria-labelledby', 'tmdb-details-title');
-tmdbDetailsDialog.innerHTML = `<button class="tmdb-details-close" type="button" aria-label="Fechar detalhes">×</button><main class="tmdb-details-scroll"><div class="tmdb-details-hero"><img class="tmdb-details-backdrop" alt=""><div class="tmdb-details-hero-shade"></div><div class="tmdb-details-heading"><img class="tmdb-details-poster" alt=""><div><p class="eyebrow">DETALHES DO TMDB</p><h2 id="tmdb-details-title"></h2><p class="tmdb-details-tagline"></p><div class="tmdb-details-certification" hidden></div></div></div></div><div class="tmdb-details-content"><p class="tmdb-details-status" role="status" aria-live="polite"></p><section class="tmdb-details-overview"></section><section class="tmdb-details-facts"></section><div class="tmdb-details-sections"></div><p class="tmdb-details-attribution">Dados e imagens fornecidos pelo TMDB.</p></div></main>`;
+tmdbDetailsDialog.innerHTML = `<button class="tmdb-details-close" type="button" aria-label="Fechar detalhes">×</button><main class="tmdb-details-scroll"><div class="tmdb-details-hero"><img class="tmdb-details-backdrop" alt=""><div class="tmdb-details-hero-shade"></div><div class="tmdb-details-heading"><img class="tmdb-details-poster" alt=""><div><p class="eyebrow">DETALHES</p><h2 id="tmdb-details-title"></h2><p class="tmdb-details-tagline"></p><div class="tmdb-details-certification" hidden></div></div></div></div><div class="tmdb-details-content"><p class="tmdb-details-status" role="status" aria-live="polite"></p><section class="tmdb-details-overview"></section><section class="tmdb-details-facts"></section><div class="tmdb-details-sections"></div><p class="tmdb-details-attribution">Dados e imagens fornecidos pelo TMDB.</p></div></main>`;
 document.body.append(tmdbDetailsDialog);
 const tmdbDetailsUi = {
   close: tmdbDetailsDialog.querySelector('.tmdb-details-close'),
@@ -675,7 +675,7 @@ function renderTmdbDetails(item, data) {
 async function fetchTmdbDetailsFor(item) {
   const kind = item?.kind === 'series' ? 'series' : item?.kind === 'movie' ? 'movie' : '';
   const id = tmdbCatalogId(item);
-  if (!kind || !id || !state.session) throw new Error('Os detalhes do TMDB não estão disponíveis para este conteúdo.');
+  if (!kind || !id || !state.session) throw new Error('Os detalhes não estão disponíveis para este conteúdo.');
   const key = `${kind}:${id}`;
   if (tmdbDetailsCache.has(key)) return tmdbDetailsCache.get(key);
   if (tmdbDetailsPending.has(key)) return tmdbDetailsPending.get(key);
@@ -714,7 +714,7 @@ async function openTmdbDetails(item) {
   const request = ++tmdbDetailsRequest;
   tmdbDetailsUi.title.textContent = String(item.name || item.title || 'Detalhes');
   tmdbDetailsUi.tagline.textContent = '';
-  tmdbDetailsUi.status.textContent = 'Carregando detalhes do TMDB…';
+  tmdbDetailsUi.status.textContent = 'Carregando detalhes…';
   tmdbDetailsUi.overview.replaceChildren(); tmdbDetailsUi.facts.replaceChildren(); tmdbDetailsUi.sections.replaceChildren();
   if (!tmdbDetailsDialog.open) tmdbDetailsDialog.showModal();
   try {
@@ -729,7 +729,7 @@ async function openTmdbDetails(item) {
       state.activeSeries.tmdbCertification = item.tmdbCertification; renderSeriesMetrics(state.activeSeries);
     }
   } catch (error) {
-    if (request === tmdbDetailsRequest && tmdbDetailsDialog.open) tmdbDetailsUi.status.textContent = error.message || 'Não foi possível carregar os detalhes do TMDB.';
+    if (request === tmdbDetailsRequest && tmdbDetailsDialog.open) tmdbDetailsUi.status.textContent = error.message || 'Não foi possível carregar os detalhes.';
   }
 }
 

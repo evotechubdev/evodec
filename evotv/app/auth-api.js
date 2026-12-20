@@ -163,7 +163,7 @@ export class EvoAuthApi {
       || !(/^[1-9]\d{0,19}$/.test(mediaId)
         || (type === 'series' && /^tmdb-[1-9]\d{0,9}$/.test(mediaId))
         || (type === 'movie' && /^tmdb-movie-[1-9]\d{0,9}$/.test(mediaId)))) {
-      throw new EvoApiError('Conteúdo inválido para detalhes do TMDB.');
+      throw new EvoApiError('Conteúdo inválido para detalhes.');
     }
     return this.backend('/api/home/tmdb-details', auth, {
       method: 'POST', headers: sessionHeaders(session),
