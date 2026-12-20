@@ -1020,6 +1020,13 @@ function safeProfileAvatar(value) {
     ? candidate : '';
 }
 
+function profileAvatarDisplayUrl(value) {
+  const avatar = safeProfileAvatar(value);
+  return avatar.startsWith('https://i.ibb.co/')
+    ? `https://wsrv.nl/?url=${encodeURIComponent(avatar)}&output=jpg`
+    : avatar;
+}
+
 function profileAvatarFor(profile) {
   const profileNumber = Number(profile);
   if (!Number.isInteger(profileNumber) || profileNumber < 1) return '';
@@ -1055,11 +1062,16 @@ function renderProfileAvatar(dataUrl = '') {
     const wrapper = photo.parentElement;
     wrapper.classList.toggle('has-photo', hasPhoto);
     photo.alt = hasPhoto ? 'Foto de ' + profileName(state.session?.profile) : '';
-    if (dataUrl) photo.src = dataUrl;
+    if (dataUrl) photo.src = profileAvatarDisplayUrl(dataUrl);
     else photo.removeAttribute('src');
     photo.hidden = !hasPhoto;
     fallback.hidden = hasPhoto;
     photo.onerror = () => {
+      const directAvatar = safeProfileAvatar(dataUrl);
+      if (directAvatar.startsWith('https://i.ibb.co/') && photo.src !== directAvatar) {
+        photo.src = directAvatar;
+        return;
+      }
       const localAvatar = localProfileAvatar(state.session?.profile);
       if (localAvatar && photo.src !== localAvatar) {
         photo.src = localAvatar;
@@ -3803,8 +3815,9 @@ function renderProfiles() {
     const fallback = button.querySelector('.profile-avatar-fallback');
     const avatar = profileAvatarFor(profile);
     if (avatar) {
-      photo.src = avatar; photo.alt = 'Foto de ' + profileName(profile); photo.hidden = false; fallback.hidden = true;
+      photo.src = profileAvatarDisplayUrl(avatar); photo.alt = 'Foto de ' + profileName(profile); photo.hidden = false; fallback.hidden = true;
       photo.onerror = () => {
+        if (avatar.startsWith('https://i.ibb.co/') && photo.src !== avatar) { photo.src = avatar; return; }
         const localAvatar = localProfileAvatar(profile);
         if (localAvatar && photo.src !== localAvatar) { photo.src = localAvatar; return; }
         photo.hidden = true; photo.removeAttribute('src'); fallback.hidden = false;
@@ -4065,6 +4078,9 @@ function homeBackgroundUrl(item) {
 }
 
 function sampleHomeBackdropLuminance(url) {
+  // Remote images can be displayed, but reading their pixels requires CORS.
+  // Keep the default backdrop contrast when the image comes from another origin.
+  if (new URL(url, window.location.href).origin !== window.location.origin) return Promise.resolve(null);
   if (homeBackdropLuminanceCache.has(url)) return Promise.resolve(homeBackdropLuminanceCache.get(url));
   if (homeBackdropLuminancePending.has(url)) return homeBackdropLuminancePending.get(url);
   const image = new Image();
