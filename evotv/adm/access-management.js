@@ -7,6 +7,7 @@ let requestApi;
 let refreshTimer = 0;
 let refreshTask = null;
 let refreshGeneration = 0;
+let nicknameEdit = null;
 
 function sessionOnline(session) {
   return Boolean(session && Date.parse(session.presence_until || '') > Date.now());
@@ -114,21 +115,6 @@ function renderProfiles() {
         const network = document.createElement('span'); network.textContent = `Último IP: ${device.last_ip || 'não registrado'} · ${device.platform || 'plataforma desconhecida'}`;
         const when = document.createElement('span'); when.textContent = `Cadastrado: ${device.registered_at ? new Date(device.registered_at).toLocaleString('pt-BR', { timeZone: SP_TIMEZONE }) : 'não informado'} · Último acesso: ${device.last_seen_at ? new Date(device.last_seen_at).toLocaleString('pt-BR', { timeZone: SP_TIMEZONE }) : 'não informado'}`;
         const agent = document.createElement('span'); agent.textContent = `Aplicativo: ${device.user_agent || 'não informado'}`;
-        const nicknameLabel = document.createElement('label'); nicknameLabel.textContent = 'Apelido deste dispositivo';
-        const nickname = document.createElement('input'); nickname.type = 'text'; nickname.maxLength = 60;
-        nickname.value = device.nickname || ''; nickname.placeholder = 'Ex.: TV da sala';
-        nicknameLabel.append(nickname);
-        const saveNickname = document.createElement('button'); saveNickname.type = 'button'; saveNickname.className = 'secondary'; saveNickname.textContent = 'Salvar apelido';
-        saveNickname.addEventListener('click', async () => {
-          saveNickname.disabled = true;
-          try {
-            await requestApi(`/api/admin/logins/${encodeURIComponent(editing)}/devices/${index + 1}/${encodeURIComponent(device.id)}`, {
-              method: 'PATCH', body: JSON.stringify({ nickname: nickname.value.trim() }),
-            });
-            collectProfiles(); await refreshList(); renderProfiles();
-            status(`Apelido do dispositivo salvo no perfil ${index + 1}.`, 'success');
-          } catch (error) { status(error.message, 'error'); saveNickname.disabled = false; }
-        });
         const removeDevice = document.createElement('button'); removeDevice.type = 'button'; removeDevice.className = 'danger'; removeDevice.textContent = 'Remover dispositivo';
         removeDevice.addEventListener('click', async () => {
           if (!confirm(`Remover o dispositivo ${device.id} deste perfil? A sessão ativa dele será encerrada.`)) return;
@@ -139,7 +125,7 @@ function renderProfiles() {
             status(`Dispositivo removido do perfil ${index + 1}.`, 'success');
           } catch (error) { status(error.message, 'error'); removeDevice.disabled = false; }
         });
-        card.append(heading, id, reportedName, network, when, agent, nicknameLabel, saveNickname, removeDevice); info.append(card);
+        card.append(heading, id, reportedName, network, when, agent, removeDevice); info.append(card);
       }
       row.append(info);
     }
@@ -172,6 +158,67 @@ function showEditor(item = null) {
   $('#access-editor').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
+function deviceOverview(item, profileNumber, device, session) {
+  const row = document.createElement('div'); row.className = 'access-overview-device';
+  const heading = document.createElement('div'); heading.className = 'access-overview-device-heading';
+  const name = document.createElement('strong');
+  name.textContent = `${deviceLabel(device)}${sessionOnline(session) && session.device_id === device.id ? ' · EM USO' : ''}`;
+  const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'secondary'; edit.textContent = 'Editar apelido';
+  edit.setAttribute('aria-label', `Editar apelido de ${deviceLabel(device)} no perfil ${profileNumber}`);
+  const key = `${item.login}:${profileNumber}:${device.id}`;
+  edit.addEventListener('click', () => {
+    nicknameEdit = { key, login: item.login, profile: profileNumber, deviceId: device.id, value: device.nickname || '', busy: false, error: '' };
+    renderList();
+    $('#access-list [data-access-nickname-input]')?.focus();
+  });
+  heading.append(name, edit);
+  const id = document.createElement('small'); id.textContent = `ID: ${device.id}`;
+  row.append(heading, id);
+  if (nicknameEdit?.key === key) {
+    const editor = document.createElement('div'); editor.className = 'access-inline-nickname';
+    const input = document.createElement('input'); input.type = 'text'; input.maxLength = 60;
+    input.value = nicknameEdit.value; input.placeholder = 'Ex.: TV da sala';
+    input.dataset.accessNicknameInput = '';
+    input.setAttribute('aria-label', `Apelido do dispositivo no perfil ${profileNumber}`);
+    input.addEventListener('input', () => { nicknameEdit.value = input.value; nicknameEdit.error = ''; });
+    const save = document.createElement('button'); save.type = 'button'; save.textContent = 'Salvar'; save.disabled = nicknameEdit.busy;
+    save.addEventListener('click', async () => {
+      const pending = nicknameEdit;
+      if (!pending || pending.busy) return;
+      pending.busy = true; save.disabled = true;
+      try {
+        await requestApi(`/api/admin/logins/${encodeURIComponent(pending.login)}/devices/${pending.profile}/${encodeURIComponent(pending.deviceId)}`, {
+          method: 'PATCH', body: JSON.stringify({ nickname: pending.value.trim() }),
+        });
+        const saved = logins.find(login => login.login === pending.login)?.dispositivos
+          ?.find(entry => entry.profile === pending.profile && entry.id === pending.deviceId);
+        if (saved) saved.nickname = pending.value.trim();
+        nicknameEdit = null;
+        renderList();
+        await refreshList({ silent: true });
+        $('#access-list-status').textContent = 'Apelido salvo no dispositivo deste perfil.';
+      } catch (error) {
+        pending.busy = false; pending.error = error.message;
+        renderList();
+        $('#access-list [data-access-nickname-input]')?.focus();
+      }
+    });
+    input.addEventListener('keydown', event => {
+      if (event.key === 'Enter') { event.preventDefault(); save.click(); }
+      if (event.key === 'Escape') { nicknameEdit = null; renderList(); }
+    });
+    const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'secondary'; cancel.textContent = 'Cancelar';
+    cancel.addEventListener('click', () => { nicknameEdit = null; renderList(); });
+    editor.append(input, save, cancel);
+    row.append(editor);
+    if (nicknameEdit.error) {
+      const error = document.createElement('small'); error.className = 'access-nickname-error'; error.textContent = nicknameEdit.error;
+      row.append(error);
+    }
+  }
+  return row;
+}
+
 function profileOverview(item) {
   const root = document.createElement('div'); root.className = 'access-profile-overview';
   for (const [index, profile] of (item.perfis || []).entries()) {
@@ -188,18 +235,24 @@ function profileOverview(item) {
     const badge = document.createElement('span'); badge.className = `access-presence${online ? ' online' : ''}`; badge.textContent = online ? 'ONLINE' : 'OFFLINE';
     heading.append(name, badge);
     const count = document.createElement('small'); count.textContent = `${registered.length}/4 dispositivos cadastrados`;
-    const device = document.createElement('small'); device.className = 'access-device-name';
-    device.textContent = `${online ? 'Em uso' : 'Último dispositivo'}: ${deviceLabel(shownDevice, online ? session : null)}`;
-    const id = document.createElement('small'); id.textContent = `ID: ${online ? session?.device_id || shownDevice?.id : shownDevice?.id || 'nenhum cadastrado'}`;
+    const deviceList = document.createElement('div'); deviceList.className = 'access-profile-devices';
+    if (!registered.length) {
+      const empty = document.createElement('small'); empty.textContent = 'Nenhum dispositivo cadastrado neste perfil.';
+      deviceList.append(empty);
+    }
+    for (const device of registered) deviceList.append(deviceOverview(item, profileNumber, device, session));
     const ip = document.createElement('small'); ip.textContent = `${online ? 'IP atual' : 'Último IP'}: ${online ? session?.ip_address || shownDevice?.last_ip || 'não registrado' : shownDevice?.last_ip || 'não registrado'}`;
     const seenAt = online ? session?.last_seen_at : shownDevice?.last_seen_at;
     const seen = document.createElement('small'); seen.textContent = `${online ? 'Última presença' : 'Última entrada'}: ${seenAt ? new Date(seenAt).toLocaleString('pt-BR', { timeZone: SP_TIMEZONE }) : 'não informada'}`;
-    card.append(heading, count, device, id, ip, seen); root.append(card);
+    card.append(heading, count, deviceList, ip, seen); root.append(card);
   }
   return root;
 }
 
 function renderList() {
+  const activeInput = document.activeElement?.dataset?.accessNicknameInput === '' ? document.activeElement : null;
+  const selectionStart = activeInput?.selectionStart;
+  const selectionEnd = activeInput?.selectionEnd;
   const query = $('#access-search').value.trim().toLocaleLowerCase('pt-BR');
   const filtered = logins.filter(item => `${item.login} ${item.nome} ${item.whatsapp}`.toLocaleLowerCase('pt-BR').includes(query));
   $('#access-count').textContent = `${filtered.length} de ${logins.length} logins`;
@@ -213,10 +266,10 @@ function renderList() {
     const client = document.createElement('div');
     const name = document.createElement('span'); name.textContent = item.nome || 'Sem nome';
     const phone = document.createElement('small'); phone.textContent = item.whatsapp;
-    const deviceIds = new Set((item.dispositivos || []).map(device => device.id));
+    const deviceCount = (item.dispositivos || []).length;
     const devices = document.createElement('small'); devices.className = 'access-device-count';
     const onlineCount = (item.sessoes || []).filter(sessionOnline).length;
-    devices.textContent = `${deviceIds.size} dispositivo${deviceIds.size === 1 ? '' : 's'} cadastrado${deviceIds.size === 1 ? '' : 's'} · ${onlineCount} perfil${onlineCount === 1 ? '' : 's'} online`;
+    devices.textContent = `${deviceCount} cadastro${deviceCount === 1 ? '' : 's'} de dispositivo · ${onlineCount} perfil${onlineCount === 1 ? '' : 's'} online`;
     client.append(name, phone, devices);
     const validity = document.createElement('span'); validity.textContent = item.data_validade
       ? new Date(item.data_validade).toLocaleDateString('pt-BR', { timeZone: SP_TIMEZONE }) : 'Sem validade';
@@ -227,12 +280,19 @@ function renderList() {
     const presence = document.createElement('small'); presence.className = `access-presence${onlineCount ? ' online' : ''}`;
     presence.textContent = onlineCount ? 'ONLINE' : 'OFFLINE';
     account.append(type, badge, presence);
-    const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'secondary'; edit.textContent = 'Editar / Apelidar';
+    const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'secondary'; edit.textContent = 'Editar login';
     edit.addEventListener('click', () => showEditor(item));
     row.append(login, client, validity, account, edit, profileOverview(item)); root.append(row);
   }
   if (!filtered.length) $('#access-list-status').textContent = logins.length ? 'Nenhum login corresponde à busca.' : 'Nenhum login cadastrado.';
   else $('#access-list-status').textContent = '';
+  if (activeInput) {
+    const replacement = root.querySelector('[data-access-nickname-input]');
+    if (replacement) {
+      replacement.focus();
+      replacement.setSelectionRange(selectionStart, selectionEnd);
+    }
+  }
 }
 
 async function refreshList({ silent = false } = {}) {
@@ -318,7 +378,7 @@ export async function loadAccessManagement() {
 
 export function resetAccessManagement() {
   pauseAccessManagement();
-  logins = []; editing = ''; profiles = [];
+  logins = []; editing = ''; profiles = []; nicknameEdit = null;
   $('#access-search').value = '';
   $('#access-list').replaceChildren();
   $('#access-editor').hidden = true;

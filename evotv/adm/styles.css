@@ -122,7 +122,15 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .access-profile-summary-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .access-profile-summary-heading strong { overflow-wrap: anywhere; font-size: 12px; }
 .access-profile-summary small { overflow-wrap: anywhere; color: #9eabba; font-size: 10px; }
-.access-profile-summary .access-device-name { color: #e4f6ff; font-size: 12px; font-weight: 600; }
+.access-profile-devices { display: grid; gap: 6px; margin: 5px 0; }
+.access-overview-device { display: grid; gap: 4px; min-width: 0; padding: 7px; border: 1px solid #ffffff24; border-radius: 7px; background: #070c14; }
+.access-overview-device-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.access-overview-device-heading strong { min-width: 0; color: #e4f6ff; font-size: 11px; }
+.access-overview-device-heading button { flex: none; min-height: 28px; margin: 0; padding: 4px 7px; font-size: 10px; }
+.access-inline-nickname { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.access-inline-nickname input { flex: 1 1 140px; min-width: 0; }
+.access-inline-nickname button { min-height: 30px; margin: 0; }
+.access-profile-summary .access-nickname-error { color: #ffb3bf; }
 .access-presence { display: inline-block !important; width: max-content; margin-top: 5px; padding: 3px 7px; border-radius: 999px; color: #cbd5e1 !important; background: #303745; font-size: 10px !important; font-weight: 850; }
 .access-presence.online { color: #86efac !important; background: #12422e; }
 .access-badge { width: max-content; padding: 5px 9px; border-radius: 999px; background: #12422e; color: #86efac !important; font-weight: 800; }
@@ -143,7 +151,6 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .access-session-info span { overflow-wrap: anywhere; color: #aeb8c7; font-size: 11px; }
 .access-session-info button { width: max-content; margin-top: 6px; }
 .access-registered-device { display: grid; gap: 4px; margin-top: 6px; padding: 9px; border: 1px solid #ffffff20; border-radius: 7px; background: #070c14; }
-.access-registered-device label { display: grid; gap: 5px; max-width: 360px; color: #aeb8c7; font-size: 11px; }
 .access-actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 18px; }
 .access-actions span { color: #aeb8c7; font-size: 12px; }
 .access-actions span.error { color: #ffb3bf; }
