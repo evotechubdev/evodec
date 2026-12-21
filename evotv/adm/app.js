@@ -1,6 +1,7 @@
 import { importSeriesBatchViaRelay, relayHealth } from './dramafren-import.js?v=20261204-synopsis-text';
 import { setupAccessManagement, loadAccessManagement, pauseAccessManagement, resetAccessManagement } from './access-management.js?v=20261221-payment-management-1';
 import { setupPaymentManagement, loadPaymentManagement, resetPaymentManagement } from './payment-management.js?v=20261221-billing-day-3';
+import { setupBackupManagement, loadBackupManagement } from './backup-management.js?v=20261221-backup-1';
 
 const FIREBASE_API_KEY = 'AIzaSyDbSMFXN6pmkqfhtBm3no2bXoAbyT_FoAo';
 const LOGIN_DOMAIN = 'evotv.com.br';
@@ -13,7 +14,7 @@ const FIXED_DOWNLOAD_IMAGES = {
 };
 const RELAY_JOB_PREFIX = 'cloudflare:';
 const BACKEND_JOB_PREFIX = 'backend:';
-const MODULE_LOADERS = { 'home-news': loadNewsModule, 'extra-reelshort': loadReelShortModule, 'extra-series': loadExtraSeriesModule, 'extra-movies': loadExtraMoviesModule, 'site-downloads': loadDownloadsModule, 'iptv-maintenance': loadIptvMaintenanceModule, 'access-management': async () => { hideModulePanels(); await loadAccessManagement(); }, 'payment-management': async () => { hideModulePanels(); await loadPaymentManagement(); } };
+const MODULE_LOADERS = { 'home-news': loadNewsModule, 'extra-reelshort': loadReelShortModule, 'extra-series': loadExtraSeriesModule, 'extra-movies': loadExtraMoviesModule, 'site-downloads': loadDownloadsModule, 'iptv-maintenance': loadIptvMaintenanceModule, 'access-management': async () => { hideModulePanels(); await loadAccessManagement(); }, 'payment-management': async () => { hideModulePanels(); await loadPaymentManagement(); }, 'backup': async () => { hideModulePanels(); await loadBackupManagement(); } };
 const $ = selector => document.querySelector(selector);
 let token = '';
 let refreshToken = '';
@@ -107,6 +108,7 @@ async function request(path, options = {}) {
 }
 setupAccessManagement(request, uploadAccessAvatar);
 setupPaymentManagement(request);
+setupBackupManagement(request, currentAdminToken, BACKEND);
 async function refreshRelayStatus() {
   try {
     await relayHealth();
@@ -272,6 +274,7 @@ function hideModulePanels() {
   $('#downloads-panel').hidden = true;
   $('#access-management-panel').hidden = true;
   $('#payment-management-panel').hidden = true;
+  $('#backup-panel').hidden = true;
 }
 function reelShortLinks() {
   return $('#reelshort-links').value.split(/\r?\n/).map(value => value.trim()).filter(Boolean);

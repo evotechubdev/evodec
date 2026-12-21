@@ -7,7 +7,7 @@
   <title>EVOTV · Painel Administrativo</title>
   <link rel="icon" type="image/x-icon" href="assets/evotv.ico">
   <link rel="shortcut icon" type="image/x-icon" href="assets/evotv.ico">
-  <link rel="stylesheet" href="styles.css?v=20261221-payment-management-1">
+  <link rel="stylesheet" href="styles.css?v=20261221-backup-1">
 </head>
 <body>
   <header class="topbar">
@@ -221,6 +221,23 @@
         </form>
       </section>
     </section>
+    <section id="backup-panel" class="panel module-content" hidden>
+      <div class="editor-heading">
+        <div><h2>Backup do Firebase</h2><p>Crie uma cópia completa de todas as coleções do Firestore, incluindo subcoleções. O módulo apenas lê dados; a restauração é manual.</p></div>
+        <button id="backup-refresh" class="secondary" type="button">Atualizar lista</button>
+      </div>
+      <p id="backup-configuration" class="backup-note"></p>
+      <p class="backup-note">O Firestore é lido durante a geração; alterações feitas nesse intervalo podem aparecer em momentos diferentes no arquivo. Para uma cópia estável, crie o backup em um período sem edições.</p>
+      <div class="backup-actions">
+        <label class="access-check"><input id="backup-save-git" type="checkbox"><span>Salvar cópia criptografada na branch privada do backend</span></label>
+        <button id="backup-create" type="button" disabled>Criar backup completo</button>
+      </div>
+      <p id="backup-status" class="extra-series-status" role="status" aria-live="polite"></p>
+      <div class="backup-section-heading"><div><h3>Backups disponíveis</h3><p>O download JSON inclui os dados completos, inclusive campos internos e subcoleções.</p></div></div>
+      <div id="backup-list" class="backup-list"></div>
+      <div class="backup-section-heading"><div><h3>Exportação para Excel</h3><p>Planilhas com os dados atuais. A de logins contém dados pessoais e PINs dos perfis; guarde em local seguro. Senhas do Firebase Authentication não são exportáveis.</p></div></div>
+      <div class="backup-excel-actions"><button id="backup-excel-logins" class="secondary" type="button">Logins</button><button id="backup-excel-manual" class="secondary" type="button">Pagamentos manuais</button><button id="backup-excel-gateguard" class="secondary" type="button">Pagamentos GateGuard</button></div>
+    </section>
   </main>
   <article id="payment-receipt" class="payment-receipt" hidden aria-label="Comprovante de liberação">
     <header><strong>EVOTV</strong><span>Comprovante de liberação de acesso</span></header>
@@ -263,6 +280,6 @@
       </footer>
     </article>
   </template>
-  <script type="module" src="app.js?v=20261221-billing-day-3"></script>
+  <script type="module" src="app.js?v=20261221-backup-1"></script>
 </body>
 </html>
