@@ -10,6 +10,7 @@ export const APP_BACKEND_URL = 'https://multimideas-evo-backend.onrender.com';
 const LOGIN_DOMAIN = 'evotv.com.br';
 const CLIENT_PLATFORM = 'web';
 const REQUEST_TIMEOUT_MS = 30_000;
+const PAYMENT_REQUEST_TIMEOUT_MS = 100_000;
 const DEVICE_ID_STORAGE_KEY = 'evotv.device-id';
 
 function deviceId() {
@@ -352,12 +353,12 @@ export class EvoAuthApi {
 
   paymentCheckout(auth, session) {
     return this.backend('/api/payment/checkout', auth, {
-      method: 'POST', headers: sessionHeaders(session), body: '{}',
+      method: 'POST', headers: sessionHeaders(session), body: '{}', timeoutMs: PAYMENT_REQUEST_TIMEOUT_MS,
     });
   }
 
   paymentStatus(auth, session) {
-    return this.backend('/api/payment/status', auth, { headers: sessionHeaders(session) });
+    return this.backend('/api/payment/status', auth, { headers: sessionHeaders(session), timeoutMs: PAYMENT_REQUEST_TIMEOUT_MS });
   }
 
   parental(auth, session) {
@@ -471,13 +472,14 @@ export class EvoAuthApi {
 
   async backend(path, auth, init = {}) {
     const token = await this.currentToken(auth);
+    const { timeoutMs = REQUEST_TIMEOUT_MS, ...requestInit } = init;
     let response;
     try {
       response = await fetchWithTimeout(`${APP_BACKEND_URL}${path}`, {
-        ...init,
+        ...requestInit,
         cache: 'no-store',
-        headers: backendHeaders(token, init.headers),
-      });
+        headers: backendHeaders(token, requestInit.headers),
+      }, timeoutMs);
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {
         throw new EvoApiError('O servidor demorou demais para responder.');
@@ -527,9 +529,9 @@ function backendHeaders(token, extra = {}) {
   return headers;
 }
 
-async function fetchWithTimeout(input, init) {
+async function fetchWithTimeout(input, init, timeoutMs = REQUEST_TIMEOUT_MS) {
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try { return await fetch(input, { ...init, signal: controller.signal }); }
   finally { window.clearTimeout(timer); }
 }
