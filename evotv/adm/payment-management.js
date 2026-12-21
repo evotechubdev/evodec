@@ -25,12 +25,12 @@ function isoFromLocal(value, optional = false) {
   return iso;
 }
 
-function formattedDate(value, dateOnly = false) {
+function formattedDate(value) {
   if (!value) return 'Não registrada';
-  const date = new Date(dateOnly ? `${value}T12:00:00-03:00` : value);
+  const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return 'Não registrada';
   return date.toLocaleString('pt-BR', { timeZone: TIMEZONE, day: '2-digit', month: '2-digit', year: 'numeric',
-    ...(dateOnly ? {} : { hour: '2-digit', minute: '2-digit', second: '2-digit' }) });
+    hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
 function message(selector, text, type = '') {
@@ -57,7 +57,7 @@ function printReceipt(item) {
     '#receipt-download-android': ['FREE', 'PREMIUM'].includes(item.accountType) ? 'Disponível' : 'Não disponível',
     '#receipt-blocked': formattedDate(item.blockedAt), '#receipt-paid': formattedDate(item.paymentAt),
     '#receipt-released': formattedDate(item.releasedAt), '#receipt-validity': formattedDate(item.validUntil),
-    '#receipt-invoice': formattedDate(item.invoiceDate, true), '#receipt-billing-day': `Dia ${item.billingDay}`,
+    '#receipt-billing-day': `Dia ${item.billingDay}`,
     '#receipt-reference': item.reference ? `Referência: ${item.reference}` : '',
     '#receipt-issued': `Documento emitido em ${new Date().toLocaleDateString('pt-BR', { timeZone: TIMEZONE })}`,
   };
@@ -84,7 +84,7 @@ function renderList() {
     details.append(
       field('Pagamento', formattedDate(item.paymentAt)), field('Liberação', formattedDate(item.releasedAt)),
       field('Validade', formattedDate(item.validUntil)), field('Bloqueio', formattedDate(item.blockedAt)),
-      field('Fatura', formattedDate(item.invoiceDate, true)), field('Desconto', money(item.discount)),
+      field('Dia da fatura', `Dia ${item.billingDay}`), field('Desconto', money(item.discount)),
     );
     const footer = document.createElement('div'); footer.className = 'payment-history-footer';
     const reference = document.createElement('small'); reference.textContent = item.reference ? `Referência: ${item.reference}` : 'Sem referência';
@@ -122,7 +122,6 @@ function fillFromAccount() {
   $('#payment-date').value = localDateTime(new Date());
   $('#payment-released').value = localDateTime(new Date());
   $('#payment-validity').value = localDateTime(nextValidity);
-  $('#payment-invoice-date').value = localDateTime(Number.isFinite(currentValidity) && currentValidity > Date.now() ? item.validUntil : new Date()).slice(0, 10);
   $('#payment-billing-day').value = item.billingDay;
   updateValue();
 }
@@ -147,7 +146,6 @@ function openEditor(item = null) {
     $('#payment-date').value = localDateTime(item.paymentAt);
     $('#payment-released').value = localDateTime(item.releasedAt);
     $('#payment-validity').value = localDateTime(item.validUntil);
-    $('#payment-invoice-date').value = item.invoiceDate;
     $('#payment-billing-day').value = item.billingDay;
     $('#payment-method').value = item.method || 'PIX';
     $('#payment-reference').value = item.reference || '';
@@ -190,7 +188,7 @@ export function setupPaymentManagement(request) {
         baseValue: Number($('#payment-base').value), discount: Number($('#payment-discount').value),
         value: Number($('#payment-value').value), blockedAt: isoFromLocal($('#payment-blocked').value, true),
         paymentAt: isoFromLocal($('#payment-date').value), releasedAt: isoFromLocal($('#payment-released').value),
-        validUntil: isoFromLocal($('#payment-validity').value), invoiceDate: $('#payment-invoice-date').value,
+        validUntil: isoFromLocal($('#payment-validity').value),
         billingDay: Number($('#payment-billing-day').value), method: $('#payment-method').value,
         reference: $('#payment-reference').value.trim(), notes: $('#payment-notes').value.trim(),
         applyAccount: $('#payment-apply-account').checked,

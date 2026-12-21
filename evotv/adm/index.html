@@ -211,7 +211,6 @@
             <label>Data do pagamento<input id="payment-date" type="datetime-local" step="1" required></label>
             <label>Data da liberação<input id="payment-released" type="datetime-local" step="1" required></label>
             <label>Validade do acesso<input id="payment-validity" type="datetime-local" step="1" required></label>
-            <label>Data da fatura<input id="payment-invoice-date" type="date" required></label>
             <label>Dia da fatura<input id="payment-billing-day" type="number" min="1" max="31" required></label>
             <label>Forma de pagamento<select id="payment-method"><option value="PIX">Pix</option><option value="DINHEIRO">Dinheiro</option><option value="TRANSFERENCIA">Transferência</option><option value="CARTAO">Cartão</option><option value="OUTRO">Outro</option></select></label>
             <label>Referência / transação<input id="payment-reference" maxlength="120"></label>
@@ -229,7 +228,7 @@
     <div class="receipt-status">ACESSO LIBERADO</div>
     <section><h2>DADOS DO CLIENTE</h2><div class="receipt-grid"><div><small>CLIENTE</small><strong id="receipt-name"></strong></div><div><small>LOGIN</small><strong id="receipt-login"></strong></div><div><small>PLANO</small><strong id="receipt-plan"></strong></div><div><small>VALOR DO PLANO</small><strong id="receipt-base"></strong></div><div><small>DESCONTO</small><strong id="receipt-discount"></strong></div><div><small>VALOR PAGO</small><strong id="receipt-value"></strong></div></div></section>
     <section><h2>RECURSOS LIBERADOS</h2><div class="receipt-grid"><div><small>Quantidade de perfis</small><strong id="receipt-profiles"></strong></div><div><small>Download de mídias — PC</small><strong id="receipt-download-pc"></strong></div><div><small>Download de mídias — Android</small><strong id="receipt-download-android"></strong></div></div></section>
-    <section><h2>DATAS E VIGÊNCIA</h2><div class="receipt-grid"><div><small>DATA DO BLOQUEIO</small><strong id="receipt-blocked"></strong></div><div><small>DATA DO PAGAMENTO</small><strong id="receipt-paid"></strong></div><div><small>DATA DA LIBERAÇÃO</small><strong id="receipt-released"></strong></div><div><small>VALIDADE DO ACESSO</small><strong id="receipt-validity"></strong></div><div><small>DATA DA FATURA</small><strong id="receipt-invoice"></strong></div><div><small>DIA DA FATURA</small><strong id="receipt-billing-day"></strong></div></div></section>
+    <section><h2>DATAS E VIGÊNCIA</h2><div class="receipt-grid"><div><small>DATA DO BLOQUEIO</small><strong id="receipt-blocked"></strong></div><div><small>DATA DO PAGAMENTO</small><strong id="receipt-paid"></strong></div><div><small>DATA DA LIBERAÇÃO</small><strong id="receipt-released"></strong></div><div><small>VALIDADE DO ACESSO</small><strong id="receipt-validity"></strong></div><div><small>DIA DA FATURA</small><strong id="receipt-billing-day"></strong></div></div></section>
     <p class="receipt-note">Este documento registra a liberação do acesso EVOTV para o login indicado, conforme o plano, os recursos e o período de vigência informados acima. Horários no fuso de Brasília.</p>
     <footer><span id="receipt-reference"></span><span id="receipt-issued"></span></footer>
   </article>
@@ -264,6 +263,6 @@
       </footer>
     </article>
   </template>
-  <script type="module" src="app.js?v=20261221-free-filter-2"></script>
+  <script type="module" src="app.js?v=20261221-billing-day-3"></script>
 </body>
 </html>
