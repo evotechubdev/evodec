@@ -1,5 +1,6 @@
 import { importSeriesBatchViaRelay, relayHealth } from './dramafren-import.js?v=20261204-synopsis-text';
-import { setupAccessManagement, loadAccessManagement, pauseAccessManagement, resetAccessManagement } from './access-management.js?v=20261219-access-dashboard-6';
+import { setupAccessManagement, loadAccessManagement, pauseAccessManagement, resetAccessManagement } from './access-management.js?v=20261221-payment-management-1';
+import { setupPaymentManagement, loadPaymentManagement, resetPaymentManagement } from './payment-management.js?v=20261221-payment-management-1';
 
 const FIREBASE_API_KEY = 'AIzaSyDbSMFXN6pmkqfhtBm3no2bXoAbyT_FoAo';
 const LOGIN_DOMAIN = 'evotv.com.br';
@@ -12,7 +13,7 @@ const FIXED_DOWNLOAD_IMAGES = {
 };
 const RELAY_JOB_PREFIX = 'cloudflare:';
 const BACKEND_JOB_PREFIX = 'backend:';
-const MODULE_LOADERS = { 'home-news': loadNewsModule, 'extra-reelshort': loadReelShortModule, 'extra-series': loadExtraSeriesModule, 'extra-movies': loadExtraMoviesModule, 'site-downloads': loadDownloadsModule, 'iptv-maintenance': loadIptvMaintenanceModule, 'access-management': async () => { hideModulePanels(); await loadAccessManagement(); } };
+const MODULE_LOADERS = { 'home-news': loadNewsModule, 'extra-reelshort': loadReelShortModule, 'extra-series': loadExtraSeriesModule, 'extra-movies': loadExtraMoviesModule, 'site-downloads': loadDownloadsModule, 'iptv-maintenance': loadIptvMaintenanceModule, 'access-management': async () => { hideModulePanels(); await loadAccessManagement(); }, 'payment-management': async () => { hideModulePanels(); await loadPaymentManagement(); } };
 const $ = selector => document.querySelector(selector);
 let token = '';
 let refreshToken = '';
@@ -105,6 +106,7 @@ async function request(path, options = {}) {
   return data;
 }
 setupAccessManagement(request, uploadAccessAvatar);
+setupPaymentManagement(request);
 async function refreshRelayStatus() {
   try {
     await relayHealth();
@@ -269,6 +271,7 @@ function hideModulePanels() {
   $('#iptv-maintenance-panel').hidden = true;
   $('#downloads-panel').hidden = true;
   $('#access-management-panel').hidden = true;
+  $('#payment-management-panel').hidden = true;
 }
 function reelShortLinks() {
   return $('#reelshort-links').value.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
@@ -1247,6 +1250,7 @@ $('#import-reelshort').addEventListener('click', async () => {
 $('#logout').addEventListener('click', async () => {
   await cancelActiveImport({ quiet: true });
   resetAccessManagement();
+  resetPaymentManagement();
   authGeneration++; refreshToken = ''; tokenExpiresAt = 0;
   token = ''; items = []; downloads = []; modules = []; reelShortCatalog = []; extraSeriesPreview = null; extraSeriesDraft.clear(); extraSeriesMaintenance.clear(); extraSeriesDurations.clear(); extraMoviePreview = null; currentImportJob = ''; document.body.classList.remove('authenticated'); hideModulePanels(); $('#module-navigation').hidden = true; $('#module-select').replaceChildren(new Option('Home', '')); $('#logout').hidden = true; $('#login-panel').hidden = false; $('#page-title').textContent = 'Home'; $('#reelshort-search').value = ''; $('#reelshort-category-filter').value = ''; $('#extra-series-tmdb').value = ''; $('#extra-series-preview').hidden = true; $('#extra-series-episodes').replaceChildren(); $('#extra-series-catalog').replaceChildren(); $('#extra-movies-tmdb').value = ''; $('#extra-movies-preview').hidden = true; $('#extra-movies-catalog').replaceChildren(); extraSeriesStatus(''); extraMovieStatus(''); clearCredentials(); preventSilentCredentialAccess(); message();
 });

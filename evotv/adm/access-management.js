@@ -199,6 +199,7 @@ function showEditor(item = null, focus = '') {
   $('#access-validity').value = item ? saoPauloLocal(item.data_validade) : dates.validity;
   $('#access-billing-day').value = item?.dia_fatura || dates.billingDay;
   $('#access-account-type').value = item?.tipo_conta || 'PREMIUM';
+  $('#access-discount').value = item?.desconto ?? 0;
   $('#access-block-type').value = item?.tipo_bloqueio ?? 0;
   $('#access-active').checked = item?.status_ativo ?? true;
   $('#access-block-message').value = item?.mensagem_motivo_bloqueio || '';
@@ -538,6 +539,7 @@ export function setupAccessManagement(request, uploadAvatar) {
         data_pagamento: isoFromSaoPaulo($('#access-payment').value),
         data_validade: isoFromSaoPaulo($('#access-validity').value),
         dia_fatura: Number($('#access-billing-day').value), tipo_conta: $('#access-account-type').value,
+        desconto: Number($('#access-discount').value),
         tipo_bloqueio: Number($('#access-block-type').value), status_ativo: $('#access-active').checked,
         mensagem_motivo_bloqueio: $('#access-block-message').value.trim(), perfis: profiles,
       };
