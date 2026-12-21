@@ -166,7 +166,9 @@ export async function loadPaymentManagement() {
     requestApi('/api/admin/payment-history'), requestApi('/api/admin/payment-accounts'),
   ]);
   payments = Array.isArray(history.payments) ? history.payments : [];
-  accounts = Array.isArray(clients.accounts) ? clients.accounts : [];
+  accounts = Array.isArray(clients.accounts)
+    ? clients.accounts.filter(account => String(account.accountType || '').trim().toUpperCase() !== 'FREE')
+    : [];
   renderList();
 }
 
