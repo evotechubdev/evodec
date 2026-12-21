@@ -73,6 +73,7 @@ export class EvoAuthApi {
     const screens = clamp(integer(data.screens, 1), 1, 20);
     return {
       screens,
+      customerName: text(data.customerName),
       profileNames: Array.isArray(data.profileNames) ? data.profileNames.map(text) : [],
       profileAvatars: Array.isArray(data.profileAvatars) ? data.profileAvatars.slice(0, 20).map(safeProfileAvatarUrl) : [],
       accountType: (text(data.accountType) || 'STANDARD').toUpperCase(),

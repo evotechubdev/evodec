@@ -12,6 +12,7 @@ const CACHE = self.EVOTV_PWA_RELEASE.cacheId;
 // Refresh the shell for favorites shared by profile across devices.
 // Refresh the login fields and password visibility control without changing the release version.
 // Refresh payment request timing in the cached PWA without changing the release version.
+// Refresh the payment summary layout and account details without changing the release version.
 const APP_SHELL = [
   './',
   './index.html',

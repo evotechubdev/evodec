@@ -179,18 +179,27 @@
     <div class="payment-brand"><img id="payment-brand-logo" alt="GateGuard" hidden><span>Pagamento seguro processado pelo GateGuard</span></div>
     <h2 id="payment-title">Sistema de Pagamento</h2>
     <p id="payment-status" class="payment-status" role="status" aria-live="polite">Carregando dados da assinatura...</p>
-    <div id="payment-summary" class="payment-summary" hidden>
-      <div><span>Plano EVOTV</span><strong id="payment-plan"></strong></div>
-      <div><span>Valor</span><strong id="payment-value"></strong></div>
-      <div><span>Vencimento</span><strong id="payment-due-date"></strong></div>
-      <div><span>Forma de pagamento</span><strong>Pix</strong></div>
-    </div>
-    <div id="payment-checkout" class="payment-checkout" hidden>
-      <img id="payment-qr" alt="QR Code para pagamento Pix" hidden>
-      <label class="field" for="payment-pix-code"><span>PIX COPIA E COLA</span></label>
-      <textarea id="payment-pix-code" rows="3" readonly aria-label="Código Pix copia e cola"></textarea>
-      <button id="payment-copy" class="payment-secondary-button" type="button">Copiar código Pix</button>
-      <a id="payment-invoice" class="payment-secondary-button" target="_blank" rel="noopener noreferrer" hidden>Abrir cobrança</a>
+    <div class="payment-body">
+      <div id="payment-summary" class="payment-summary" hidden>
+        <div><span>Login</span><strong id="payment-login"></strong></div>
+        <div><span>Nome</span><strong id="payment-customer-name"></strong></div>
+        <div><span>Perfis</span><strong id="payment-profiles"></strong></div>
+        <div><span>Plano EVOTV</span><strong id="payment-plan"></strong></div>
+        <div><span>Valor</span><strong id="payment-value"></strong></div>
+        <div><span>Dia da fatura</span><strong id="payment-billing-day"></strong></div>
+        <div><span>Vencimento</span><strong id="payment-due-date"></strong></div>
+        <div><span>Pagamento</span><strong>Pix</strong></div>
+        <div><span>Situação</span><strong id="payment-charge-status">Sem cobrança</strong></div>
+      </div>
+      <div id="payment-checkout" class="payment-checkout" hidden>
+        <img id="payment-qr" alt="QR Code para pagamento Pix" hidden>
+        <div class="payment-code-actions">
+          <label for="payment-pix-code">PIX COPIA E COLA</label>
+          <input id="payment-pix-code" type="text" readonly aria-label="Código Pix copia e cola">
+          <button id="payment-copy" class="payment-secondary-button" type="button">Copiar código Pix</button>
+          <a id="payment-invoice" class="payment-secondary-button" target="_blank" rel="noopener noreferrer" hidden>Abrir cobrança</a>
+        </div>
+      </div>
     </div>
     <p id="payment-error" class="form-error" role="alert"></p>
     <div class="payment-actions">

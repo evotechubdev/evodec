@@ -153,7 +153,9 @@ const elements = {
   accountMenuPhoto: $('#account-menu-photo'), accountMenuPhotoFallback: $('.account-menu-photo-fallback'),
   accountMenuProfileName: $('#account-menu-profile-name'), accountMenuType: $('#account-menu-type'), sidebarProfileName: $('#sidebar-profile-name'), paymentSystem: $('#payment-system'),
   paymentDialog: $('#payment-dialog'), paymentBrandLogo: $('#payment-brand-logo'), paymentStatus: $('#payment-status'),
-  paymentSummary: $('#payment-summary'), paymentPlan: $('#payment-plan'), paymentValue: $('#payment-value'), paymentDueDate: $('#payment-due-date'),
+  paymentSummary: $('#payment-summary'), paymentLogin: $('#payment-login'), paymentCustomerName: $('#payment-customer-name'),
+  paymentProfiles: $('#payment-profiles'), paymentPlan: $('#payment-plan'), paymentValue: $('#payment-value'),
+  paymentBillingDay: $('#payment-billing-day'), paymentDueDate: $('#payment-due-date'), paymentChargeStatus: $('#payment-charge-status'),
   paymentCheckout: $('#payment-checkout'), paymentQr: $('#payment-qr'), paymentPixCode: $('#payment-pix-code'),
   paymentCopy: $('#payment-copy'), paymentInvoice: $('#payment-invoice'), paymentError: $('#payment-error'),
   paymentGenerate: $('#payment-generate'), paymentRefresh: $('#payment-refresh'), paymentReopenProfile: $('#payment-reopen-profile'),
@@ -6070,6 +6072,7 @@ function renderPaymentCheckout(checkout, subscription = null) {
   paymentView.checkout = checkout || null;
   const paid = ['RECEIVED', 'RECEIVED_IN_CASH'].includes(String(checkout?.status || '').toUpperCase());
   const expired = checkout && Date.parse(checkout.expiresAt || '') <= Date.now();
+  elements.paymentChargeStatus.textContent = paid ? 'Pago' : expired ? 'Expirada' : checkout ? 'Pendente' : 'Sem cobrança';
   const pixCode = String(checkout?.pix?.payload || '');
   const pixImage = String(checkout?.pix?.encodedImage || '');
   const invoiceUrl = paymentHttpsUrl(checkout?.invoiceUrl);
@@ -6120,8 +6123,14 @@ async function openPaymentDialog() {
     if (logoUrl) elements.paymentBrandLogo.src = logoUrl;
     else elements.paymentBrandLogo.removeAttribute('src');
     elements.paymentPlan.textContent = String(config.accountType || state.account.accountType || 'EVOTV');
+    elements.paymentLogin.textContent = String(state.auth.login || 'Não informado');
+    elements.paymentCustomerName.textContent = String(state.account.customerName || profileName(1));
+    elements.paymentProfiles.textContent = String(state.account.screens || 1);
     elements.paymentValue.textContent = paymentCurrency.format(Number(config.value) || 0);
     elements.paymentDueDate.textContent = config.paymentRequired ? paymentDate(config.dueDate) : 'Não se aplica';
+    elements.paymentBillingDay.textContent = config.paymentRequired && /^\d{4}-\d{2}-(\d{2})$/.test(config.dueDate)
+      ? String(Number(config.dueDate.slice(8, 10))) : 'Não se aplica';
+    elements.paymentChargeStatus.textContent = 'Sem cobrança';
     elements.paymentSummary.hidden = false;
     if (!config.paymentRequired) {
       elements.paymentStatus.textContent = config.message || 'Este plano não precisa de pagamento.';
