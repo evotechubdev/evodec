@@ -11,7 +11,7 @@ function appVersion() as String
 end function
 
 function appVersionCode() as String
-    return "a4fb75642ca8f9c926c22cf3d977da1b45d02e72770c2daeb2478b6111b356b2"
+    return "7dbf1b8f3607528b6b5d11ba39538f5526528791b645903456488628ac3c7f9a"
 end function
 
 function trimText(value as String) as String
@@ -63,8 +63,10 @@ sub init()
     m.profileBackFocused = false
     m.splashStep = 0
     m.splashLogo = m.top.findNode("splashLogo")
+    m.splashMessage = m.top.findNode("splashMessage")
     m.splashDots = m.top.findNode("splashDots")
     m.splashTimer = m.top.findNode("splashTimer")
+    m.loadingMode = "startup"
     m.loginCard.visible = false
     m.brand.visible = false
     m.splashTimer.observeField("fire", "onSplashTick")
@@ -89,8 +91,9 @@ sub init()
     if savedLogin <> invalid and savedLogin <> "" then
         m.loginValue = savedLogin
         m.loginValueLabel.text = savedLogin
+        m.loginValueLabel.color = "0xF7FAFFFF"
         m.rememberLogin = true
-        m.rememberCheck.text = "☑"
+        m.rememberCheck.uri = "pkg:/images/checkbox-on.png"
     end if
     m.splashTimer.control = "start"
 end sub
@@ -110,8 +113,9 @@ sub onSplashTick()
         end if
     end for
     m.splashDots.text = dots
-    if m.splashStep >= 18 then
+    if m.splashStep >= 18 and m.loadingMode = "startup" then
         m.splashTimer.control = "stop"
+        m.loadingMode = ""
         m.top.findNode("splashGroup").visible = false
         m.loginCard.visible = true
         m.brand.visible = true
@@ -119,6 +123,31 @@ sub onSplashTick()
         m.loginFocusIndex = 0
         m.login.setFocus(true)
     end if
+end sub
+
+sub showLoginValidation()
+    m.loadingMode = "validation"
+    m.splashStep = 0
+    m.splashMessage.text = "VALIDANDO ACESSO EVOTV"
+    m.splashLogo.opacity = 0.72
+    m.splashDots.text = "•   •   •   •   •"
+    m.loginCard.visible = false
+    m.brand.visible = false
+    m.loginGroup.visible = false
+    m.status.visible = false
+    m.top.findNode("splashGroup").visible = true
+    m.splashTimer.control = "start"
+end sub
+
+sub showLoginAfterValidation()
+    m.splashTimer.control = "stop"
+    m.loadingMode = ""
+    m.top.findNode("splashGroup").visible = false
+    m.loginCard.visible = true
+    m.brand.visible = true
+    m.loginGroup.visible = true
+    m.status.visible = true
+    focusLoginControl(0)
 end sub
 
 sub focusLoginControl(index as Integer)
@@ -131,10 +160,10 @@ end sub
 sub onRememberLogin()
     m.rememberLogin = not m.rememberLogin
     if m.rememberLogin then
-        m.rememberCheck.text = "☑"
+        m.rememberCheck.uri = "pkg:/images/checkbox-on.png"
         if trimText(m.loginValue) <> "" then CreateObject("roRegistrySection", "EVOTV").Write("savedLogin", trimText(m.loginValue))
     else
-        m.rememberCheck.text = "☐"
+        m.rememberCheck.uri = "pkg:/images/checkbox-off.png"
         CreateObject("roRegistrySection", "EVOTV").Delete("savedLogin")
     end if
     CreateObject("roRegistrySection", "EVOTV").Flush()
@@ -165,8 +194,9 @@ sub onLoginSubmit()
         return
     end if
     if m.rememberLogin then CreateObject("roRegistrySection", "EVOTV").Write("savedLogin", login)
-    m.status.text = "Validando conta EVOTV..."
-    payload = { email: login + "@evotv.com.br", password: password, returnSecureToken: true }
+    m.status.text = ""
+    showLoginValidation()
+    payload = "{""email"":" + FormatJson(login + "@evotv.com.br") + ",""password"":" + FormatJson(password) + ",""returnSecureToken"":true}"
     startTask("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + firebaseApiKey(), payload, "application/json", false, "login")
 end sub
 
@@ -216,11 +246,23 @@ sub onKeyboardSelected()
     if dialog.buttonSelected = 0 then
         if m.keyboardPurpose = "login" then
             m.loginValue = dialog.text
-            m.loginValueLabel.text = m.loginValue
+            if m.loginValue = "" then
+                m.loginValueLabel.text = "Digite seu login"
+                m.loginValueLabel.color = "0x7F8B99FF"
+            else
+                m.loginValueLabel.text = m.loginValue
+                m.loginValueLabel.color = "0xF7FAFFFF"
+            end if
         else if m.keyboardPurpose = "password" then
             m.passwordValue = dialog.text
             m.passwordVisible = false
-            m.passwordValueLabel.text = "••••••••"
+            if m.passwordValue = "" then
+                m.passwordValueLabel.text = "Digite sua senha"
+                m.passwordValueLabel.color = "0x7F8B99FF"
+            else
+                m.passwordValueLabel.text = "••••••••"
+                m.passwordValueLabel.color = "0xF7FAFFFF"
+            end if
             m.passwordVisibilityLabel.text = "Exibir"
         else if m.keyboardPurpose = "profilePin" then
             m.profilePinValue = dialog.text
@@ -257,11 +299,16 @@ sub showProfiles()
         row.appendChild(item)
     end for
     m.profileList.content = profiles
+    m.splashTimer.control = "stop"
+    m.loadingMode = ""
+    m.top.findNode("splashGroup").visible = false
+    m.loginCard.visible = false
     m.loginGroup.visible = false
     m.profileGroup.visible = true
     m.brand.visible = false
     m.pinGroup.visible = false
-    m.status.text = "Selecione o perfil para continuar."
+    m.status.visible = false
+    m.status.text = ""
     m.profileList.setFocus(true)
     m.profileBackFocused = false
 end sub
@@ -270,8 +317,10 @@ sub onProfileBack()
     m.auth = invalid
     m.session = invalid
     m.profileGroup.visible = false
+    m.loginCard.visible = true
     m.loginGroup.visible = true
     m.brand.visible = true
+    m.status.visible = true
     m.status.text = ""
     focusLoginControl(0)
 end sub
@@ -284,19 +333,21 @@ sub onProfileSelected()
     m.top.findNode("profilePinTitle").text = "Entrar em " + item.profileName
     m.profilePinValue = ""
     m.profilePin.text = "Digite o PIN"
-    selectProfile("")
+    m.profilePinError.text = ""
+    m.pinGroup.visible = true
+    m.profilePin.setFocus(true)
 end sub
 
 sub onProfileUnlock()
     if m.pendingProfile > 0 then
-        m.profilePinError.text = ""
+        m.profilePinError.text = "Validando perfil e dispositivo..."
         selectProfile(m.profilePinValue)
     end if
 end sub
 
 sub selectProfile(pin as String)
     m.status.text = "Validando dispositivo e perfil..."
-    body = { profile: m.pendingProfile, force: true, pin: pin, deviceId: m.deviceId, deviceName: "Roku TV" }
+    body = "{""profile"":" + Str(m.pendingProfile).Trim() + ",""force"":true,""pin"":" + FormatJson(pin) + ",""deviceId"":" + FormatJson(m.deviceId) + ",""deviceName"":""Roku TV""}"
     startBackendRequest("/api/profile", body, "profile")
 end sub
 
@@ -305,7 +356,7 @@ sub startTask(url as String, body as Dynamic, contentType as String, authenticat
     task.requestUrl = url
     task.requestMethod = "POST"
     if action = "account" or action = "home" then task.requestMethod = "GET"
-    if contentType = "application/json" then
+    if contentType = "application/json" and action <> "login" and action <> "profile" then
         task.requestBody = FormatJson(body)
     else
         task.requestBody = body
@@ -377,18 +428,22 @@ sub onTaskResult()
     if action = "login" then
         expiresIn = 3600
         if data.expiresIn <> invalid then
-            expiresIn = Val(Str(data.expiresIn))
+            if Type(data.expiresIn) = "roString" or Type(data.expiresIn) = "String" then
+                expiresIn = Val(data.expiresIn)
+            else
+                expiresIn = data.expiresIn
+            end if
             if expiresIn < 60 then expiresIn = 3600
         end if
         refreshToken = ""
         if data.refreshToken <> invalid then refreshToken = data.refreshToken
         if data.idToken = invalid or data.idToken = "" then
+            showLoginAfterValidation()
             m.status.text = "O Firebase não retornou um token de acesso. Tente entrar novamente."
-            m.login.setFocus(true)
             return
         end if
         m.auth = { idToken: data.idToken, refreshToken: refreshToken, expiresAt: CreateObject("roDateTime").AsSeconds() + expiresIn - 60 }
-        m.status.text = "Validando conta e dispositivos permitidos..."
+        m.splashMessage.text = "VERIFICANDO LOGIN E CARREGANDO PERFIS"
         startBackendRequest("/api/account", {}, "account")
     else if action = "refresh" then
         m.auth.idToken = data.id_token
@@ -427,7 +482,8 @@ sub onTaskResult()
 end sub
 
 sub handleRequestFailure(action as String)
-    if action = "profile" and (m.lastErrorCode = "PROFILE_PIN_REQUIRED" or m.lastErrorCode = "PROFILE_PIN_INVALID") then
+    if m.loadingMode = "validation" then showLoginAfterValidation()
+    if action = "profile" then
         m.pinGroup.visible = true
         m.profilePinError.text = m.lastError
         m.profilePin.setFocus(true)
