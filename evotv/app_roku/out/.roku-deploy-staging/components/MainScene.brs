@@ -42,13 +42,16 @@ sub init()
     m.passwordValue = ""
     m.profilePinValue = ""
     m.pinGroup = m.top.findNode("pinGroup")
+    m.profilePinError = m.top.findNode("profilePinError")
     m.pendingProfile = 0
     m.selectedProfile = 0
     m.session = invalid
     m.activeTask = invalid
     m.activeAction = ""
     m.queuedRequest = invalid
+    m.rememberLogin = false
     m.top.findNode("signIn").observeField("buttonSelected", "onLoginSubmit")
+    m.top.findNode("rememberLogin").observeField("buttonSelected", "onRememberLogin")
     m.login.observeField("buttonSelected", "onLoginKeyboard")
     m.password.observeField("buttonSelected", "onPasswordKeyboard")
     m.profilePin.observeField("buttonSelected", "onProfilePinKeyboard")
@@ -62,7 +65,27 @@ sub init()
     m.top.findNode("channelsMenu").observeField("buttonSelected", "onChannelsMenu")
     m.top.findNode("sessionTimer").observeField("fire", "onHeartbeat")
     m.deviceId = loadDeviceId()
+    savedLogin = CreateObject("roRegistrySection", "EVOTV").Read("savedLogin")
+    if savedLogin <> invalid and savedLogin <> "" then
+        m.loginValue = savedLogin
+        m.login.text = savedLogin
+        m.rememberLogin = true
+        m.top.findNode("rememberLogin").text = "✓  Manter meu login neste aparelho"
+    end if
     m.login.setFocus(true)
+end sub
+
+sub onRememberLogin()
+    m.rememberLogin = not m.rememberLogin
+    toggle = m.top.findNode("rememberLogin")
+    if m.rememberLogin then
+        toggle.text = "✓  Manter meu login neste aparelho"
+        if trimText(m.loginValue) <> "" then CreateObject("roRegistrySection", "EVOTV").Write("savedLogin", trimText(m.loginValue))
+    else
+        toggle.text = "□  Manter meu login neste aparelho"
+        CreateObject("roRegistrySection", "EVOTV").Delete("savedLogin")
+    end if
+    CreateObject("roRegistrySection", "EVOTV").Flush()
 end sub
 
 function loadDeviceId() as String
@@ -89,6 +112,7 @@ sub onLoginSubmit()
         m.status.text = "Informe login e senha."
         return
     end if
+    if m.rememberLogin then CreateObject("roRegistrySection", "EVOTV").Write("savedLogin", login)
     m.status.text = "Validando conta EVOTV..."
     payload = { email: login + "@evotv.com.br", password: password, returnSecureToken: true }
     startTask("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + firebaseApiKey(), payload, "application/json", false, "login")
@@ -148,6 +172,7 @@ sub showProfiles()
     names = m.account.profileNames
     count = m.account.screens
     if count = invalid or count < 1 then count = 1
+    m.top.findNode("profileAccount").text = Str(count).Trim() + " perfis disponíveis"
     for index = 0 to count - 1
         name = "Perfil " + Str(index + 1).Trim()
         if names <> invalid then
@@ -157,7 +182,9 @@ sub showProfiles()
         end if
         item = CreateObject("roSGNode", "ContentNode")
         item.title = name
-        item.addFields({ profileNumber: index + 1 })
+        avatar = ""
+        if m.account.profileAvatars <> invalid and index < m.account.profileAvatars.Count() then avatar = m.account.profileAvatars[index]
+        item.addFields({ profileNumber: index + 1, profileName: name, avatarUrl: avatar })
         row.appendChild(item)
     end for
     m.profileList.content = profiles
@@ -173,13 +200,17 @@ sub onProfileSelected()
     if selection = invalid or selection.Count() < 2 then return
     item = m.profileList.content.getChild(selection[0]).getChild(selection[1])
     m.pendingProfile = item.profileNumber
+    m.top.findNode("profilePinTitle").text = "Entrar em " + item.profileName
     m.profilePinValue = ""
     m.profilePin.text = "Digite o PIN"
     selectProfile("")
 end sub
 
 sub onProfileUnlock()
-    if m.pendingProfile > 0 then selectProfile(m.profilePinValue)
+    if m.pendingProfile > 0 then
+        m.profilePinError.text = ""
+        selectProfile(m.profilePinValue)
+    end if
 end sub
 
 sub selectProfile(pin as String)
@@ -292,7 +323,7 @@ end sub
 sub handleRequestFailure(action as String)
     if action = "profile" and (m.lastErrorCode = "PROFILE_PIN_REQUIRED" or m.lastErrorCode = "PROFILE_PIN_INVALID") then
         m.pinGroup.visible = true
-        m.status.text = m.lastError
+        m.profilePinError.text = m.lastError
         m.profilePin.setFocus(true)
         return
     end if
