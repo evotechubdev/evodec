@@ -38,8 +38,12 @@ sub init()
     m.profileList = m.top.findNode("profileList")
     m.video = m.top.findNode("video")
     m.login = m.top.findNode("loginInput")
+    m.loginValueLabel = m.top.findNode("loginValueLabel")
     m.password = m.top.findNode("passwordInput")
+    m.passwordValueLabel = m.top.findNode("passwordValueLabel")
     m.passwordVisibility = m.top.findNode("passwordVisibility")
+    m.passwordVisibilityLabel = m.top.findNode("passwordVisibilityLabel")
+    m.rememberCheck = m.top.findNode("rememberCheck")
     m.profilePin = m.top.findNode("profilePinInput")
     m.loginValue = ""
     m.passwordValue = ""
@@ -84,9 +88,9 @@ sub init()
     savedLogin = CreateObject("roRegistrySection", "EVOTV").Read("savedLogin")
     if savedLogin <> invalid and savedLogin <> "" then
         m.loginValue = savedLogin
-        m.login.text = savedLogin
+        m.loginValueLabel.text = savedLogin
         m.rememberLogin = true
-        m.top.findNode("rememberLogin").text = "✓  Manter meu login neste aparelho"
+        m.rememberCheck.text = "☑"
     end if
     m.splashTimer.control = "start"
 end sub
@@ -126,12 +130,11 @@ end sub
 
 sub onRememberLogin()
     m.rememberLogin = not m.rememberLogin
-    toggle = m.top.findNode("rememberLogin")
     if m.rememberLogin then
-        toggle.text = "✓  Manter meu login neste aparelho"
+        m.rememberCheck.text = "☑"
         if trimText(m.loginValue) <> "" then CreateObject("roRegistrySection", "EVOTV").Write("savedLogin", trimText(m.loginValue))
     else
-        toggle.text = "□  Manter meu login neste aparelho"
+        m.rememberCheck.text = "☐"
         CreateObject("roRegistrySection", "EVOTV").Delete("savedLogin")
     end if
     CreateObject("roRegistrySection", "EVOTV").Flush()
@@ -182,11 +185,11 @@ sub onPasswordVisibility()
     if m.passwordValue = "" then return
     m.passwordVisible = not m.passwordVisible
     if m.passwordVisible then
-        m.password.text = m.passwordValue
-        m.passwordVisibility.text = "Ocultar"
+        m.passwordValueLabel.text = m.passwordValue
+        m.passwordVisibilityLabel.text = "Ocultar"
     else
-        m.password.text = "••••••••"
-        m.passwordVisibility.text = "Exibir"
+        m.passwordValueLabel.text = "••••••••"
+        m.passwordVisibilityLabel.text = "Exibir"
     end if
 end sub
 
@@ -213,12 +216,12 @@ sub onKeyboardSelected()
     if dialog.buttonSelected = 0 then
         if m.keyboardPurpose = "login" then
             m.loginValue = dialog.text
-            m.login.text = m.loginValue
+            m.loginValueLabel.text = m.loginValue
         else if m.keyboardPurpose = "password" then
             m.passwordValue = dialog.text
             m.passwordVisible = false
-            m.password.text = "••••••••"
-            m.passwordVisibility.text = "Exibir"
+            m.passwordValueLabel.text = "••••••••"
+            m.passwordVisibilityLabel.text = "Exibir"
         else if m.keyboardPurpose = "profilePin" then
             m.profilePinValue = dialog.text
             m.profilePin.text = "PIN informado"
@@ -370,7 +373,19 @@ sub onTaskResult()
         return
     end if
     if action = "login" then
-        m.auth = { idToken: data.idToken, refreshToken: data.refreshToken, expiresAt: CreateObject("roDateTime").AsSeconds() + Val(data.expiresIn) - 60 }
+        expiresIn = 3600
+        if data.expiresIn <> invalid then
+            expiresIn = Val(Str(data.expiresIn))
+            if expiresIn < 60 then expiresIn = 3600
+        end if
+        refreshToken = ""
+        if data.refreshToken <> invalid then refreshToken = data.refreshToken
+        if data.idToken = invalid or data.idToken = "" then
+            m.status.text = "O Firebase não retornou um token de acesso. Tente entrar novamente."
+            m.login.setFocus(true)
+            return
+        end if
+        m.auth = { idToken: data.idToken, refreshToken: refreshToken, expiresAt: CreateObject("roDateTime").AsSeconds() + expiresIn - 60 }
         m.status.text = "Validando conta e dispositivos permitidos..."
         startBackendRequest("/api/account", {}, "account")
     else if action = "refresh" then

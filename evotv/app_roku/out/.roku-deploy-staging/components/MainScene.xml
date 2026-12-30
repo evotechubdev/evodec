@@ -10,40 +10,46 @@
         <Poster id="loginCard" uri="pkg:/images/login-card.png" translation="[520,145]" width="880" height="790" />
         <Group id="splashGroup">
             <Poster id="splashLogo" uri="pkg:/images/logo.png" translation="[805,365]" width="310" height="150" opacity="0.15" />
-            <Label text="ENTRETENIMENTO DO SEU JEITO" translation="[0,545]" width="1920" height="36" horizAlign="center" color="0xFFD7E6F5" font="font:SmallBoldSystemFont" />
-            <Label id="splashDots" text="•   •   •   •   •" translation="[0,600]" width="1920" height="38" horizAlign="center" color="0xFF25D8FF" font="font:MediumBoldSystemFont" />
+            <Label text="ENTRETENIMENTO DO SEU JEITO" translation="[0,545]" width="1920" height="36" horizAlign="center" color="0xD7E6F5FF" font="font:SmallBoldSystemFont" />
+            <Label id="splashDots" text="•   •   •   •   •" translation="[0,600]" width="1920" height="38" horizAlign="center" color="0x25D8FFFF" font="font:MediumBoldSystemFont" />
         </Group>
         <Poster id="brand" uri="pkg:/images/logo.png" translation="[825,165]" width="270" height="115" visible="false" />
-        <Label id="status" text="" translation="[590,850]" width="740" height="52" color="0xFFFFB4AB" font="font:SmallSystemFont" />
+        <Label id="status" text="" translation="[610,735]" width="660" height="52" color="0x98A5B4FF" font="font:SmallSystemFont" />
         <Group id="loginGroup" translation="[610,320]" visible="false">
-            <Label text="LOGIN" translation="[0,0]" width="400" height="30" color="0xFF75DFF3" font="font:SmallBoldSystemFont" />
-            <Button id="loginInput" translation="[0,34]" minWidth="660" maxWidth="660" height="60" text="Digite seu login" textColor="0xFFC1C7D0" focusedTextColor="0xFFFFFFFF" textFont="font:SmallSystemFont" focusedTextFont="font:SmallBoldSystemFont" focusBitmapUri="pkg:/images/button-field-focus.png" focusFootprintBitmapUri="pkg:/images/button-field.png" showFocusFootprint="true" />
-            <Label text="SENHA" translation="[0,112]" width="400" height="30" color="0xFF75DFF3" font="font:SmallBoldSystemFont" />
-            <Button id="passwordInput" translation="[0,146]" minWidth="540" maxWidth="540" height="60" text="Digite sua senha" textColor="0xFFC1C7D0" focusedTextColor="0xFFFFFFFF" textFont="font:SmallSystemFont" focusedTextFont="font:SmallBoldSystemFont" focusBitmapUri="pkg:/images/button-field-focus.png" focusFootprintBitmapUri="pkg:/images/button-field.png" showFocusFootprint="true" />
-            <Button id="passwordVisibility" translation="[540,146]" minWidth="120" maxWidth="120" height="60" text="Exibir" textColor="0xFF68B8FF" focusedTextColor="0xFFFFFFFF" textFont="font:SmallSystemFont" focusedTextFont="font:SmallBoldSystemFont" focusBitmapUri="pkg:/images/button-field-focus.png" showFocusFootprint="false" />
-            <Button id="rememberLogin" translation="[0,220]" text="□  Manter meu login neste aparelho" minWidth="660" maxWidth="660" height="52" textColor="0xFFAAB2BF" focusedTextColor="0xFFFFFFFF" textFont="font:SmallSystemFont" focusedTextFont="font:SmallBoldSystemFont" focusBitmapUri="pkg:/images/button-field-focus.png" focusFootprintBitmapUri="pkg:/images/button-field.png" showFocusFootprint="true" />
-            <Button id="signIn" translation="[0,292]" text="ENTRAR   →" minWidth="660" maxWidth="660" height="66" textColor="0xFFFFFFFF" focusedTextColor="0xFFFFFFFF" textFont="font:SmallBoldSystemFont" focusedTextFont="font:SmallBoldSystemFont" focusBitmapUri="pkg:/images/button-primary-focus.png" focusFootprintBitmapUri="pkg:/images/button-primary.png" showFocusFootprint="true" />
-            <Label text="Versão Roku 1.0" translation="[0,374]" width="660" height="28" horizAlign="center" color="0xFF69717D" font="font:SmallestSystemFont" />
+            <Label text="LOGIN" translation="[0,0]" width="400" height="30" color="0x75DFF3FF" font="font:SmallBoldSystemFont" />
+            <Button id="loginInput" translation="[0,34]" minWidth="660" maxWidth="660" height="60" text="" textColor="0xC1C7D0FF" focusedTextColor="0xFFFFFFFF" textFont="font:SmallSystemFont" focusedTextFont="font:SmallBoldSystemFont" focusBitmapUri="pkg:/images/button-field-focus.png" focusFootprintBitmapUri="pkg:/images/button-field.png" showFocusFootprint="true" iconUri="pkg:/images/transparent.png" focusedIconUri="pkg:/images/transparent.png" />
+            <Label id="loginValueLabel" text="Digite seu login" translation="[30,34]" width="600" height="60" vertAlign="center" color="0xC1C7D0FF" font="font:SmallSystemFont" />
+            <Label text="SENHA" translation="[0,112]" width="400" height="30" color="0x75DFF3FF" font="font:SmallBoldSystemFont" />
+            <Button id="passwordInput" translation="[0,146]" minWidth="540" maxWidth="540" height="60" text="" textColor="0xC1C7D0FF" focusedTextColor="0xFFFFFFFF" textFont="font:SmallSystemFont" focusedTextFont="font:SmallBoldSystemFont" focusBitmapUri="pkg:/images/button-field-focus.png" focusFootprintBitmapUri="pkg:/images/button-field.png" showFocusFootprint="true" iconUri="pkg:/images/transparent.png" focusedIconUri="pkg:/images/transparent.png" />
+            <Label id="passwordValueLabel" text="Digite sua senha" translation="[30,146]" width="480" height="60" vertAlign="center" color="0xC1C7D0FF" font="font:SmallSystemFont" />
+            <Button id="passwordVisibility" translation="[540,146]" minWidth="120" maxWidth="120" height="60" text="" textColor="0x68B8FFFF" focusedTextColor="0xFFFFFFFF" textFont="font:SmallSystemFont" focusedTextFont="font:SmallBoldSystemFont" focusBitmapUri="pkg:/images/button-field-focus.png" showFocusFootprint="false" iconUri="pkg:/images/transparent.png" focusedIconUri="pkg:/images/transparent.png" />
+            <Label id="passwordVisibilityLabel" text="Exibir" translation="[540,146]" width="120" height="60" horizAlign="center" vertAlign="center" color="0x68B8FFFF" font="font:SmallSystemFont" />
+            <Button id="rememberLogin" translation="[0,220]" text="" minWidth="660" maxWidth="660" height="52" textColor="0xAAB2BFFF" focusedTextColor="0xFFFFFFFF" textFont="font:SmallSystemFont" focusedTextFont="font:SmallBoldSystemFont" focusBitmapUri="pkg:/images/button-field-focus.png" focusFootprintBitmapUri="pkg:/images/button-field.png" showFocusFootprint="true" iconUri="pkg:/images/transparent.png" focusedIconUri="pkg:/images/transparent.png" />
+            <Label id="rememberCheck" text="?" translation="[28,220]" width="38" height="52" vertAlign="center" color="0xFF218CFF" font="font:MediumBoldSystemFont" />
+            <Label id="rememberLabel" text="Manter meu login neste aparelho" translation="[70,220]" width="560" height="52" vertAlign="center" color="0xFFAAB2BFFF" font="font:SmallSystemFont" />
+            <Button id="signIn" translation="[0,292]" text="" minWidth="660" maxWidth="660" height="66" textColor="0xFFFFFFFF" focusedTextColor="0xFFFFFFFF" textFont="font:SmallBoldSystemFont" focusedTextFont="font:SmallBoldSystemFont" focusBitmapUri="pkg:/images/button-primary-focus.png" focusFootprintBitmapUri="pkg:/images/button-primary.png" showFocusFootprint="true" iconUri="pkg:/images/transparent.png" focusedIconUri="pkg:/images/transparent.png" />
+            <Label id="signInLabel" text="ENTRAR   &gt;" translation="[0,292]" width="660" height="66" horizAlign="center" vertAlign="center" color="0xFFFFFFFF" font="font:SmallBoldSystemFont" />
+            <Label text="Versão Roku 1.0" translation="[0,374]" width="660" height="28" horizAlign="center" color="0x69717DFF" font="font:SmallestSystemFont" />
         </Group>
         <Group id="profileGroup" visible="false">
             <Poster uri="pkg:/images/logo.png" translation="[805,55]" width="310" height="150" />
-            <Label text="SELEÇÃO DE PERFIL" translation="[0,225]" width="1920" height="34" horizAlign="center" color="0xFF55DDF5" font="font:SmallBoldSystemFont" />
-            <Label text="Quem está assistindo?" translation="[0,265]" width="1920" height="58" horizAlign="center" color="0xFFF4F7FB" font="font:LargeBoldSystemFont" />
-            <Label id="profileAccount" text="" translation="[0,328]" width="1920" height="32" horizAlign="center" color="0xFF98A5B4" font="font:SmallSystemFont" />
+            <Label text="SELEÇÃO DE PERFIL" translation="[0,225]" width="1920" height="34" horizAlign="center" color="0x55DDF5FF" font="font:SmallBoldSystemFont" />
+            <Label text="Quem está assistindo?" translation="[0,265]" width="1920" height="58" horizAlign="center" color="0xF4F7FBFF" font="font:LargeBoldSystemFont" />
+            <Label id="profileAccount" text="" translation="[0,328]" width="1920" height="32" horizAlign="center" color="0x98A5B4FF" font="font:SmallSystemFont" />
             <RowList id="profileList" translation="[150,390]" itemSize="[1620,340]" rowItemSize="[[276,315]]" rowItemSpacing="[[32,0]]" itemComponentName="ProfileCard" numRows="1" showRowLabel="false" showRowCounter="false" />
             <Button id="profileBack" translation="[660,855]" minWidth="600" maxWidth="600" height="66" text="VOLTAR AO LOGIN" textColor="0xFFFFFFFF" focusedTextColor="0xFFFFFFFF" focusBitmapUri="pkg:/images/button-primary-focus.png" focusFootprintBitmapUri="pkg:/images/button-primary.png" showFocusFootprint="true" />
             <Group id="pinGroup" visible="false" translation="[570,420]">
-                <Rectangle translation="[-570,-420]" width="1920" height="1080" color="0xB8000000" />
-                <Rectangle width="780" height="235" color="0xFF111923" />
-                <Label text="PERFIL PROTEGIDO" translation="[34,20]" width="650" height="32" color="0xFF55DDF5" font="font:SmallBoldSystemFont" />
+                <Rectangle translation="[-570,-420]" width="1920" height="1080" color="0x000000B8" />
+                <Rectangle width="780" height="235" color="0x111923FF" />
+                <Label text="PERFIL PROTEGIDO" translation="[34,20]" width="650" height="32" color="0x55DDF5FF" font="font:SmallBoldSystemFont" />
                 <Label id="profilePinTitle" text="Digite o PIN do perfil" translation="[34,58]" width="650" height="50" color="0xFFFFFFFF" font="font:MediumBoldSystemFont" />
-                <Button id="profilePinInput" translation="[34,122]" minWidth="340" maxWidth="340" height="62" text="Digite o PIN" textColor="0xFFC1C7D0" focusedTextColor="0xFFFFFFFF" focusBitmapUri="pkg:/images/button-field-focus.png" focusFootprintBitmapUri="pkg:/images/button-field.png" showFocusFootprint="true" />
+                <Button id="profilePinInput" translation="[34,122]" minWidth="340" maxWidth="340" height="62" text="Digite o PIN" textColor="0xC1C7D0FF" focusedTextColor="0xFFFFFFFF" focusBitmapUri="pkg:/images/button-field-focus.png" focusFootprintBitmapUri="pkg:/images/button-field.png" showFocusFootprint="true" />
                 <Button id="profileUnlock" translation="[394,122]" text="ENTRAR NO PERFIL" minWidth="330" maxWidth="330" height="64" textColor="0xFFFFFFFF" focusedTextColor="0xFFFFFFFF" focusBitmapUri="pkg:/images/button-primary-focus.png" focusFootprintBitmapUri="pkg:/images/button-primary.png" showFocusFootprint="true" />
-                <Label id="profilePinError" translation="[34,190]" width="710" height="30" color="0xFFFFB4AB" font="font:SmallSystemFont" />
+                <Label id="profilePinError" translation="[34,190]" width="710" height="30" color="0x98A5B4FF" font="font:SmallSystemFont" />
             </Group>
         </Group>
         <Group id="appGroup" visible="false" translation="[55,175]">
-            <Label text="EVOTV" width="220" height="50" color="0xFF75DFF3" font="font:MediumBoldSystemFont" />
+            <Label text="EVOTV" width="220" height="50" color="0x75DFF3FF" font="font:MediumBoldSystemFont" />
             <ButtonGroup id="menu" translation="[0,60]" itemSpacings="[12]">
                 <Button id="homeMenu" text="HOME" />
                 <Button id="moviesMenu" text="FILMES" />
