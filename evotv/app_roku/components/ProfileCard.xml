@@ -7,10 +7,10 @@
   </interface>
   <script type="text/brightscript" uri="pkg:/components/ProfileCard.brs" />
   <children>
-    <Rectangle id="avatarFrame" translation="[28,0]" width="220" height="220" color="0x17314DFF" />
+    <Rectangle id="avatarFrame" translation="[28,0]" width="220" height="220" color="0xFF17314D" />
     <Poster id="avatar" translation="[28,0]" width="220" height="220" loadDisplayMode="scaleToFit" />
-    <Label id="avatarGlyph" translation="[28,30]" width="220" height="150" horizAlign="center" vertAlign="center" text="●" color="0x66DDF5FF" font="font:LargeBoldSystemFont" />
-    <Label id="name" translation="[0,242]" width="276" height="42" horizAlign="center" color="0xF7FAFFFF" font="font:MediumBoldSystemFont" />
-    <Label id="number" translation="[0,280]" width="276" height="30" horizAlign="center" color="0x8998A9FF" font="font:SmallSystemFont" />
+    <Label id="avatarGlyph" translation="[28,30]" width="220" height="150" horizAlign="center" vertAlign="center" text="●" color="0xFF66DDF5" font="font:LargeBoldSystemFont" />
+    <Label id="name" translation="[0,242]" width="276" height="42" horizAlign="center" color="0xFFF7FAFF" font="font:MediumBoldSystemFont" />
+    <Label id="number" translation="[0,280]" width="276" height="30" horizAlign="center" color="0xFF8998A9" font="font:SmallSystemFont" />
   </children>
 </component>

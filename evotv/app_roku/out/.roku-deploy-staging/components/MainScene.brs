@@ -11,7 +11,7 @@ function appVersion() as String
 end function
 
 function appVersionCode() as String
-    return "23eab00ad4ac0c9af88fc22cf93c5888454e5d3a5b2f0b441385db1d2577a715"
+    return "7c98aac300c64f85eb8ec8d49c8a33846f8a7681cf17be3531e91bfca4a0c322"
 end function
 
 function trimText(value as String) as String
@@ -39,9 +39,11 @@ sub init()
     m.video = m.top.findNode("video")
     m.login = m.top.findNode("loginInput")
     m.password = m.top.findNode("passwordInput")
+    m.passwordVisibility = m.top.findNode("passwordVisibility")
     m.profilePin = m.top.findNode("profilePinInput")
     m.loginValue = ""
     m.passwordValue = ""
+    m.passwordVisible = false
     m.profilePinValue = ""
     m.pinGroup = m.top.findNode("pinGroup")
     m.profilePinError = m.top.findNode("profilePinError")
@@ -52,7 +54,7 @@ sub init()
     m.activeAction = ""
     m.queuedRequest = invalid
     m.rememberLogin = false
-    m.loginControls = [m.login, m.password, m.top.findNode("rememberLogin"), m.top.findNode("signIn")]
+    m.loginControls = [m.login, m.password, m.passwordVisibility, m.top.findNode("rememberLogin"), m.top.findNode("signIn")]
     m.loginFocusIndex = 0
     m.profileBackFocused = false
     m.splashStep = 0
@@ -66,6 +68,7 @@ sub init()
     m.top.findNode("rememberLogin").observeField("buttonSelected", "onRememberLogin")
     m.login.observeField("buttonSelected", "onLoginKeyboard")
     m.password.observeField("buttonSelected", "onPasswordKeyboard")
+    m.passwordVisibility.observeField("buttonSelected", "onPasswordVisibility")
     m.profilePin.observeField("buttonSelected", "onProfilePinKeyboard")
     m.top.findNode("profileUnlock").observeField("buttonSelected", "onProfileUnlock")
     m.top.findNode("profileBack").observeField("buttonSelected", "onProfileBack")
@@ -116,7 +119,7 @@ end sub
 
 sub focusLoginControl(index as Integer)
     if index < 0 then index = 0
-    if index > 3 then index = 3
+    if index > 4 then index = 4
     m.loginFocusIndex = index
     m.loginControls[index].setFocus(true)
 end sub
@@ -174,6 +177,19 @@ sub onPasswordKeyboard()
     openKeyboard("Senha EVOTV", m.passwordValue, "password", "password")
 end sub
 
+sub onPasswordVisibility()
+    m.loginFocusIndex = 2
+    if m.passwordValue = "" then return
+    m.passwordVisible = not m.passwordVisible
+    if m.passwordVisible then
+        m.password.text = m.passwordValue
+        m.passwordVisibility.text = "Ocultar"
+    else
+        m.password.text = "••••••••"
+        m.passwordVisibility.text = "Exibir"
+    end if
+end sub
+
 sub onProfilePinKeyboard()
     openKeyboard("PIN do perfil", m.profilePinValue, "numeric", "profilePin")
 end sub
@@ -197,10 +213,12 @@ sub onKeyboardSelected()
     if dialog.buttonSelected = 0 then
         if m.keyboardPurpose = "login" then
             m.loginValue = dialog.text
-            m.login.text = "Login: " + m.loginValue
+            m.login.text = m.loginValue
         else if m.keyboardPurpose = "password" then
             m.passwordValue = dialog.text
-            m.password.text = "Senha informada"
+            m.passwordVisible = false
+            m.password.text = "••••••••"
+            m.passwordVisibility.text = "Exibir"
         else if m.keyboardPurpose = "profilePin" then
             m.profilePinValue = dialog.text
             m.profilePin.text = "PIN informado"
@@ -331,10 +349,21 @@ sub onTaskResult()
     data = result.data
     m.lastError = ""
     m.lastErrorCode = ""
+    if result.error <> invalid then m.lastError = result.error
     if statusCode < 200 or statusCode >= 300 or data = invalid then
         if data <> invalid then
-            if data.error <> invalid then m.lastError = data.error
-            if data.code <> invalid then m.lastErrorCode = data.code
+            if data.error <> invalid then
+                if Type(data.error) = "roAssociativeArray" then
+                    if data.error.message <> invalid then m.lastError = data.error.message
+                    if data.error.code <> invalid then m.lastErrorCode = Str(data.error.code).Trim()
+                else
+                    m.lastError = data.error
+                end if
+            end if
+            if data.code <> invalid then m.lastErrorCode = Str(data.code).Trim()
+        end if
+        if m.lastErrorCode = "INVALID_LOGIN_CREDENTIALS" or m.lastErrorCode = "EMAIL_NOT_FOUND" or m.lastErrorCode = "INVALID_PASSWORD" or m.lastError = "INVALID_LOGIN_CREDENTIALS" or m.lastError = "EMAIL_NOT_FOUND" or m.lastError = "INVALID_PASSWORD" then
+            m.lastError = "Login ou senha inválidos. Confira os dados e tente novamente."
         end if
         if m.lastError = "" then m.lastError = "Falha de conexão com o servidor (" + Str(statusCode).Trim() + ")."
         handleRequestFailure(action)
@@ -519,10 +548,16 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
     if not press then return false
     if m.top.dialog = invalid and m.loginGroup.visible then
         if key = "down" then
-            if m.loginFocusIndex < 3 then focusLoginControl(m.loginFocusIndex + 1)
+            if m.loginFocusIndex < 4 then focusLoginControl(m.loginFocusIndex + 1)
             return true
         else if key = "up" then
             if m.loginFocusIndex > 0 then focusLoginControl(m.loginFocusIndex - 1)
+            return true
+        else if key = "right" and m.loginFocusIndex = 1 then
+            focusLoginControl(2)
+            return true
+        else if key = "left" and m.loginFocusIndex = 2 then
+            focusLoginControl(1)
             return true
         end if
     end if

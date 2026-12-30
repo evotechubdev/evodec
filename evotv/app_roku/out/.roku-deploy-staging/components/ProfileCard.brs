@@ -23,11 +23,11 @@ end sub
 sub onFocusChanged()
     focused = m.top.itemHasFocus or m.top.focusPercent > 0.5
     if focused then
-        m.frame.color = "0x143D63FF"
+        m.frame.color = "0xFF143D63"
         m.frame.width = 226
         m.frame.height = 226
     else
-        m.frame.color = "0x101A29FF"
+        m.frame.color = "0xFF101A29"
         m.frame.width = 220
         m.frame.height = 220
     end if
