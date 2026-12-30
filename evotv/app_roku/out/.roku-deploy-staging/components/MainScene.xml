@@ -7,13 +7,14 @@
     <script type="text/brightscript" uri="pkg:/source/bslib.brs" />
     <children>
         <Rectangle id="backdrop" width="1920" height="1080" color="0x07111FFF" />
-        <Label id="brand" text="EVOTV" translation="[90,45]" width="420" height="80" color="0x54DDF5FF" font="font:LargeBoldSystemFont" />
-        <Label id="status" text="Entre com sua conta EVOTV" translation="[90,135]" width="1600" height="52" color="0xDDE8F5FF" font="font:MediumSystemFont" />
-        <Group id="loginGroup" translation="[90,235]">
+        <Rectangle id="loginCard" translation="[490,245]" width="940" height="740" color="0x0D1829FF" />
+        <Poster id="brand" uri="pkg:/images/logo.png" translation="[805,55]" width="310" height="150" />
+        <Label id="status" text="Bem-vindo! Entre no EVOTV para continuar." translation="[530,205]" width="840" height="52" color="0xDDE8F5FF" font="font:MediumSystemFont" />
+        <Group id="loginGroup" translation="[610,315]">
             <Label text="LOGIN" width="400" height="34" color="0x75DFF3FF" font="font:SmallBoldSystemFont" />
-            <TextEditBox id="login" translation="[0,38]" width="650" height="64" hintText="Seu login EVOTV" />
+            <Button id="loginInput" translation="[0,38]" width="720" height="64" text="Digite seu login" />
             <Label text="SENHA" translation="[0,118]" width="400" height="34" color="0x75DFF3FF" font="font:SmallBoldSystemFont" />
-            <TextEditBox id="password" translation="[0,156]" width="650" height="64" secureMode="true" hintText="Sua senha" />
+            <Button id="passwordInput" translation="[0,156]" width="720" height="64" text="Digite sua senha" />
             <Button id="signIn" translation="[0,248]" text="ENTRAR" width="280" height="72" />
         </Group>
         <Group id="profileGroup" visible="false" translation="[90,235]">
@@ -21,7 +22,7 @@
             <RowList id="profileList" translation="[0,75]" width="1720" height="320" itemSize="[1720,280]" rowItemSize="[[360,220]]" numRows="1" showRowLabel="false" showRowCounter="false" />
             <Group id="pinGroup" visible="false" translation="[0,405]">
                 <Label text="PIN DO PERFIL" width="500" height="36" color="0x75DFF3FF" font="font:SmallBoldSystemFont" />
-                <TextEditBox id="profilePin" translation="[0,42]" width="360" height="64" secureMode="true" hintText="Digite o PIN" />
+                <Button id="profilePinInput" translation="[0,42]" width="360" height="64" text="Digite o PIN" />
                 <Button id="profileUnlock" translation="[390,42]" text="DESBLOQUEAR" width="300" height="68" />
             </Group>
         </Group>

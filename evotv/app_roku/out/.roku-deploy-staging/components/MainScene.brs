@@ -35,9 +35,12 @@ sub init()
     m.catalog = m.top.findNode("catalog")
     m.profileList = m.top.findNode("profileList")
     m.video = m.top.findNode("video")
-    m.login = m.top.findNode("login")
-    m.password = m.top.findNode("password")
-    m.profilePin = m.top.findNode("profilePin")
+    m.login = m.top.findNode("loginInput")
+    m.password = m.top.findNode("passwordInput")
+    m.profilePin = m.top.findNode("profilePinInput")
+    m.loginValue = ""
+    m.passwordValue = ""
+    m.profilePinValue = ""
     m.pinGroup = m.top.findNode("pinGroup")
     m.pendingProfile = 0
     m.selectedProfile = 0
@@ -46,6 +49,9 @@ sub init()
     m.activeAction = ""
     m.queuedRequest = invalid
     m.top.findNode("signIn").observeField("buttonSelected", "onLoginSubmit")
+    m.login.observeField("buttonSelected", "onLoginKeyboard")
+    m.password.observeField("buttonSelected", "onPasswordKeyboard")
+    m.profilePin.observeField("buttonSelected", "onProfilePinKeyboard")
     m.top.findNode("profileUnlock").observeField("buttonSelected", "onProfileUnlock")
     m.profileList.observeField("rowItemSelected", "onProfileSelected")
     m.catalog.observeField("rowItemSelected", "onItemSelected")
@@ -77,8 +83,8 @@ function loadDeviceId() as String
 end function
 
 sub onLoginSubmit()
-    login = LCase(trimText(m.login.text))
-    password = m.password.text
+    login = LCase(trimText(m.loginValue))
+    password = m.passwordValue
     if login = "" or password = "" then
         m.status.text = "Informe login e senha."
         return
@@ -86,6 +92,53 @@ sub onLoginSubmit()
     m.status.text = "Validando conta EVOTV..."
     payload = { email: login + "@evotv.com.br", password: password, returnSecureToken: true }
     startTask("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + firebaseApiKey(), payload, "application/json", false, "login")
+end sub
+
+sub onLoginKeyboard()
+    openKeyboard("Login EVOTV", m.loginValue, "alphanumeric", "login")
+end sub
+
+sub onPasswordKeyboard()
+    openKeyboard("Senha EVOTV", m.passwordValue, "password", "password")
+end sub
+
+sub onProfilePinKeyboard()
+    openKeyboard("PIN do perfil", m.profilePinValue, "numeric", "profilePin")
+end sub
+
+sub openKeyboard(title as String, value as String, domain as String, purpose as String)
+    dialog = CreateObject("roSGNode", "StandardKeyboardDialog")
+    dialog.title = title
+    dialog.keyboardDomain = domain
+    dialog.text = value
+    dialog.buttons = ["OK", "Cancelar"]
+    if domain = "password" then dialog.textEditBox.secureMode = true
+    dialog.observeField("buttonSelected", "onKeyboardSelected")
+    m.keyboardDialog = dialog
+    m.keyboardPurpose = purpose
+    m.top.dialog = dialog
+end sub
+
+sub onKeyboardSelected()
+    dialog = m.keyboardDialog
+    if dialog = invalid then return
+    if dialog.buttonSelected = 0 then
+        if m.keyboardPurpose = "login" then
+            m.loginValue = dialog.text
+            m.login.text = "Login: " + m.loginValue
+        else if m.keyboardPurpose = "password" then
+            m.passwordValue = dialog.text
+            m.password.text = "Senha informada"
+        else if m.keyboardPurpose = "profilePin" then
+            m.profilePinValue = dialog.text
+            m.profilePin.text = "PIN informado"
+        end if
+    end if
+    m.top.dialog = invalid
+    m.keyboardDialog = invalid
+    if m.keyboardPurpose = "login" then m.login.setFocus(true)
+    if m.keyboardPurpose = "password" then m.password.setFocus(true)
+    if m.keyboardPurpose = "profilePin" then m.profilePin.setFocus(true)
 end sub
 
 sub showProfiles()
@@ -120,12 +173,13 @@ sub onProfileSelected()
     if selection = invalid or selection.Count() < 2 then return
     item = m.profileList.content.getChild(selection[0]).getChild(selection[1])
     m.pendingProfile = item.profileNumber
-    m.profilePin.text = ""
+    m.profilePinValue = ""
+    m.profilePin.text = "Digite o PIN"
     selectProfile("")
 end sub
 
 sub onProfileUnlock()
-    if m.pendingProfile > 0 then selectProfile(m.profilePin.text)
+    if m.pendingProfile > 0 then selectProfile(m.profilePinValue)
 end sub
 
 sub selectProfile(pin as String)
