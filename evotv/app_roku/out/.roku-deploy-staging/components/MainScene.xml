@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="MainScene" extends="Scene">
+    <interface>
+        <field id="selected" type="assocarray" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/MainScene.brs" />
+    <script type="text/brightscript" uri="pkg:/source/bslib.brs" />
+    <children>
+        <Rectangle id="backdrop" width="1920" height="1080" color="0x07111FFF" />
+        <Label id="brand" text="EVOTV" translation="[90,45]" width="420" height="80" color="0x54DDF5FF" font="font:LargeBoldSystemFont" />
+        <Label id="status" text="Entre com sua conta EVOTV" translation="[90,135]" width="1600" height="52" color="0xDDE8F5FF" font="font:MediumSystemFont" />
+        <Group id="loginGroup" translation="[90,235]">
+            <Label text="LOGIN" width="400" height="34" color="0x75DFF3FF" font="font:SmallBoldSystemFont" />
+            <TextEditBox id="login" translation="[0,38]" width="650" height="64" hintText="Seu login EVOTV" />
+            <Label text="SENHA" translation="[0,118]" width="400" height="34" color="0x75DFF3FF" font="font:SmallBoldSystemFont" />
+            <TextEditBox id="password" translation="[0,156]" width="650" height="64" secureMode="true" hintText="Sua senha" />
+            <Button id="signIn" translation="[0,248]" text="ENTRAR" width="280" height="72" />
+        </Group>
+        <Group id="profileGroup" visible="false" translation="[90,235]">
+            <Label text="QUEM ESTÁ ASSISTINDO?" width="1100" height="52" color="0xFFFFFFFF" font="font:LargeBoldSystemFont" />
+            <RowList id="profileList" translation="[0,75]" width="1720" height="320" itemSize="[1720,280]" rowItemSize="[[360,220]]" numRows="1" showRowLabel="false" showRowCounter="false" />
+            <Group id="pinGroup" visible="false" translation="[0,405]">
+                <Label text="PIN DO PERFIL" width="500" height="36" color="0x75DFF3FF" font="font:SmallBoldSystemFont" />
+                <TextEditBox id="profilePin" translation="[0,42]" width="360" height="64" secureMode="true" hintText="Digite o PIN" />
+                <Button id="profileUnlock" translation="[390,42]" text="DESBLOQUEAR" width="300" height="68" />
+            </Group>
+        </Group>
+        <Group id="appGroup" visible="false" translation="[55,175]">
+            <Label text="EVOTV" width="220" height="50" color="0x75DFF3FF" font="font:MediumBoldSystemFont" />
+            <ButtonGroup id="menu" translation="[0,60]" itemSpacings="[12]">
+                <Button id="homeMenu" text="HOME" />
+                <Button id="moviesMenu" text="FILMES" />
+                <Button id="seriesMenu" text="SÉRIES" />
+                <Button id="channelsMenu" text="CANAIS" />
+            </ButtonGroup>
+            <RowList id="catalog" translation="[0,170]" width="1800" height="760" itemSize="[1800,340]" rowItemSize="[[260,300]]" rowItemSpacing="[[24,0]]" numRows="2" showRowLabel="true" showRowCounter="false" />
+        </Group>
+        <Video id="video" visible="false" width="1920" height="1080" />
+        <Timer id="sessionTimer" duration="60" repeat="true" />
+    </children>
+</component>

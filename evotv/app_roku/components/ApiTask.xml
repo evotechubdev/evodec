@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="ApiTask" extends="Task">
+  <interface>
+    <field id="requestUrl" type="string" />
+    <field id="requestBody" type="string" />
+    <field id="contentType" type="string" />
+    <field id="authToken" type="string" />
+    <field id="sessionToken" type="string" />
+    <field id="profile" type="integer" />
+    <field id="clientVersion" type="string" />
+    <field id="clientVersionCode" type="string" />
+    <field id="result" type="assocarray" alwaysNotify="true" />
+  </interface>
+  <script type="text/brightscript" uri="pkg:/components/ApiTask.brs" />
+</component>
