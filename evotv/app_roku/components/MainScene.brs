@@ -11,7 +11,7 @@ function appVersion() as String
 end function
 
 function appVersionCode() as String
-    return "TO_BE_GENERATED"
+    return "23eab00ad4ac0c9af88fc22cf93c5888454e5d3a5b2f0b441385db1d2577a715"
 end function
 
 function trimText(value as String) as String
@@ -30,6 +30,8 @@ end function
 sub init()
     m.status = m.top.findNode("status")
     m.loginGroup = m.top.findNode("loginGroup")
+    m.loginCard = m.top.findNode("loginCard")
+    m.brand = m.top.findNode("brand")
     m.profileGroup = m.top.findNode("profileGroup")
     m.appGroup = m.top.findNode("appGroup")
     m.catalog = m.top.findNode("catalog")
@@ -50,12 +52,23 @@ sub init()
     m.activeAction = ""
     m.queuedRequest = invalid
     m.rememberLogin = false
+    m.loginControls = [m.login, m.password, m.top.findNode("rememberLogin"), m.top.findNode("signIn")]
+    m.loginFocusIndex = 0
+    m.profileBackFocused = false
+    m.splashStep = 0
+    m.splashLogo = m.top.findNode("splashLogo")
+    m.splashDots = m.top.findNode("splashDots")
+    m.splashTimer = m.top.findNode("splashTimer")
+    m.loginCard.visible = false
+    m.brand.visible = false
+    m.splashTimer.observeField("fire", "onSplashTick")
     m.top.findNode("signIn").observeField("buttonSelected", "onLoginSubmit")
     m.top.findNode("rememberLogin").observeField("buttonSelected", "onRememberLogin")
     m.login.observeField("buttonSelected", "onLoginKeyboard")
     m.password.observeField("buttonSelected", "onPasswordKeyboard")
     m.profilePin.observeField("buttonSelected", "onProfilePinKeyboard")
     m.top.findNode("profileUnlock").observeField("buttonSelected", "onProfileUnlock")
+    m.top.findNode("profileBack").observeField("buttonSelected", "onProfileBack")
     m.profileList.observeField("rowItemSelected", "onProfileSelected")
     m.catalog.observeField("rowItemSelected", "onItemSelected")
     m.video.observeField("state", "onVideoState")
@@ -72,7 +85,40 @@ sub init()
         m.rememberLogin = true
         m.top.findNode("rememberLogin").text = "✓  Manter meu login neste aparelho"
     end if
-    m.login.setFocus(true)
+    m.splashTimer.control = "start"
+end sub
+
+sub onSplashTick()
+    m.splashStep = m.splashStep + 1
+    pulse = m.splashStep mod 10
+    if pulse > 5 then pulse = 10 - pulse
+    m.splashLogo.opacity = 0.72 + (pulse * 0.055)
+    dotCount = (m.splashStep mod 5) + 1
+    dots = ""
+    for index = 1 to 5
+        if index = dotCount then
+            dots = dots + "●  "
+        else
+            dots = dots + "•  "
+        end if
+    end for
+    m.splashDots.text = dots
+    if m.splashStep >= 18 then
+        m.splashTimer.control = "stop"
+        m.top.findNode("splashGroup").visible = false
+        m.loginCard.visible = true
+        m.brand.visible = true
+        m.loginGroup.visible = true
+        m.loginFocusIndex = 0
+        m.login.setFocus(true)
+    end if
+end sub
+
+sub focusLoginControl(index as Integer)
+    if index < 0 then index = 0
+    if index > 3 then index = 3
+    m.loginFocusIndex = index
+    m.loginControls[index].setFocus(true)
 end sub
 
 sub onRememberLogin()
@@ -119,10 +165,12 @@ sub onLoginSubmit()
 end sub
 
 sub onLoginKeyboard()
+    m.loginFocusIndex = 0
     openKeyboard("Login EVOTV", m.loginValue, "alphanumeric", "login")
 end sub
 
 sub onPasswordKeyboard()
+    m.loginFocusIndex = 1
     openKeyboard("Senha EVOTV", m.passwordValue, "password", "password")
 end sub
 
@@ -160,8 +208,8 @@ sub onKeyboardSelected()
     end if
     m.top.dialog = invalid
     m.keyboardDialog = invalid
-    if m.keyboardPurpose = "login" then m.login.setFocus(true)
-    if m.keyboardPurpose = "password" then m.password.setFocus(true)
+    if m.keyboardPurpose = "login" then focusLoginControl(0)
+    if m.keyboardPurpose = "password" then focusLoginControl(1)
     if m.keyboardPurpose = "profilePin" then m.profilePin.setFocus(true)
 end sub
 
@@ -190,9 +238,21 @@ sub showProfiles()
     m.profileList.content = profiles
     m.loginGroup.visible = false
     m.profileGroup.visible = true
+    m.brand.visible = false
     m.pinGroup.visible = false
     m.status.text = "Selecione o perfil para continuar."
     m.profileList.setFocus(true)
+    m.profileBackFocused = false
+end sub
+
+sub onProfileBack()
+    m.auth = invalid
+    m.session = invalid
+    m.profileGroup.visible = false
+    m.loginGroup.visible = true
+    m.brand.visible = true
+    m.status.text = ""
+    focusLoginControl(0)
 end sub
 
 sub onProfileSelected()
@@ -456,6 +516,36 @@ end sub
 
 
 function onKeyEvent(key as String, press as Boolean) as Boolean
+    if not press then return false
+    if m.top.dialog = invalid and m.loginGroup.visible then
+        if key = "down" then
+            if m.loginFocusIndex < 3 then focusLoginControl(m.loginFocusIndex + 1)
+            return true
+        else if key = "up" then
+            if m.loginFocusIndex > 0 then focusLoginControl(m.loginFocusIndex - 1)
+            return true
+        end if
+    end if
+    if m.top.dialog = invalid and m.profileGroup.visible and not m.pinGroup.visible then
+        if key = "down" and not m.profileBackFocused then
+            m.profileBackFocused = true
+            m.top.findNode("profileBack").setFocus(true)
+            return true
+        else if key = "up" and m.profileBackFocused then
+            m.profileBackFocused = false
+            m.profileList.setFocus(true)
+            return true
+        end if
+    end if
+    if m.top.dialog = invalid and m.pinGroup.visible then
+        if key = "right" then
+            m.top.findNode("profileUnlock").setFocus(true)
+            return true
+        else if key = "left" then
+            m.profilePin.setFocus(true)
+            return true
+        end if
+    end if
     if key = "back" and press and m.video.visible then
         m.video.control = "stop"
         m.video.visible = false

@@ -6,11 +6,16 @@
   <script type="text/brightscript" uri="pkg:/components/MainScene.brs" />
   <children>
     <Rectangle id="backdrop" width="1920" height="1080" color="0x07111FFF" />
-    <Rectangle id="loginCard" translation="[520,205]" width="880" height="790" color="0x11151CFF" />
-    <Poster id="brand" uri="pkg:/images/logo.png" translation="[825,55]" width="270" height="115" />
+    <Rectangle id="loginCard" translation="[520,145]" width="880" height="790" color="0x11151CFF" />
+    <Group id="splashGroup">
+      <Poster id="splashLogo" uri="pkg:/images/logo.png" translation="[805,365]" width="310" height="150" opacity="0.15" />
+      <Label text="ENTRETENIMENTO DO SEU JEITO" translation="[0,545]" width="1920" height="36" horizAlign="center" color="0xD7E6F5FF" font="font:SmallBoldSystemFont" />
+      <Label id="splashDots" text="•   •   •   •   •" translation="[0,600]" width="1920" height="38" horizAlign="center" color="0x25D8FFFF" font="font:MediumBoldSystemFont" />
+    </Group>
+    <Poster id="brand" uri="pkg:/images/logo.png" translation="[825,165]" width="270" height="115" visible="false" />
     <Label id="status" text="" translation="[590,825]" width="740" height="52" color="0xFFB4ABFF" font="font:SmallSystemFont" />
 
-    <Group id="loginGroup" translation="[610,275]">
+    <Group id="loginGroup" translation="[610,275]" visible="false">
       <Label text="BEM-VINDO" width="700" height="30" color="0x55DDF5FF" font="font:SmallBoldSystemFont" />
       <Label text="Entrar no EVOTV" translation="[0,38]" width="700" height="52" color="0xF5F7FAFF" font="font:LargeBoldSystemFont" />
       <Label text="Use seu acesso para continuar." translation="[0,94]" width="700" height="36" color="0x98A0ABFF" font="font:SmallSystemFont" />
@@ -29,6 +34,7 @@
       <Label text="Quem está assistindo?" translation="[0,265]" width="1920" height="58" horizAlign="center" color="0xF4F7FBFF" font="font:LargeBoldSystemFont" />
       <Label id="profileAccount" text="" translation="[0,328]" width="1920" height="32" horizAlign="center" color="0x98A5B4FF" font="font:SmallSystemFont" />
       <RowList id="profileList" translation="[150,390]" width="1620" height="370" itemSize="[1620,340]" rowItemSize="[[276,315]]" rowItemSpacing="[[32,0]]" itemComponentName="ProfileCard" numRows="1" showRowLabel="false" showRowCounter="false" />
+      <Button id="profileBack" translation="[660,855]" width="600" height="66" text="VOLTAR AO LOGIN" />
       <Group id="pinGroup" visible="false" translation="[570,420]">
         <Rectangle translation="[-570,-420]" width="1920" height="1080" color="0x000000B8" />
         <Rectangle width="780" height="235" color="0x111923FF" />
@@ -53,5 +59,6 @@
 
     <Video id="video" visible="false" width="1920" height="1080" />
     <Timer id="sessionTimer" duration="60" repeat="true" />
+    <Timer id="splashTimer" duration="0.12" repeat="true" />
   </children>
 </component>
