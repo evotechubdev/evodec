@@ -11,7 +11,7 @@ function appVersion() as String
 end function
 
 function appVersionCode() as String
-    return "d4373edab892404fef3096a19b0cdae1cf98825fcd9ba303634def93cb939827"
+    return "5a663c96bb454e02b95f43ec7ffe9fa50a3d913a359217cd90ee29e91f3a6dbf"
 end function
 
 function trimText(value as String) as String
@@ -60,6 +60,7 @@ sub init()
     m.session = invalid
     m.activeTask = invalid
     m.activeAction = ""
+    m.requestSerial = 0
     m.queuedRequest = invalid
     m.rememberLogin = false
     m.rememberPin = false
@@ -86,6 +87,7 @@ sub init()
     m.top.findNode("profileBack").observeField("buttonSelected", "onProfileBack")
     m.profileList.observeField("rowItemSelected", "onProfileSelected")
     m.catalog.observeField("rowItemSelected", "onItemSelected")
+    m.catalog.observeField("exitLeft", "onCatalogExitLeft")
     m.video.observeField("state", "onVideoState")
     m.top.findNode("homeMenu").observeField("buttonSelected", "onHomeMenu")
     m.top.findNode("moviesMenu").observeField("buttonSelected", "onMoviesMenu")
@@ -440,6 +442,8 @@ end sub
 
 sub startTask(url as String, body as Dynamic, contentType as String, authenticated as Boolean, action as String)
     task = CreateObject("roSGNode", "ApiTask")
+    m.requestSerial = m.requestSerial + 1
+    task.requestId = m.requestSerial
     task.requestUrl = url
     task.requestMethod = "POST"
     if action = "account" or action = "home" or action = "extras" or action = "extraEpisodes" then task.requestMethod = "GET"
@@ -481,9 +485,10 @@ sub startBackendRequest(path as String, body as Dynamic, action as String)
     startTask(backendUrl() + path, body, "application/json", true, action)
 end sub
 
-sub onTaskResult()
-    task = m.activeTask
-    if task = invalid then return
+sub onTaskResult(event as Object)
+    task = event.getRoSGNode()
+    if task = invalid or m.activeTask = invalid then return
+    if task.requestId <> m.requestSerial then return
     result = task.result
     action = m.activeAction
     m.activeTask = invalid
@@ -645,6 +650,7 @@ end sub
 
 sub onExtrasMenu()
     m.appNavIndex = 5
+    m.appFocusZone = "nav"
     m.previousCatalog = invalid
     m.activeTitle = "Conteúdo Extra"
     m.activeSection = "extras"
@@ -690,6 +696,7 @@ sub onAppLogout()
 end sub
 
 sub loadHome()
+    m.appFocusZone = "nav"
     m.previousCatalog = invalid
     m.activeSection = "home"
     m.activeTitle = "Home"
@@ -699,6 +706,7 @@ sub loadHome()
 end sub
 
 sub loadSection(section as String, title as String)
+    m.appFocusZone = "nav"
     m.previousCatalog = invalid
     m.activeSection = section
     m.activeTitle = title
@@ -763,8 +771,16 @@ sub displayCatalog(data as Object, action as String)
     end if
     m.catalog.content = content
     if content.getChildCount() = 0 or content.getChild(0).getChildCount() = 0 then m.appMessage.text = "Nenhum conteúdo disponível nesta seção."
-    m.appFocusZone = "catalog"
-    m.catalog.setFocus(true)
+    if m.avatarMenuGroup.visible then
+        m.top.findNode("switchProfileButton").setFocus(true)
+    else if m.appFocusZone = "avatar" then
+        m.top.findNode("avatarMenuButton").setFocus(true)
+    else if m.appFocusZone = "catalog" then
+        m.catalog.setFocus(true)
+    else
+        m.appFocusZone = "nav"
+        m.appNav[m.appNavIndex].setFocus(true)
+    end if
 end sub
 
 sub addHomeRow(root as Object, title as String, items as Dynamic, kind as String)
@@ -900,6 +916,12 @@ sub onHeartbeat()
     if m.session = invalid then return
     if m.activeTask <> invalid then return
     startBackendRequest("/api/session/heartbeat", {}, "heartbeat")
+end sub
+
+sub onCatalogExitLeft()
+    if not m.appGroup.visible or m.video.visible then return
+    m.appFocusZone = "nav"
+    m.appNav[m.appNavIndex].setFocus(true)
 end sub
 
 

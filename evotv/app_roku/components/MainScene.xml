@@ -66,7 +66,7 @@
       <Label id="pageTitle" text="Home" translation="[350,49]" width="1110" height="65" color="0xF4F7FBFF" font="font:LargeBoldSystemFont" />
       <Button id="avatarMenuButton" translation="[1590,30]" minWidth="280" maxWidth="280" height="86" text="PERFIL" focusBitmapUri="pkg:/images/button-field-focus.png" focusFootprintBitmapUri="pkg:/images/button-field.png" showFocusFootprint="true" textColor="0xF4F7FBFF" focusedTextColor="0xFFFFFFFF" />
       <Poster id="appAvatar" translation="[1790,39]" width="65" height="65" loadDisplayMode="scaleToFit" />
-      <RowList id="catalog" translation="[350,160]" itemSize="[1510,385]" rowItemSize="[[245,328]]" rowItemSpacing="[[24,0]]" itemComponentName="CatalogCard" numRows="2" showRowLabel="true" showRowCounter="false" />
+      <CatalogRowList id="catalog" translation="[350,160]" itemSize="[1510,385]" rowItemSize="[[245,328]]" rowItemSpacing="[[24,0]]" itemComponentName="CatalogCard" numRows="2" showRowLabel="true" showRowCounter="false" />
       <Label id="appMessage" text="" translation="[350,935]" width="1450" height="48" color="0xAAB2BFFF" font="font:SmallSystemFont" />
       <Group id="avatarMenuGroup" visible="false" translation="[1410,124]">
         <Rectangle width="460" height="215" color="0x151E2AFF" />
