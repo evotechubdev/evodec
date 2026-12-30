@@ -26,7 +26,12 @@ sub executeRequest()
     port = CreateObject("roMessagePort")
     transfer.SetMessagePort(port)
     transfer.RetainBodyOnError(true)
-    if not transfer.AsyncPostFromString(body) then
+    if m.top.requestMethod = "GET" then
+        issued = transfer.AsyncGetToString()
+    else
+        issued = transfer.AsyncPostFromString(body)
+    end if
+    if not issued then
         m.top.result = { status: -1, data: invalid, error: "O Roku não conseguiu iniciar a conexão." }
         return
     end if

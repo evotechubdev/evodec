@@ -2,6 +2,7 @@
 <component name="ApiTask" extends="Task">
     <interface>
         <field id="requestUrl" type="string" />
+        <field id="requestMethod" type="string" />
         <field id="requestBody" type="string" />
         <field id="contentType" type="string" />
         <field id="authToken" type="string" />

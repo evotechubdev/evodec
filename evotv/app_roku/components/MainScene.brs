@@ -11,7 +11,7 @@ function appVersion() as String
 end function
 
 function appVersionCode() as String
-    return "a4fb75642ca8f9c926c22cf3d977da1b45d02e72770c2daeb2478b6111b356b2"
+    return "41ac50eb256c9f2e04a2a35dd27372382bcc6416b0e8c1fd75520b2f548c1985"
 end function
 
 function trimText(value as String) as String
@@ -303,6 +303,8 @@ end sub
 sub startTask(url as String, body as Dynamic, contentType as String, authenticated as Boolean, action as String)
     task = CreateObject("roSGNode", "ApiTask")
     task.requestUrl = url
+    task.requestMethod = "POST"
+    if action = "account" or action = "home" then task.requestMethod = "GET"
     if contentType = "application/json" then
         task.requestBody = FormatJson(body)
     else
@@ -358,12 +360,12 @@ sub onTaskResult()
             if data.error <> invalid then
                 if Type(data.error) = "roAssociativeArray" then
                     if data.error.message <> invalid then m.lastError = data.error.message
-                    if data.error.code <> invalid then m.lastErrorCode = Str(data.error.code).Trim()
+                    if data.error.code <> invalid then m.lastErrorCode = data.error.code
                 else
                     m.lastError = data.error
                 end if
             end if
-            if data.code <> invalid then m.lastErrorCode = Str(data.code).Trim()
+            if data.code <> invalid then m.lastErrorCode = data.code
         end if
         if m.lastErrorCode = "INVALID_LOGIN_CREDENTIALS" or m.lastErrorCode = "EMAIL_NOT_FOUND" or m.lastErrorCode = "INVALID_PASSWORD" or m.lastError = "INVALID_LOGIN_CREDENTIALS" or m.lastError = "EMAIL_NOT_FOUND" or m.lastError = "INVALID_PASSWORD" then
             m.lastError = "Login ou senha inválidos. Confira os dados e tente novamente."
