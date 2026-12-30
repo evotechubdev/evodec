@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="CatalogCard" extends="Group">
+  <interface>
+    <field id="itemContent" type="node" onChange="onItemContentChanged" />
+    <field id="focusPercent" type="float" onChange="onFocusChanged" />
+    <field id="itemHasFocus" type="boolean" onChange="onFocusChanged" />
+  </interface>
+  <script type="text/brightscript" uri="pkg:/components/CatalogCard.brs" />
+  <children>
+    <Rectangle id="frame" width="245" height="328" color="0x192638FF" />
+    <Poster id="poster" translation="[6,6]" width="233" height="255" loadDisplayMode="scaleToFill" />
+    <Label id="fallback" translation="[12,65]" width="221" height="120" horizAlign="center" vertAlign="center" color="0x55DDF5FF" font="font:MediumBoldSystemFont" />
+    <Rectangle translation="[0,266]" width="245" height="62" color="0x101824FF" />
+    <Label id="title" translation="[10,272]" width="225" height="48" maxLines="2" color="0xF5F8FCFF" font="font:SmallBoldSystemFont" />
+  </children>
+</component>

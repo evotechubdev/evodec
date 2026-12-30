@@ -11,7 +11,7 @@ function appVersion() as String
 end function
 
 function appVersionCode() as String
-    return "7dbf1b8f3607528b6b5d11ba39538f5526528791b645903456488628ac3c7f9a"
+    return "d4373edab892404fef3096a19b0cdae1cf98825fcd9ba303634def93cb939827"
 end function
 
 function trimText(value as String) as String
@@ -34,6 +34,10 @@ sub init()
     m.brand = m.top.findNode("brand")
     m.profileGroup = m.top.findNode("profileGroup")
     m.appGroup = m.top.findNode("appGroup")
+    m.appMessage = m.top.findNode("appMessage")
+    m.pageTitle = m.top.findNode("pageTitle")
+    m.appAvatar = m.top.findNode("appAvatar")
+    m.avatarMenuGroup = m.top.findNode("avatarMenuGroup")
     m.catalog = m.top.findNode("catalog")
     m.profileList = m.top.findNode("profileList")
     m.video = m.top.findNode("video")
@@ -58,6 +62,7 @@ sub init()
     m.activeAction = ""
     m.queuedRequest = invalid
     m.rememberLogin = false
+    m.rememberPin = false
     m.loginControls = [m.login, m.password, m.passwordVisibility, m.top.findNode("rememberLogin"), m.top.findNode("signIn")]
     m.loginFocusIndex = 0
     m.profileBackFocused = false
@@ -77,6 +82,7 @@ sub init()
     m.passwordVisibility.observeField("buttonSelected", "onPasswordVisibility")
     m.profilePin.observeField("buttonSelected", "onProfilePinKeyboard")
     m.top.findNode("profileUnlock").observeField("buttonSelected", "onProfileUnlock")
+    m.top.findNode("rememberPin").observeField("buttonSelected", "onRememberPin")
     m.top.findNode("profileBack").observeField("buttonSelected", "onProfileBack")
     m.profileList.observeField("rowItemSelected", "onProfileSelected")
     m.catalog.observeField("rowItemSelected", "onItemSelected")
@@ -85,6 +91,15 @@ sub init()
     m.top.findNode("moviesMenu").observeField("buttonSelected", "onMoviesMenu")
     m.top.findNode("seriesMenu").observeField("buttonSelected", "onSeriesMenu")
     m.top.findNode("channelsMenu").observeField("buttonSelected", "onChannelsMenu")
+    m.top.findNode("showsMenu").observeField("buttonSelected", "onShowsMenu")
+    m.top.findNode("extrasMenu").observeField("buttonSelected", "onExtrasMenu")
+    m.top.findNode("adultMenu").observeField("buttonSelected", "onAdultMenu")
+    m.top.findNode("avatarMenuButton").observeField("buttonSelected", "onAvatarMenu")
+    m.top.findNode("switchProfileButton").observeField("buttonSelected", "onSwitchProfile")
+    m.top.findNode("logoutButton").observeField("buttonSelected", "onAppLogout")
+    m.appNav = [m.top.findNode("homeMenu"), m.top.findNode("channelsMenu"), m.top.findNode("moviesMenu"), m.top.findNode("seriesMenu"), m.top.findNode("showsMenu"), m.top.findNode("extrasMenu"), m.top.findNode("adultMenu")]
+    m.appNavIndex = 0
+    m.appFocusZone = "nav"
     m.top.findNode("sessionTimer").observeField("fire", "onHeartbeat")
     m.deviceId = loadDeviceId()
     savedLogin = CreateObject("roRegistrySection", "EVOTV").Read("savedLogin")
@@ -94,6 +109,12 @@ sub init()
         m.loginValueLabel.color = "0xF7FAFFFF"
         m.rememberLogin = true
         m.rememberCheck.uri = "pkg:/images/checkbox-on.png"
+    end if
+    savedPassword = CreateObject("roRegistrySection", "EVOTV").Read("savedPassword")
+    if m.rememberLogin and savedPassword <> invalid and savedPassword <> "" then
+        m.passwordValue = savedPassword
+        m.passwordValueLabel.text = "••••••••"
+        m.passwordValueLabel.color = "0xF7FAFFFF"
     end if
     m.splashTimer.control = "start"
 end sub
@@ -128,7 +149,7 @@ end sub
 sub showLoginValidation()
     m.loadingMode = "validation"
     m.splashStep = 0
-    m.splashMessage.text = "VALIDANDO ACESSO EVOTV"
+    m.splashMessage.text = "CARREGANDO..."
     m.splashLogo.opacity = 0.72
     m.splashDots.text = "•   •   •   •   •"
     m.loginCard.visible = false
@@ -150,6 +171,25 @@ sub showLoginAfterValidation()
     focusLoginControl(0)
 end sub
 
+sub showProfileValidation()
+    m.loadingMode = "profile"
+    m.splashStep = 0
+    m.splashMessage.text = "CARREGANDO..."
+    m.splashLogo.opacity = 0.72
+    m.profileGroup.visible = false
+    m.top.findNode("splashGroup").visible = true
+    m.splashTimer.control = "start"
+end sub
+
+sub showProfileAfterValidation()
+    m.splashTimer.control = "stop"
+    m.loadingMode = ""
+    m.top.findNode("splashGroup").visible = false
+    m.profileGroup.visible = true
+    m.pinGroup.visible = true
+    m.profilePin.setFocus(true)
+end sub
+
 sub focusLoginControl(index as Integer)
     if index < 0 then index = 0
     if index > 4 then index = 4
@@ -159,14 +199,16 @@ end sub
 
 sub onRememberLogin()
     m.rememberLogin = not m.rememberLogin
+    registry = CreateObject("roRegistrySection", "EVOTV")
     if m.rememberLogin then
         m.rememberCheck.uri = "pkg:/images/checkbox-on.png"
-        if trimText(m.loginValue) <> "" then CreateObject("roRegistrySection", "EVOTV").Write("savedLogin", trimText(m.loginValue))
+        if trimText(m.loginValue) <> "" then registry.Write("savedLogin", trimText(m.loginValue))
     else
         m.rememberCheck.uri = "pkg:/images/checkbox-off.png"
-        CreateObject("roRegistrySection", "EVOTV").Delete("savedLogin")
+        registry.Delete("savedLogin")
+        registry.Delete("savedPassword")
     end if
-    CreateObject("roRegistrySection", "EVOTV").Flush()
+    registry.Flush()
 end sub
 
 function loadDeviceId() as String
@@ -193,7 +235,12 @@ sub onLoginSubmit()
         m.status.text = "Informe login e senha."
         return
     end if
-    if m.rememberLogin then CreateObject("roRegistrySection", "EVOTV").Write("savedLogin", login)
+    if m.rememberLogin then
+        registry = CreateObject("roRegistrySection", "EVOTV")
+        registry.Write("savedLogin", login)
+        registry.Write("savedPassword", password)
+        registry.Flush()
+    end if
     m.status.text = ""
     showLoginValidation()
     payload = "{""email"":" + FormatJson(login + "@evotv.com.br") + ",""password"":" + FormatJson(password) + ",""returnSecureToken"":true}"
@@ -299,6 +346,11 @@ sub showProfiles()
         row.appendChild(item)
     end for
     m.profileList.content = profiles
+    visibleCount = count
+    if visibleCount > 5 then visibleCount = 5
+    profilesWidth = visibleCount * 276 + (visibleCount - 1) * 32
+    m.profileList.translation = [(1920 - profilesWidth) / 2, 390]
+    m.profileList.itemSize = [profilesWidth, 340]
     m.splashTimer.control = "stop"
     m.loadingMode = ""
     m.top.findNode("splashGroup").visible = false
@@ -330,23 +382,58 @@ sub onProfileSelected()
     if selection = invalid or selection.Count() < 2 then return
     item = m.profileList.content.getChild(selection[0]).getChild(selection[1])
     m.pendingProfile = item.profileNumber
+    m.pendingProfileName = item.profileName
+    m.pendingProfileAvatar = item.avatarUrl
     m.top.findNode("profilePinTitle").text = "Entrar em " + item.profileName
     m.profilePinValue = ""
     m.profilePin.text = "Digite o PIN"
+    m.rememberPin = false
+    savedPin = CreateObject("roRegistrySection", "EVOTV").Read(profilePinKey())
+    if savedPin <> invalid and savedPin <> "" then
+        m.profilePinValue = savedPin
+        m.profilePin.text = "PIN salvo"
+        m.rememberPin = true
+    end if
+    updateRememberPin()
     m.profilePinError.text = ""
     m.pinGroup.visible = true
+    m.pinFocusIndex = 0
     m.profilePin.setFocus(true)
 end sub
 
 sub onProfileUnlock()
     if m.pendingProfile > 0 then
-        m.profilePinError.text = "Validando perfil e dispositivo..."
+        m.pinFocusIndex = 2
+        m.profilePinError.text = ""
+        showProfileValidation()
         selectProfile(m.profilePinValue)
     end if
 end sub
 
+function profilePinKey() as String
+    return "pin." + LCase(trimText(m.loginValue)) + "." + Str(m.pendingProfile).Trim()
+end function
+
+sub updateRememberPin()
+    if m.rememberPin then
+        m.top.findNode("rememberPinCheck").uri = "pkg:/images/checkbox-on.png"
+    else
+        m.top.findNode("rememberPinCheck").uri = "pkg:/images/checkbox-off.png"
+    end if
+end sub
+
+sub onRememberPin()
+    m.pinFocusIndex = 1
+    m.rememberPin = not m.rememberPin
+    updateRememberPin()
+    if not m.rememberPin then
+        registry = CreateObject("roRegistrySection", "EVOTV")
+        registry.Delete(profilePinKey())
+        registry.Flush()
+    end if
+end sub
+
 sub selectProfile(pin as String)
-    m.status.text = "Validando dispositivo e perfil..."
     body = "{""profile"":" + Str(m.pendingProfile).Trim() + ",""force"":true,""pin"":" + FormatJson(pin) + ",""deviceId"":" + FormatJson(m.deviceId) + ",""deviceName"":""Roku TV""}"
     startBackendRequest("/api/profile", body, "profile")
 end sub
@@ -355,7 +442,7 @@ sub startTask(url as String, body as Dynamic, contentType as String, authenticat
     task = CreateObject("roSGNode", "ApiTask")
     task.requestUrl = url
     task.requestMethod = "POST"
-    if action = "account" or action = "home" then task.requestMethod = "GET"
+    if action = "account" or action = "home" or action = "extras" or action = "extraEpisodes" then task.requestMethod = "GET"
     if contentType = "application/json" and action <> "login" and action <> "profile" then
         task.requestBody = FormatJson(body)
     else
@@ -443,7 +530,6 @@ sub onTaskResult()
             return
         end if
         m.auth = { idToken: data.idToken, refreshToken: refreshToken, expiresAt: CreateObject("roDateTime").AsSeconds() + expiresIn - 60 }
-        m.splashMessage.text = "VERIFICANDO LOGIN E CARREGANDO PERFIS"
         startBackendRequest("/api/account", {}, "account")
     else if action = "refresh" then
         m.auth.idToken = data.id_token
@@ -456,24 +542,44 @@ sub onTaskResult()
         m.account = data
         showProfiles()
     else if action = "profile" then
+        m.splashTimer.control = "stop"
+        m.loadingMode = ""
+        m.top.findNode("splashGroup").visible = false
         m.session = { token: data.sessionToken }
         m.selectedProfile = m.pendingProfile
+        registry = CreateObject("roRegistrySection", "EVOTV")
+        if m.rememberPin and m.profilePinValue <> "" then
+            registry.Write(profilePinKey(), m.profilePinValue)
+        else
+            registry.Delete(profilePinKey())
+        end if
+        registry.Flush()
         m.pendingProfile = 0
         m.profileGroup.visible = false
         m.appGroup.visible = true
-        m.status.text = "Perfil validado. Abrindo Home..."
+        m.top.findNode("adultMenu").visible = data.adultVisible = true
+        m.appNav = [m.top.findNode("homeMenu"), m.top.findNode("channelsMenu"), m.top.findNode("moviesMenu"), m.top.findNode("seriesMenu"), m.top.findNode("showsMenu"), m.top.findNode("extrasMenu")]
+        if data.adultVisible = true then m.appNav.Push(m.top.findNode("adultMenu"))
+        m.top.findNode("avatarMenuButton").text = m.pendingProfileName
+        m.top.findNode("avatarMenuName").text = m.pendingProfileName
+        if m.pendingProfileAvatar <> invalid then m.appAvatar.uri = m.pendingProfileAvatar
+        m.appMessage.text = ""
+        m.appFocusZone = "nav"
+        m.appNavIndex = 0
         m.top.findNode("homeMenu").setFocus(true)
         timer = m.top.findNode("sessionTimer")
         timer.duration = 60
         timer.repeat = true
         timer.control = "start"
         if data.billingRestricted = true then
-            m.status.text = "Pagamento pendente. Regularize a assinatura em outro app EVOTV."
+            m.appMessage.text = "Pagamento pendente. Regularize a assinatura em outro app EVOTV."
         else
             loadHome()
         end if
-    else if action = "home" or action = "catalog" then
+    else if action = "home" or action = "catalog" or action = "extras" then
         displayCatalog(data, action)
+    else if action = "seriesDetails" or action = "extraEpisodes" then
+        displayEpisodes(data, action)
     else if action = "playback" then
         beginPlayback(data)
     else if action = "heartbeat" then
@@ -484,6 +590,7 @@ end sub
 sub handleRequestFailure(action as String)
     if m.loadingMode = "validation" then showLoginAfterValidation()
     if action = "profile" then
+        if m.loadingMode = "profile" then showProfileAfterValidation()
         m.pinGroup.visible = true
         m.profilePinError.text = m.lastError
         m.profilePin.setFocus(true)
@@ -494,9 +601,8 @@ sub handleRequestFailure(action as String)
         m.session = invalid
         m.appGroup.visible = false
         m.profileGroup.visible = false
-        m.loginGroup.visible = true
+        showLoginAfterValidation()
         m.status.text = "Sua sessão terminou. Entre novamente."
-        m.login.setFocus(true)
         return
     end if
     showRequestError("Não foi possível concluir a operação.")
@@ -505,63 +611,159 @@ end sub
 sub showRequestError(fallback as String)
     message = fallback
     if m.lastError <> invalid and m.lastError <> "" then message = m.lastError
-    m.status.text = message
+    if m.appGroup.visible then
+        m.appMessage.text = message
+    else
+        m.status.text = message
+    end if
 end sub
 
 sub onHomeMenu()
+    m.appNavIndex = 0
     loadHome()
 end sub
 
 sub onMoviesMenu()
+    m.appNavIndex = 2
     loadSection("movies", "Filmes")
 end sub
 
 sub onSeriesMenu()
+    m.appNavIndex = 3
     loadSection("series", "Séries")
 end sub
 
 sub onChannelsMenu()
+    m.appNavIndex = 1
     loadSection("channels", "Canais")
 end sub
 
+sub onShowsMenu()
+    m.appNavIndex = 4
+    loadSection("shows", "Shows")
+end sub
+
+sub onExtrasMenu()
+    m.appNavIndex = 5
+    m.previousCatalog = invalid
+    m.activeTitle = "Conteúdo Extra"
+    m.activeSection = "extras"
+    m.pageTitle.text = m.activeTitle
+    m.appMessage.text = "Carregando conteúdo extra..."
+    startBackendRequest("/api/extras/catalog", {}, "extras")
+end sub
+
+sub onAdultMenu()
+    m.appNavIndex = 6
+    loadSection("movies", "Adulto 18+")
+end sub
+
+sub onAvatarMenu()
+    m.avatarMenuGroup.visible = not m.avatarMenuGroup.visible
+    if m.avatarMenuGroup.visible then
+        m.appFocusZone = "avatar_menu"
+        m.top.findNode("switchProfileButton").setFocus(true)
+    else
+        m.appFocusZone = "avatar"
+        m.top.findNode("avatarMenuButton").setFocus(true)
+    end if
+end sub
+
+sub onSwitchProfile()
+    m.top.findNode("sessionTimer").control = "stop"
+    m.session = invalid
+    m.selectedProfile = 0
+    m.avatarMenuGroup.visible = false
+    m.appGroup.visible = false
+    showProfiles()
+end sub
+
+sub onAppLogout()
+    m.top.findNode("sessionTimer").control = "stop"
+    m.auth = invalid
+    m.session = invalid
+    m.selectedProfile = 0
+    m.avatarMenuGroup.visible = false
+    m.appGroup.visible = false
+    showLoginAfterValidation()
+    m.status.text = ""
+end sub
+
 sub loadHome()
-    m.status.text = "Carregando Home..."
+    m.previousCatalog = invalid
+    m.activeSection = "home"
+    m.activeTitle = "Home"
+    m.pageTitle.text = "Home"
+    m.appMessage.text = "Carregando Home..."
     startBackendRequest("/api/home/data", {}, "home")
 end sub
 
 sub loadSection(section as String, title as String)
+    m.previousCatalog = invalid
+    m.activeSection = section
     m.activeTitle = title
-    m.status.text = "Carregando " + title + "..."
-    startBackendRequest("/api/catalog", { section: section, category: "all", page: 1, limit: 40, query: "", adult: false }, "catalog")
+    m.pageTitle.text = title
+    m.appMessage.text = "Carregando " + title + "..."
+    adult = title = "Adulto 18+"
+    startBackendRequest("/api/catalog", { section: section, category: "all", page: 1, limit: 40, query: "", adult: adult }, "catalog")
 end sub
 
 sub displayCatalog(data as Object, action as String)
     content = CreateObject("roSGNode", "ContentNode")
     if action = "home" then
+        addHomeRow(content, "Em destaque", data.priorities, "movie")
         addHomeRow(content, "Mais assistidos: filmes", data.movies, "movie")
         addHomeRow(content, "Mais assistidos: séries", data.series, "series")
         addHomeRow(content, "Melhores avaliados: filmes", data.topRatedMovies, "movie")
         addHomeRow(content, "Melhores avaliados: séries", data.topRatedSeries, "series")
-        m.status.text = "Home"
+        m.appMessage.text = ""
     else
         row = content.CreateChild("ContentNode")
         row.title = m.activeTitle
-        if data.items <> invalid then
-            for each entry in data.items
+        entries = data.items
+        if action = "extras" then entries = data.series
+        if entries <> invalid then
+            for each entry in entries
                 item = CreateObject("roSGNode", "ContentNode")
-                item.title = entry.name
-                item.description = entry.plot
-                item.hdPosterUrl = entry.stream_icon
+                title = entry.name
+                if title = invalid or title = "" then title = entry.title
+                if title = invalid then title = "Conteúdo"
+                item.title = title
+                description = entry.plot
+                if description = invalid then description = entry.synopsis
+                if description <> invalid then item.description = description
+                poster = entry.stream_icon
+                if poster = invalid or poster = "" then poster = entry.poster
+                if poster = invalid or poster = "" then poster = entry.imageUrl
+                if poster = invalid or poster = "" then poster = entry.cover
+                if poster <> invalid then item.hdPosterUrl = poster
                 kind = "movie"
-                if m.activeTitle = "S?ries" then kind = "series"
-                if m.activeTitle = "Canais" then kind = "live"
-                item.addFields({ mediaKind: kind, mediaId: entry.stream_id, extension: entry.container_extension })
+                if m.activeSection = "series" then kind = "series"
+                if m.activeSection = "channels" then kind = "live"
+                if m.activeSection = "shows" then
+                    kind = entry.evo_show_kind
+                    if kind = invalid or kind = "" then kind = "movie"
+                end if
+                if m.activeSection = "extras" then kind = "extra"
+                mediaId = entry.stream_id
+                if mediaId = invalid then mediaId = entry.series_id
+                if mediaId = invalid then mediaId = entry.id
+                extension = entry.container_extension
+                if extension = invalid or extension = "" then
+                    extension = "mp4"
+                    if kind = "live" then extension = "m3u8"
+                end if
+                isExtraMovie = false
+                if kind = "extra" and entry.contentKind = "movie" then isExtraMovie = true
+                item.addFields({ mediaKind: kind, mediaId: mediaId, extension: extension, extraMovie: isExtraMovie })
                 row.appendChild(item)
             end for
         end if
-        m.status.text = m.activeTitle
+        m.appMessage.text = ""
     end if
     m.catalog.content = content
+    if content.getChildCount() = 0 or content.getChild(0).getChildCount() = 0 then m.appMessage.text = "Nenhum conteúdo disponível nesta seção."
+    m.appFocusZone = "catalog"
     m.catalog.setFocus(true)
 end sub
 
@@ -571,10 +773,14 @@ sub addHomeRow(root as Object, title as String, items as Dynamic, kind as String
     row.title = title
     for each entry in items
         item = CreateObject("roSGNode", "ContentNode")
-        item.title = entry.title
-        item.description = entry.synopsis
-        item.hdPosterUrl = entry.poster
-        item.addFields({ mediaKind: kind, mediaId: entry.id, extension: "mp4" })
+        titleValue = entry.title
+        if titleValue = invalid then titleValue = "Conteúdo"
+        item.title = titleValue
+        if entry.synopsis <> invalid then item.description = entry.synopsis
+        if entry.poster <> invalid then item.hdPosterUrl = entry.poster
+        mediaKind = kind
+        if entry.kind <> invalid then mediaKind = entry.kind
+        item.addFields({ mediaKind: mediaKind, mediaId: entry.id, extension: "mp4", extraMovie: false })
         row.appendChild(item)
     end for
 end sub
@@ -587,13 +793,90 @@ sub onItemSelected()
     if selection = invalid or selection.Count() < 2 then return
     item = m.catalog.content.getChild(selection[0]).getChild(selection[1])
     if item.mediaKind = "series" then
-        m.status.text = "A abertura de séries precisa escolher um episódio."
+        m.previousCatalog = m.catalog.content
+        m.previousTitle = m.pageTitle.text
+        m.pendingSeries = { id: item.mediaId, title: item.title, kind: "series" }
+        m.appMessage.text = "Carregando episódios..."
+        startBackendRequest("/api/tv", { action: "get_series_info", extra: { series_id: item.mediaId } }, "seriesDetails")
         return
     end if
-    m.pendingMedia = { id: item.mediaId, kind: item.mediaKind, extension: item.extension, title: item.title }
-    m.status.text = "Autorizando reprodução..."
-    body = { kind: item.mediaKind, id: item.mediaId, extension: item.extension, transport: "direct" }
-    startBackendRequest("/api/stream-ticket", body, "playback")
+    if item.mediaKind = "extra" then
+        if item.extraMovie then
+            m.pendingMedia = { id: item.mediaId + "-video", seriesId: item.mediaId, kind: "extra", extension: "mp4", title: item.title }
+            requestPlayback()
+            return
+        end if
+        m.previousCatalog = m.catalog.content
+        m.previousTitle = m.pageTitle.text
+        m.pendingSeries = { id: item.mediaId, title: item.title, kind: "extra" }
+        m.appMessage.text = "Carregando episódios..."
+        startBackendRequest("/api/extras/series/" + item.mediaId + "/episodes", {}, "extraEpisodes")
+        return
+    end if
+    if item.mediaKind = "seriesEpisode" then
+        m.pendingMedia = { id: item.mediaId, seriesId: item.seriesId, kind: "series", extension: item.extension, title: item.title }
+    else if item.mediaKind = "extraEpisode" then
+        m.pendingMedia = { id: item.mediaId, seriesId: item.seriesId, kind: "extra", extension: item.extension, title: item.title }
+    else
+        m.pendingMedia = { id: item.mediaId, kind: item.mediaKind, extension: item.extension, title: item.title }
+    end if
+    requestPlayback()
+end sub
+
+sub displayEpisodes(data as Object, action as String)
+    root = CreateObject("roSGNode", "ContentNode")
+    if action = "extraEpisodes" then
+        row = root.CreateChild("ContentNode")
+        row.title = "Episódios"
+        if data.episodes <> invalid then
+            for each episode in data.episodes
+                addEpisode(row, episode, "extra")
+            end for
+        end if
+    else if data.episodes <> invalid then
+        for each season in data.episodes
+            row = root.CreateChild("ContentNode")
+            row.title = "Temporada " + season
+            for each episode in data.episodes[season]
+                addEpisode(row, episode, "series")
+            end for
+        end for
+    end if
+    if root.getChildCount() = 0 then
+        m.appMessage.text = "Nenhum episódio disponível."
+        return
+    end if
+    m.catalog.content = root
+    m.pageTitle.text = m.pendingSeries.title
+    m.appMessage.text = "Selecione um episódio para assistir. Use Voltar para retornar."
+    m.catalog.setFocus(true)
+end sub
+
+sub addEpisode(row as Object, episode as Object, kind as String)
+    item = CreateObject("roSGNode", "ContentNode")
+    titleValue = episode.title
+    if titleValue = invalid or titleValue = "" then titleValue = episode.name
+    if titleValue = invalid or titleValue = "" then titleValue = "Episódio " + Str(row.getChildCount() + 1).Trim()
+    item.title = titleValue
+    poster = episode.imageUrl
+    if poster = invalid and episode.info <> invalid then poster = episode.info.movie_image
+    if poster <> invalid then item.hdPosterUrl = poster
+    extension = episode.container_extension
+    if extension = invalid then extension = episode.extension
+    if extension = invalid or extension = "" then extension = "mp4"
+    item.addFields({ mediaKind: kind + "Episode", mediaId: episode.id, extension: extension, seriesId: m.pendingSeries.id, extraMovie: false })
+    row.appendChild(item)
+end sub
+
+sub requestPlayback()
+    m.appMessage.text = "Autorizando reprodução..."
+    if m.pendingMedia.kind = "extra" then
+        startBackendRequest("/api/extras/stream-ticket", { id: m.pendingMedia.id, seriesId: m.pendingMedia.seriesId }, "playback")
+    else
+        body = { kind: m.pendingMedia.kind, id: m.pendingMedia.id, extension: m.pendingMedia.extension, transport: "direct" }
+        if m.pendingMedia.seriesId <> invalid then body.seriesId = m.pendingMedia.seriesId
+        startBackendRequest("/api/stream-ticket", body, "playback")
+    end if
 end sub
 
 sub beginPlayback(data as Object)
@@ -604,7 +887,9 @@ sub beginPlayback(data as Object)
     source = CreateObject("roSGNode", "ContentNode")
     source.url = data.url
     source.title = m.pendingMedia.title
-    source.streamFormat = LCase(m.pendingMedia.extension)
+    streamFormat = LCase(m.pendingMedia.extension)
+    if streamFormat = "m3u8" then streamFormat = "hls"
+    source.streamFormat = streamFormat
     m.video.content = source
     m.video.visible = true
     m.video.control = "play"
@@ -613,6 +898,7 @@ end sub
 
 sub onHeartbeat()
     if m.session = invalid then return
+    if m.activeTask <> invalid then return
     startBackendRequest("/api/session/heartbeat", {}, "heartbeat")
 end sub
 
@@ -646,12 +932,87 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
         end if
     end if
     if m.top.dialog = invalid and m.pinGroup.visible then
-        if key = "right" then
+        if key = "down" then
+            if m.pinFocusIndex = 0 then
+                m.pinFocusIndex = 1
+                m.top.findNode("rememberPin").setFocus(true)
+            else
+                m.pinFocusIndex = 2
+                m.top.findNode("profileUnlock").setFocus(true)
+            end if
+            return true
+        else if key = "up" then
+            if m.pinFocusIndex = 2 then
+                m.pinFocusIndex = 1
+                m.top.findNode("rememberPin").setFocus(true)
+            else
+                m.pinFocusIndex = 0
+                m.profilePin.setFocus(true)
+            end if
+            return true
+        else if key = "right" then
+            m.pinFocusIndex = 2
             m.top.findNode("profileUnlock").setFocus(true)
             return true
         else if key = "left" then
+            m.pinFocusIndex = 0
             m.profilePin.setFocus(true)
             return true
+        end if
+    end if
+    if m.appGroup.visible and not m.video.visible then
+        if m.avatarMenuGroup.visible then
+            if key = "back" or key = "left" then
+                m.avatarMenuGroup.visible = false
+                m.appFocusZone = "avatar"
+                m.top.findNode("avatarMenuButton").setFocus(true)
+                return true
+            else if key = "down" then
+                m.top.findNode("logoutButton").setFocus(true)
+                return true
+            else if key = "up" then
+                m.top.findNode("switchProfileButton").setFocus(true)
+                return true
+            end if
+        else if m.appFocusZone = "nav" then
+            if key = "down" then
+                if m.appNavIndex < m.appNav.Count() - 1 then m.appNavIndex = m.appNavIndex + 1
+                m.appNav[m.appNavIndex].setFocus(true)
+                return true
+            else if key = "up" then
+                if m.appNavIndex > 0 then
+                    m.appNavIndex = m.appNavIndex - 1
+                    m.appNav[m.appNavIndex].setFocus(true)
+                else
+                    m.appFocusZone = "avatar"
+                    m.top.findNode("avatarMenuButton").setFocus(true)
+                end if
+                return true
+            else if key = "right" then
+                m.appFocusZone = "catalog"
+                m.catalog.setFocus(true)
+                return true
+            end if
+        else if m.appFocusZone = "catalog" then
+            if key = "back" and m.previousCatalog <> invalid then
+                m.catalog.content = m.previousCatalog
+                m.pageTitle.text = m.previousTitle
+                m.previousCatalog = invalid
+                m.pendingSeries = invalid
+                m.appMessage.text = ""
+                m.catalog.setFocus(true)
+                return true
+            else if key = "left" or key = "back" then
+                m.appFocusZone = "nav"
+                m.appNav[m.appNavIndex].setFocus(true)
+                return true
+            end if
+        else if m.appFocusZone = "avatar" then
+            if key = "down" or key = "left" then
+                m.appFocusZone = "nav"
+                m.appNav[m.appNavIndex].setFocus(true)
+                return true
+            end if
         end if
     end if
     if key = "back" and press and m.video.visible then
@@ -668,6 +1029,6 @@ sub onVideoState()
         m.video.control = "stop"
         m.video.visible = false
         m.catalog.setFocus(true)
-        if m.video.state = "error" then m.status.text = "Falha ao reproduzir. Selecione o conteúdo novamente."
+        if m.video.state = "error" then m.appMessage.text = "Falha ao reproduzir. Selecione o conteúdo novamente."
     end if
 end sub
